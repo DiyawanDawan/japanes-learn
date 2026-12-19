@@ -1,0 +1,172 @@
+import { useCallback, useState } from 'react'
+import Flashcards from './components/Flashcards'
+import GojuonChart from './components/GojuonChart'
+import Level1Quiz from './components/Level1Quiz'
+import Level2Arrange from './components/Level2Arrange'
+import Level3Type from './components/Level3Type'
+import LevelSelect from './components/LevelSelect'
+import ListeningQuiz from './components/ListeningQuiz'
+import MatchingGame from './components/MatchingGame'
+import Navbar from './components/Navbar'
+import ShooterGame from './components/ShooterGame'
+import WritingCanvas from './components/WritingCanvas'
+import {
+  addBonusScore,
+  loadProgress,
+  recordCharMistake,
+  reduceCharMistake,
+  resetProgress,
+  saveLevelResult,
+  saveStageResult,
+} from './utils/storage'
+
+function App() {
+  const [progress, setProgress] = useState(() => loadProgress())
+  const [activeLevel, setActiveLevel] = useState(null)
+  const [canvasInitialChar, setCanvasInitialChar] = useState(null)
+
+  const handleLevelComplete = useCallback((level, score, passed) => {
+    const updated = saveLevelResult(level, score, passed)
+    setProgress(updated)
+  }, [])
+
+  const handleStageComplete = useCallback((stageId, totalStages, score, passed) => {
+    const updated = saveStageResult(stageId, totalStages, score, passed)
+    setProgress(updated)
+  }, [])
+
+  const handleRecordMistake = useCallback((char) => {
+    const updated = recordCharMistake(char)
+    setProgress(updated)
+  }, [])
+
+  const handleClearMistake = useCallback((char) => {
+    const updated = reduceCharMistake(char)
+    setProgress(updated)
+  }, [])
+
+  const handleAddScore = useCallback((points) => {
+    const updated = addBonusScore(points)
+    setProgress(updated)
+  }, [])
+
+  const handleResetProgress = () => {
+    const fresh = resetProgress()
+    setProgress(fresh)
+  }
+
+  return (
+    <div className="min-h-screen bg-washi pb-10">
+      <Navbar
+        activeLevel={activeLevel}
+        totalScore={progress.totalScore}
+        onNavigate={(target) => {
+          if (target === 'canvas') setCanvasInitialChar(null)
+          setActiveLevel(target)
+        }}
+      />
+
+      <div className="px-4 sm:px-6 lg:px-8">
+        {activeLevel === null && (
+          <LevelSelect
+            progress={progress}
+            onSelectLevel={(lvl) => setActiveLevel(lvl)}
+            onOpenCanvas={() => {
+              setCanvasInitialChar(null)
+              setActiveLevel('canvas')
+            }}
+            onOpenFlashcards={() => setActiveLevel('flashcards')}
+            onOpenGojuon={() => setActiveLevel('gojuon')}
+            onOpenListening={() => setActiveLevel('listening')}
+            onOpenMatching={() => setActiveLevel('matching')}
+            onOpenShooter={() => setActiveLevel('shooter')}
+            onOpenWeakReview={() => setActiveLevel('weak')}
+            onResetProgress={handleResetProgress}
+          />
+        )}
+
+        {activeLevel === 'flashcards' && (
+          <Flashcards
+            onBackHome={() => setActiveLevel(null)}
+            onPracticeWrite={(char) => {
+              setCanvasInitialChar(char)
+              setActiveLevel('canvas')
+            }}
+          />
+        )}
+
+        {activeLevel === 'gojuon' && (
+          <GojuonChart
+            onBackHome={() => setActiveLevel(null)}
+            onPracticeWrite={(char) => {
+              setCanvasInitialChar(char)
+              setActiveLevel('canvas')
+            }}
+          />
+        )}
+
+        {activeLevel === 'listening' && (
+          <ListeningQuiz
+            onRecordMistake={handleRecordMistake}
+            onClearMistake={handleClearMistake}
+            onBackHome={() => setActiveLevel(null)}
+          />
+        )}
+
+        {activeLevel === 'matching' && (
+          <MatchingGame
+            onRecordMistake={handleRecordMistake}
+            onClearMistake={handleClearMistake}
+            onAddScore={handleAddScore}
+            onBackHome={() => setActiveLevel(null)}
+          />
+        )}
+
+        {activeLevel === 'shooter' && (
+          <ShooterGame
+            onRecordMistake={handleRecordMistake}
+            onClearMistake={handleClearMistake}
+            onAddScore={handleAddScore}
+            onBackHome={() => setActiveLevel(null)}
+          />
+        )}
+
+        {(activeLevel === 1 || activeLevel === 'weak') && (
+          <Level1Quiz
+            progress={progress}
+            initialWeakMode={activeLevel === 'weak'}
+            onStageComplete={handleStageComplete}
+            onRecordMistake={handleRecordMistake}
+            onClearMistake={handleClearMistake}
+            onNextLevel={() => setActiveLevel(2)}
+            onBackHome={() => setActiveLevel(null)}
+          />
+        )}
+
+        {activeLevel === 2 && (
+          <Level2Arrange
+            onComplete={handleLevelComplete}
+            onNextLevel={() => setActiveLevel(3)}
+            onBackHome={() => setActiveLevel(null)}
+          />
+        )}
+
+        {activeLevel === 3 && (
+          <Level3Type
+            onComplete={handleLevelComplete}
+            onBackHome={() => setActiveLevel(null)}
+          />
+        )}
+
+        {activeLevel === 'canvas' && (
+          <WritingCanvas
+            initialChar={canvasInitialChar}
+            onBackHome={() => setActiveLevel(null)}
+          />
+        )}
+      </div>
+    </div>
+  )
+}
+
+export default App

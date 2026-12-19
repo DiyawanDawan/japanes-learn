@@ -1,0 +1,306 @@
+import { ArrowLeft, Check, Layers, RotateCcw, Shuffle, Volume2 } from 'lucide-react'
+import { useCallback, useState } from 'react'
+import { HIRAGANA_CHARS, shuffleArray } from '../data/hiraganaData'
+import { playCorrectSound, playWrongSound, speakJapanese } from '../utils/sound'
+
+const GROUP_FILTERS = [
+  { id: 'Semua', label: 'Semua (46)' },
+  { id: 'Vokal', label: 'Vokal' },
+  { id: 'K', label: 'K' },
+  { id: 'S', label: 'S' },
+  { id: 'T', label: 'T' },
+  { id: 'N', label: 'N' },
+  { id: 'H-W', label: 'H–W' },
+]
+
+function getPoolByFilter(filterId) {
+  if (filterId === 'Semua') return HIRAGANA_CHARS
+  if (filterId === 'H-W') {
+    return HIRAGANA_CHARS.filter((c) => ['H', 'M', 'Y', 'R', 'W', 'N-'].includes(c.group))
+  }
+  return HIRAGANA_CHARS.filter((c) => c.group === filterId)
+}
+
+function createRound(filterId) {
+  const pool = getPoolByFilter(filterId)
+  const pairCount = Math.min(6, pool.length)
+  const chosen = shuffleArray(pool).slice(0, pairCount)
+  return {
+    leftItems: shuffleArray(chosen),
+    rightItems: shuffleArray(chosen),
+    totalPairs: pairCount,
+  }
+}
+
+function MatchingGame({ onRecordMistake, onClearMistake, onAddScore, onBackHome }) {
+  const [groupFilter, setGroupFilter] = useState('Semua')
+  const [round, setRound] = useState(() => createRound('Semua'))
+  const [selectedLeft, setSelectedLeft] = useState(null)
+  const [selectedRight, setSelectedRight] = useState(null)
+  const [matchedChars, setMatchedChars] = useState([])
+  const [wrongPair, setWrongPair] = useState(null)
+  const [score, setScore] = useState(0)
+  const [combo, setCombo] = useState(0)
+  const [mistakes, setMistakes] = useState(0)
+  const [roundsCleared, setRoundsCleared] = useState(0)
+
+  const startNewRound = useCallback((nextFilter = groupFilter) => {
+    setRound(createRound(nextFilter))
+    setSelectedLeft(null)
+    setSelectedRight(null)
+    setMatchedChars([])
+    setWrongPair(null)
+  }, [groupFilter])
+
+  const handleFilterChange = (nextFilter) => {
+    setGroupFilter(nextFilter)
+    startNewRound(nextFilter)
+  }
+
+  const evaluatePair = useCallback(
+    (leftItem, rightItem) => {
+      const isMatch = leftItem.char === rightItem.char
+      if (isMatch) {
+        playCorrectSound()
+        speakJapanese(leftItem.char)
+        onClearMistake(leftItem.char)
+
+        const nextCombo = combo + 1
+        const earned = 50 + nextCombo * 10
+        setCombo(nextCombo)
+        setScore((s) => s + earned)
+        onAddScore(earned)
+
+        const nextMatched = [...matchedChars, leftItem.char]
+        setMatchedChars(nextMatched)
+        setSelectedLeft(null)
+        setSelectedRight(null)
+
+        if (nextMatched.length >= round.totalPairs) {
+          setRoundsCleared((r) => r + 1)
+        }
+      } else {
+        playWrongSound()
+        onRecordMistake(leftItem.char)
+        setCombo(0)
+        setMistakes((m) => m + 1)
+        setWrongPair({ left: leftItem.char, right: rightItem.romaji })
+
+        window.setTimeout(() => {
+          setWrongPair(null)
+          setSelectedLeft(null)
+          setSelectedRight(null)
+        }, 650)
+      }
+    },
+    [combo, matchedChars, onAddScore, onClearMistake, onRecordMistake, round.totalPairs],
+  )
+
+  const handleSelectLeft = (item) => {
+    setSelectedLeft(item)
+    if (selectedRight) {
+      evaluatePair(item, selectedRight)
+    }
+  }
+
+  const handleSelectRight = (item) => {
+    setSelectedRight(item)
+    if (selectedLeft) {
+      evaluatePair(selectedLeft, item)
+    }
+  }
+
+  const isRoundComplete = matchedChars.length >= round.totalPairs
+
+  return (
+    <div className="max-w-2xl mx-auto space-y-4 sm:space-y-6">
+      {/* Top Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={onBackHome}
+          className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl bg-[#e9e1d2] hover:bg-[#dfd4c0] text-xs sm:text-sm font-semibold text-[#1f2430] transition cursor-pointer"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>Kembali</span>
+          <span className="hidden sm:inline">ke Dojo</span>
+        </button>
+
+        <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold">
+          <span className="px-2.5 sm:px-3 py-1 rounded-full bg-[#fffdf8] text-[#3f6a4f] shadow-sm">
+            Combo ×{combo}
+          </span>
+          <span className="px-2.5 sm:px-3 py-1 rounded-full bg-[#1d3557] text-white shadow-sm">
+            Skor: {score}
+          </span>
+        </div>
+      </div>
+
+      {/* Group Filters */}
+      <div className="flex flex-wrap items-center justify-center gap-1.5">
+        {GROUP_FILTERS.map((grp) => (
+          <button
+            key={grp.id}
+            type="button"
+            onClick={() => handleFilterChange(grp.id)}
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+              groupFilter === grp.id
+                ? 'bg-[#c83e37] text-white shadow-sm'
+                : 'bg-[#fffdf8] text-[#5d6473] hover:bg-[#e9e1d2]'
+            }`}
+          >
+            {grp.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Main Matching Board */}
+      <div className="bg-[#fffdf8] rounded-3xl p-5 sm:p-8 shadow-[0_20px_50px_-15px_rgba(29,53,87,0.16)] space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-widest text-[#c83e37]">
+              組み合わせ • Cocokkan Pasangan
+            </p>
+            <h2 className="text-lg sm:text-xl font-bold text-[#1f2430]">
+              Bentuk Huruf &amp; Cara Baca
+            </h2>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#f6f1e7] text-xs font-semibold text-[#1d3557]">
+              <Layers className="w-3.5 h-3.5" />
+              <span>{matchedChars.length}/{round.totalPairs}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => startNewRound(groupFilter)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#e9e1d2] hover:bg-[#dfd4c0] text-xs font-semibold text-[#1f2430] transition cursor-pointer"
+            >
+              <Shuffle className="w-3.5 h-3.5" />
+              <span>Acak</span>
+            </button>
+          </div>
+        </div>
+
+        <p className="text-xs text-[#5d6473]">
+          Pilih satu huruf Hiragana di kiri dan cara bacanya di kanan secara berpasangan.
+        </p>
+
+        {isRoundComplete ? (
+          <div className="bg-[#f6f1e7] rounded-3xl p-6 sm:p-8 text-center space-y-5">
+            <div className="w-20 h-20 mx-auto rounded-full bg-[#3f6a4f] text-white flex items-center justify-center shadow-md">
+              <Check className="w-10 h-10" />
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-xl font-bold text-[#1f2430]">
+                Ronde {roundsCleared} Selesai!
+              </h3>
+              <p className="text-sm text-[#5d6473]">
+                Total Skor: <strong className="text-[#1d3557]">{score}</strong> • Kesalahan:{' '}
+                <strong className="text-[#c83e37]">{mistakes}</strong>
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-3 justify-center">
+              <button
+                type="button"
+                onClick={() => startNewRound(groupFilter)}
+                className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-[#c83e37] hover:bg-[#b0342e] text-white font-semibold text-sm shadow-md transition cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+                <span>Main Ronde Baru</span>
+              </button>
+              <button
+                type="button"
+                onClick={onBackHome}
+                className="px-6 py-3 rounded-xl bg-[#1d3557] hover:bg-[#162842] text-white font-semibold text-sm transition cursor-pointer"
+              >
+                Kembali ke Dojo
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-3 sm:gap-5">
+            {/* Left Column: Hiragana Shape */}
+            <div className="space-y-2.5 sm:space-y-3">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-center text-[#5d6473]">
+                Bentuk Hiragana
+              </p>
+              {round.leftItems.map((item) => {
+                const isMatched = matchedChars.includes(item.char)
+                const isSelected = selectedLeft?.char === item.char
+                const isWrong = wrongPair?.left === item.char
+
+                let cardStyle = 'bg-[#f6f1e7] hover:bg-[#ede4d3] text-[#1d3557]'
+                if (isMatched) {
+                  cardStyle = 'bg-[#3f6a4f]/15 text-[#3f6a4f] opacity-60 cursor-default'
+                } else if (isWrong) {
+                  cardStyle = 'bg-[#c83e37] text-white shadow-md'
+                } else if (isSelected) {
+                  cardStyle = 'bg-[#1d3557] text-white shadow-md scale-[1.02]'
+                }
+
+                return (
+                  <button
+                    key={item.char}
+                    type="button"
+                    disabled={isMatched || Boolean(wrongPair)}
+                    onClick={() => handleSelectLeft(item)}
+                    className={`w-full py-3.5 sm:py-4 px-4 rounded-2xl flex items-center justify-between transition cursor-pointer ${cardStyle}`}
+                  >
+                    <span className="font-jp-serif text-2xl sm:text-3xl font-bold leading-none mx-auto">
+                      {item.char}
+                    </span>
+                    {isMatched && <Check className="w-4 h-4 shrink-0" />}
+                  </button>
+                )
+              })}
+            </div>
+
+            {/* Right Column: Romaji Reading */}
+            <div className="space-y-2.5 sm:space-y-3">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-center text-[#5d6473]">
+                Cara Baca
+              </p>
+              {round.rightItems.map((item) => {
+                const isMatched = matchedChars.includes(item.char)
+                const isSelected = selectedRight?.char === item.char
+                const isWrong = wrongPair?.right === item.romaji
+
+                let cardStyle = 'bg-[#f6f1e7] hover:bg-[#ede4d3] text-[#1f2430]'
+                if (isMatched) {
+                  cardStyle = 'bg-[#3f6a4f]/15 text-[#3f6a4f] opacity-60 cursor-default'
+                } else if (isWrong) {
+                  cardStyle = 'bg-[#c83e37] text-white shadow-md'
+                } else if (isSelected) {
+                  cardStyle = 'bg-[#c83e37] text-white shadow-md scale-[1.02]'
+                }
+
+                return (
+                  <button
+                    key={item.romaji}
+                    type="button"
+                    disabled={isMatched || Boolean(wrongPair)}
+                    onClick={() => handleSelectRight(item)}
+                    className={`w-full py-3.5 sm:py-4 px-4 rounded-2xl flex items-center justify-between transition cursor-pointer ${cardStyle}`}
+                  >
+                    <span className="text-lg sm:text-xl font-bold tracking-wide mx-auto">
+                      {item.romaji}
+                    </span>
+                    {!isMatched && (
+                      <Volume2
+                        className={`w-3.5 h-3.5 shrink-0 opacity-40 ${isSelected ? 'text-white opacity-90' : ''}`}
+                      />
+                    )}
+                    {isMatched && <Check className="w-4 h-4 shrink-0" />}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export default MatchingGame
