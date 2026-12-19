@@ -14,6 +14,7 @@ import { speakJapanese } from '../utils/sound'
 
 const GROUPS = ['Semua', 'Vokal', 'K', 'S', 'T', 'N', 'H', 'M', 'Y', 'R', 'W']
 
+
 function Flashcards({ onCompleteSection, onBackHome, onPracticeWrite }) {
   const [selectedGroup, setSelectedGroup] = useState('Semua')
   const [cardIndex, setCardIndex] = useState(0)
