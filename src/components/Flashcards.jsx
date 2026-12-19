@@ -14,10 +14,11 @@ import { speakJapanese } from '../utils/sound'
 
 const GROUPS = ['Semua', 'Vokal', 'K', 'S', 'T', 'N', 'H', 'M', 'Y', 'R', 'W']
 
-function Flashcards({ onBackHome, onPracticeWrite }) {
+function Flashcards({ onCompleteSection, onBackHome, onPracticeWrite }) {
   const [selectedGroup, setSelectedGroup] = useState('Semua')
   const [cardIndex, setCardIndex] = useState(0)
   const [isFlipped, setIsFlipped] = useState(false)
+  const [studiedChars, setStudiedChars] = useState([])
 
   const filteredChars = useMemo(() => {
     if (selectedGroup === 'Semua') return HIRAGANA_CHARS
@@ -79,11 +80,10 @@ function Flashcards({ onBackHome, onPracticeWrite }) {
             key={grp}
             type="button"
             onClick={() => handleGroupChange(grp)}
-            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
-              selectedGroup === grp
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${selectedGroup === grp
                 ? 'bg-[#c83e37] text-white shadow-sm'
                 : 'bg-[#fffdf8] text-[#5d6473] hover:bg-[#e9e1d2]'
-            }`}
+              }`}
           >
             {grp}
           </button>
@@ -97,13 +97,25 @@ function Flashcards({ onBackHome, onPracticeWrite }) {
             Kelompok: {current.group}
           </span>
           <span>
-            Kartu {safeIndex + 1} / {filteredChars.length}
+            Dipelajari: {Math.min(10, studiedChars.length)}/10 • Kartu {safeIndex + 1}/{filteredChars.length}
           </span>
         </div>
 
         <button
           type="button"
-          onClick={() => setIsFlipped((prev) => !prev)}
+          onClick={() => {
+            setIsFlipped((prev) => {
+              const nextFlipped = !prev
+              if (nextFlipped && !studiedChars.includes(current.char)) {
+                const nextStudied = [...studiedChars, current.char]
+                setStudiedChars(nextStudied)
+                if (nextStudied.length >= 10) {
+                  onCompleteSection?.()
+                }
+              }
+              return nextFlipped
+            })
+          }}
           className="w-full rounded-3xl bg-[#f6f1e7] hover:bg-[#f0e9db] p-8 sm:p-10 transition cursor-pointer space-y-4"
         >
           {!isFlipped ? (

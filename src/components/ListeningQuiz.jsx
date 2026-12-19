@@ -18,7 +18,7 @@ function generateListeningQuestions() {
   })
 }
 
-function ListeningQuiz({ onRecordMistake, onClearMistake, onBackHome }) {
+function ListeningQuiz({ onCompleteSection, onRecordMistake, onClearMistake, onBackHome }) {
   const [questions, setQuestions] = useState(() => generateListeningQuestions())
   const [currentIndex, setCurrentIndex] = useState(0)
   const [timeLeft, setTimeLeft] = useState(TIME_PER_QUESTION)
@@ -42,13 +42,14 @@ function ListeningQuiz({ onRecordMistake, onClearMistake, onBackHome }) {
   const advanceQuestion = useCallback(() => {
     if (currentIndex + 1 >= questions.length) {
       setIsFinished(true)
+      onCompleteSection?.()
     } else {
       setCurrentIndex((prev) => prev + 1)
       setTimeLeft(TIME_PER_QUESTION)
       setFeedback(null)
       setSelectedChar(null)
     }
-  }, [currentIndex, questions.length])
+  }, [currentIndex, onCompleteSection, questions.length])
 
   useEffect(() => {
     if (isFinished || feedback !== null) return undefined

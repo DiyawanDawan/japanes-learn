@@ -68,7 +68,13 @@ function buildAmmoRack(activeEnemies, pool, previousRack = []) {
   return combined.sort()
 }
 
-function ShooterGame({ onRecordMistake, onClearMistake, onAddScore, onBackHome }) {
+function ShooterGame({
+  onCompleteSection,
+  onRecordMistake,
+  onClearMistake,
+  onAddScore,
+  onBackHome,
+}) {
   const rootRef = useRef(null)
   const arenaRef = useRef(null)
   const isDraggingJetRef = useRef(false)
@@ -273,6 +279,9 @@ function ShooterGame({ onRecordMistake, onClearMistake, onAddScore, onBackHome }
           setHits(hitsRef.current)
           setWave(1 + Math.floor(hitsRef.current / 6))
           onAddScore(earned)
+          if (hitsRef.current >= 5) {
+            onCompleteSection?.()
+          }
 
           const burstId = Date.now() + Math.random()
           setHitBursts((prev) => [
@@ -358,7 +367,7 @@ function ShooterGame({ onRecordMistake, onClearMistake, onAddScore, onBackHome }
     }, 45)
 
     return () => window.clearInterval(tick)
-  }, [gameState, onAddScore, onClearMistake, onRecordMistake, spawnEnemy, syncAmmoRack])
+  }, [gameState, onAddScore, onClearMistake, onCompleteSection, onRecordMistake, spawnEnemy, syncAmmoRack])
 
   // Keyboard controls:
   // - Arrow keys: steer jet in 2D

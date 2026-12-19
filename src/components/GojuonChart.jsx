@@ -4,15 +4,24 @@ import { DAKUTEN_CHARS, HIRAGANA_CHARS } from '../data/hiraganaData'
 import { HIRAGANA_MNEMONICS } from '../data/hiraganaMnemonics'
 import { speakJapanese } from '../utils/sound'
 
-function GojuonChart({ onBackHome, onPracticeWrite }) {
+function GojuonChart({ onCompleteSection, onBackHome, onPracticeWrite }) {
   const [activeTab, setActiveTab] = useState('basic')
   const [selectedItem, setSelectedItem] = useState(HIRAGANA_CHARS[0])
+  const [exploredChars, setExploredChars] = useState([])
 
   const items = activeTab === 'basic' ? HIRAGANA_CHARS : DAKUTEN_CHARS
 
   const handleSelect = (item) => {
     setSelectedItem(item)
     speakJapanese(item.char)
+
+    if (!exploredChars.includes(item.char)) {
+      const next = [...exploredChars, item.char]
+      setExploredChars(next)
+      if (next.length >= 10) {
+        onCompleteSection?.()
+      }
+    }
   }
 
   return (
@@ -116,7 +125,7 @@ function GojuonChart({ onBackHome, onPracticeWrite }) {
               {activeTab === 'basic' ? 'Peta 46 Huruf Dasar (Gojūon)' : 'Huruf Dakuten & Handakuten'}
             </h2>
             <p className="text-xs text-[#5d6473]">
-              Klik huruf mana saja untuk langsung mendengar pelafalannya.
+              Klik huruf mana saja untuk langsung mendengar pelafalannya (pelajari minimal 10 huruf untuk menyelesaikan bagian ini: <strong>{Math.min(10, exploredChars.length)}/10</strong>).
             </p>
           </div>
 

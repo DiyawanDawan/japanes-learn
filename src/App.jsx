@@ -77,13 +77,10 @@ function App() {
     setProgress(fresh)
   }
 
-  const handleOpenSection = (sectionId) => {
-    if (['gojuon', 'flashcards', 'listening', 'matching', 'shooter'].includes(sectionId)) {
-      const updated = markSectionCompleted(sectionId)
-      setProgress(updated)
-    }
-    setActiveLevel(sectionId)
-  }
+  const handleCompleteSection = useCallback((sectionId) => {
+    const updated = markSectionCompleted(sectionId)
+    setProgress(updated)
+  }, [])
 
   return (
     <div className="min-h-screen bg-washi pb-10">
@@ -105,11 +102,11 @@ function App() {
               setCanvasInitialChar(null)
               setActiveLevel('canvas')
             }}
-            onOpenFlashcards={() => handleOpenSection('flashcards')}
-            onOpenGojuon={() => handleOpenSection('gojuon')}
-            onOpenListening={() => handleOpenSection('listening')}
-            onOpenMatching={() => handleOpenSection('matching')}
-            onOpenShooter={() => handleOpenSection('shooter')}
+            onOpenFlashcards={() => setActiveLevel('flashcards')}
+            onOpenGojuon={() => setActiveLevel('gojuon')}
+            onOpenListening={() => setActiveLevel('listening')}
+            onOpenMatching={() => setActiveLevel('matching')}
+            onOpenShooter={() => setActiveLevel('shooter')}
             onOpenWeakReview={() => setActiveLevel('weak')}
             onResetSection={(section) => {
               const updated = resetSectionProgress(section)
@@ -121,6 +118,7 @@ function App() {
 
         {activeLevel === 'flashcards' && (
           <Flashcards
+            onCompleteSection={() => handleCompleteSection('flashcards')}
             onBackHome={() => setActiveLevel(null)}
             onPracticeWrite={(char) => {
               setCanvasInitialChar(char)
@@ -131,6 +129,7 @@ function App() {
 
         {activeLevel === 'gojuon' && (
           <GojuonChart
+            onCompleteSection={() => handleCompleteSection('gojuon')}
             onBackHome={() => setActiveLevel(null)}
             onPracticeWrite={(char) => {
               setCanvasInitialChar(char)
@@ -141,6 +140,7 @@ function App() {
 
         {activeLevel === 'listening' && (
           <ListeningQuiz
+            onCompleteSection={() => handleCompleteSection('listening')}
             onRecordMistake={handleRecordMistake}
             onClearMistake={handleClearMistake}
             onBackHome={() => setActiveLevel(null)}
@@ -149,6 +149,7 @@ function App() {
 
         {activeLevel === 'matching' && (
           <MatchingGame
+            onCompleteSection={() => handleCompleteSection('matching')}
             onRecordMistake={handleRecordMistake}
             onClearMistake={handleClearMistake}
             onAddScore={handleAddScore}
@@ -158,6 +159,7 @@ function App() {
 
         {activeLevel === 'shooter' && (
           <ShooterGame
+            onCompleteSection={() => handleCompleteSection('shooter')}
             onRecordMistake={handleRecordMistake}
             onClearMistake={handleClearMistake}
             onAddScore={handleAddScore}

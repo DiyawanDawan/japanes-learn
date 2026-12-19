@@ -193,7 +193,7 @@ function Level1Quiz({
             </p>
             <h2 className="text-xl sm:text-2xl font-bold text-[#1f2430]">{config.title}</h2>
             <p className="text-xs sm:text-sm text-[#5d6473]">
-              Selesaikan tiap bagian tanpa salah (0 kesalahan) untuk membuka kelompok berikutnya dan sesi Mengingat.
+              Selesaikan tiap bagian <strong>2 kali berturut-turut tanpa salah</strong> (0 kesalahan) agar benar-benar ingat dan membuka tahap berikutnya.
             </p>
           </div>
 
@@ -201,6 +201,7 @@ function Level1Quiz({
             {LEVEL1_STAGES.map((stage) => {
               const isUnlocked = stage.id <= progress.unlockedStage
               const isCompleted = progress.completedStages.includes(stage.id)
+              const streak = isCompleted ? 2 : (progress.stageStreaks?.[stage.id] ?? 0)
               const isReview = stage.type === 'review'
 
               return (
@@ -254,11 +255,14 @@ function Level1Quiz({
                   </div>
 
                   <div
-                    className={`text-[11px] font-semibold ${
+                    className={`flex items-center justify-between text-[11px] font-semibold ${
                       isReview && isUnlocked ? 'text-[#e79ca8]' : 'text-[#1d3557]'
                     }`}
                   >
-                    {stage.questionCount} soal acak
+                    <span>{stage.questionCount} soal acak</span>
+                    <span>
+                      {isUnlocked ? `${streak}/2 berturut-turut` : 'Terkunci'}
+                    </span>
                   </div>
                 </button>
               )
@@ -273,6 +277,14 @@ function Level1Quiz({
   if (isFinished) {
     const passed = mistakes === 0
     const isWeakMode = activeStage.id === 'weak'
+    const currentStreak = isWeakMode
+      ? passed
+        ? 2
+        : 0
+      : progress.completedStages.includes(activeStage.id)
+        ? 2
+        : (progress.stageStreaks?.[activeStage.id] ?? 0)
+    const stageMastered = passed && currentStreak >= 2
     const nextStageObj = !isWeakMode
       ? LEVEL1_STAGES.find((s) => s.id === activeStage.id + 1)
       : null
@@ -287,10 +299,10 @@ function Level1Quiz({
             }`}
           >
             <span className="font-jp-serif text-2xl font-bold leading-none">
-              {passed ? '合格' : '再戦'}
+              {stageMastered ? '合格' : passed ? '1/2' : '再戦'}
             </span>
             <span className="text-[11px] uppercase tracking-widest mt-1 opacity-90">
-              {passed ? 'Lulus' : 'Coba Lagi'}
+              {stageMastered ? 'Lulus 2×' : passed ? '1 Lagi' : 'Coba Lagi'}
             </span>
           </div>
         </div>
@@ -300,14 +312,20 @@ function Level1Quiz({
             {activeStage.title}
           </p>
           <h2 className="text-2xl font-bold text-[#1f2430]">
-            {passed ? 'Bagian Selesai Sempurna!' : 'Ada Kesalahan'}
+            {stageMastered
+              ? 'Tahap Dikuasai (2/2)!'
+              : passed
+                ? 'Bagus! Baru 1/2 Berturut-turut'
+                : 'Ada Kesalahan (Reset 0/2)'}
           </h2>
           <p className="text-sm text-[#5d6473]">
-            {passed
+            {stageMastered
               ? isFinalStage
-                ? 'Luar biasa! Semua tahap Hiragana lulus. Level 2 (Susun Kata) sekarang terbuka!'
-                : `Hebat! Tidak ada kesalahan. "${nextStageObj?.title}" sekarang terbuka.`
-              : 'Untuk lanjut ke bagian berikutnya, semua huruf di bagian ini harus dijawab tanpa salah.'}
+                ? 'Luar biasa! Semua tahap Hiragana lulus 2× berturut-turut. Level 2 (Susun Kata) sekarang terbuka!'
+                : `Mantap! Lulus 2 kali berturut-turut tanpa salah. "${nextStageObj?.title}" sekarang terbuka.`
+              : passed
+                ? 'Selesaikan 1 kali lagi tanpa salah secara berturut-turut untuk membuka tahap berikutnya!'
+                : 'Untuk lanjut, tahap ini harus diselesaikan tanpa salah 2 kali berturut-turut. Hitungan diulang dari 0/2.'}
           </p>
         </div>
 
@@ -332,12 +350,16 @@ function Level1Quiz({
           <button
             type="button"
             onClick={() => startStage(activeStage)}
-            className="flex-1 py-3 px-4 rounded-xl bg-[#e9e1d2] hover:bg-[#dfd4c0] text-[#1f2430] text-sm font-semibold transition cursor-pointer"
+            className={`flex-1 py-3 px-4 rounded-xl text-sm font-semibold transition cursor-pointer ${
+              passed && !stageMastered
+                ? 'bg-[#c83e37] hover:bg-[#b0342e] text-white shadow-md'
+                : 'bg-[#e9e1d2] hover:bg-[#dfd4c0] text-[#1f2430]'
+            }`}
           >
-            Main Ulang
+            {passed && !stageMastered ? 'Main Lagi (Kejar 2/2)' : 'Main Ulang'}
           </button>
 
-          {passed && nextStageObj && (
+          {stageMastered && nextStageObj && (
             <button
               type="button"
               onClick={() => startStage(nextStageObj)}
@@ -347,7 +369,7 @@ function Level1Quiz({
             </button>
           )}
 
-          {passed && isFinalStage && (
+          {stageMastered && isFinalStage && (
             <button
               type="button"
               onClick={onNextLevel}

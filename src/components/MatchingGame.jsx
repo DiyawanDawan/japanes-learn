@@ -32,7 +32,13 @@ function createRound(filterId) {
   }
 }
 
-function MatchingGame({ onRecordMistake, onClearMistake, onAddScore, onBackHome }) {
+function MatchingGame({
+  onCompleteSection,
+  onRecordMistake,
+  onClearMistake,
+  onAddScore,
+  onBackHome,
+}) {
   const [groupFilter, setGroupFilter] = useState('Semua')
   const [round, setRound] = useState(() => createRound('Semua'))
   const [selectedLeft, setSelectedLeft] = useState(null)
@@ -78,6 +84,7 @@ function MatchingGame({ onRecordMistake, onClearMistake, onAddScore, onBackHome 
 
         if (nextMatched.length >= round.totalPairs) {
           setRoundsCleared((r) => r + 1)
+          onCompleteSection?.()
         }
       } else {
         playWrongSound()
@@ -93,7 +100,7 @@ function MatchingGame({ onRecordMistake, onClearMistake, onAddScore, onBackHome 
         }, 650)
       }
     },
-    [combo, matchedChars, onAddScore, onClearMistake, onRecordMistake, round.totalPairs],
+    [combo, matchedChars, onAddScore, onClearMistake, onCompleteSection, onRecordMistake, round.totalPairs],
   )
 
   const handleSelectLeft = (item) => {

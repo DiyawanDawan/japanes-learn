@@ -4,6 +4,7 @@ const DEFAULT_PROGRESS = {
   unlockedLevel: 1,
   unlockedStage: 1,
   completedStages: [],
+  stageStreaks: {},
   completedSections: [],
   weakChars: {},
   bestScores: {
@@ -24,6 +25,8 @@ export function loadProgress() {
       unlockedLevel: typeof parsed.unlockedLevel === 'number' ? parsed.unlockedLevel : 1,
       unlockedStage: typeof parsed.unlockedStage === 'number' ? parsed.unlockedStage : 1,
       completedStages: Array.isArray(parsed.completedStages) ? parsed.completedStages : [],
+      stageStreaks:
+        parsed.stageStreaks && typeof parsed.stageStreaks === 'object' ? parsed.stageStreaks : {},
       completedSections: Array.isArray(parsed.completedSections) ? parsed.completedSections : [],
       weakChars:
         parsed.weakChars && typeof parsed.weakChars === 'object' ? parsed.weakChars : {},
@@ -114,16 +117,24 @@ export function addBonusScore(points) {
 
 export function saveStageResult(stageId, totalStages, score, passed) {
   const current = loadProgress()
+  const prevStreak = current.stageStreaks?.[stageId] ?? 0
+  const nextStreak = passed ? Math.min(2, prevStreak + 1) : 0
+  const nextStreaks = {
+    ...current.stageStreaks,
+    [stageId]: nextStreak,
+  }
+
+  const stageMastered = passed && nextStreak >= 2
   const completedStageSet = new Set(current.completedStages)
-  if (passed) {
+  if (stageMastered) {
     completedStageSet.add(stageId)
   }
 
-  const nextStage = passed
+  const nextStage = stageMastered
     ? Math.min(totalStages, Math.max(current.unlockedStage, stageId + 1))
     : current.unlockedStage
 
-  const isFinalStagePassed = passed && stageId >= totalStages
+  const isFinalStagePassed = stageMastered && stageId >= totalStages
   const completedLevelsSet = new Set(current.completedLevels)
   if (isFinalStagePassed) {
     completedLevelsSet.add(1)
@@ -133,6 +144,7 @@ export function saveStageResult(stageId, totalStages, score, passed) {
     ...current,
     unlockedStage: nextStage,
     completedStages: Array.from(completedStageSet),
+    stageStreaks: nextStreaks,
     unlockedLevel: isFinalStagePassed
       ? Math.max(current.unlockedLevel, 2)
       : current.unlockedLevel,
@@ -213,6 +225,7 @@ export function resetSectionProgress(section) {
       ...current,
       unlockedStage: 1,
       completedStages: [],
+      stageStreaks: {},
       completedLevels: current.completedLevels.filter((lvl) => lvl !== 1),
       bestScores: { ...current.bestScores, 1: 0 },
     }
