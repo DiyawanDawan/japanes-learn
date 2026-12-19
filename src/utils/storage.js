@@ -4,6 +4,7 @@ const DEFAULT_PROGRESS = {
   unlockedLevel: 1,
   unlockedStage: 1,
   completedStages: [],
+  completedSections: [],
   weakChars: {},
   bestScores: {
     1: 0,
@@ -23,6 +24,7 @@ export function loadProgress() {
       unlockedLevel: typeof parsed.unlockedLevel === 'number' ? parsed.unlockedLevel : 1,
       unlockedStage: typeof parsed.unlockedStage === 'number' ? parsed.unlockedStage : 1,
       completedStages: Array.isArray(parsed.completedStages) ? parsed.completedStages : [],
+      completedSections: Array.isArray(parsed.completedSections) ? parsed.completedSections : [],
       weakChars:
         parsed.weakChars && typeof parsed.weakChars === 'object' ? parsed.weakChars : {},
       bestScores: {
@@ -35,6 +37,31 @@ export function loadProgress() {
     }
   } catch {
     return { ...DEFAULT_PROGRESS, bestScores: { ...DEFAULT_PROGRESS.bestScores } }
+  }
+}
+
+export function markSectionCompleted(sectionId) {
+  const current = loadProgress()
+  if (current.completedSections.includes(sectionId)) return current
+  const updated = {
+    ...current,
+    completedSections: [...current.completedSections, sectionId],
+  }
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
+  } catch {
+    // Ignore storage errors
+  }
+  return updated
+}
+
+export function getWrittenCharsCount() {
+  try {
+    const raw = window.localStorage.getItem('hiragana_dojo_written_v1')
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed.length : 0
+  } catch {
+    return 0
   }
 }
 
@@ -161,8 +188,59 @@ export function saveLevelResult(level, score, passed) {
 export function resetProgress() {
   try {
     window.localStorage.removeItem(STORAGE_KEY)
+    window.localStorage.removeItem('hiragana_dojo_written_v1')
   } catch {
     // Ignore storage errors
   }
   return { ...DEFAULT_PROGRESS, bestScores: { ...DEFAULT_PROGRESS.bestScores } }
+}
+
+export function resetSectionProgress(section) {
+  if (section === 'writing') {
+    try {
+      window.localStorage.removeItem('hiragana_dojo_written_v1')
+    } catch {
+      // Ignore storage errors
+    }
+    return loadProgress()
+  }
+
+  const current = loadProgress()
+  let updated = { ...current }
+
+  if (section === 'level1') {
+    updated = {
+      ...current,
+      unlockedStage: 1,
+      completedStages: [],
+      completedLevels: current.completedLevels.filter((lvl) => lvl !== 1),
+      bestScores: { ...current.bestScores, 1: 0 },
+    }
+  } else if (section === 'level2') {
+    updated = {
+      ...current,
+      unlockedLevel: Math.min(current.unlockedLevel, 2),
+      completedLevels: current.completedLevels.filter((lvl) => lvl !== 2),
+      bestScores: { ...current.bestScores, 2: 0 },
+    }
+  } else if (section === 'level3') {
+    updated = {
+      ...current,
+      completedLevels: current.completedLevels.filter((lvl) => lvl !== 3),
+      bestScores: { ...current.bestScores, 3: 0 },
+    }
+  } else if (section === 'weak') {
+    updated = {
+      ...current,
+      weakChars: {},
+    }
+  }
+
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
+  } catch {
+    // Ignore storage errors
+  }
+
+  return updated
 }

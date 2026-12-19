@@ -1,10 +1,16 @@
-import { Gamepad2, PenTool } from 'lucide-react'
+import { Gamepad2, Info, PenTool } from 'lucide-react'
 import SoundControl from './SoundControl'
 
 function Navbar({ activeLevel, totalScore, onNavigate }) {
   const navItems = [
-    { id: null, label: 'Game', icon: Gamepad2, isActive: activeLevel !== 'canvas' },
+    {
+      id: null,
+      label: 'Game',
+      icon: Gamepad2,
+      isActive: activeLevel !== 'canvas' && activeLevel !== 'about',
+    },
     { id: 'canvas', label: 'Menulis', icon: PenTool, isActive: activeLevel === 'canvas' },
+    { id: 'about', label: 'Tentang', icon: Info, isActive: activeLevel === 'about' },
   ]
 
   return (
@@ -29,8 +35,8 @@ function Navbar({ activeLevel, totalScore, onNavigate }) {
           </div>
         </button>
 
-        {/* Navigation Links (2 items: Game & Menulis) */}
-        <div className="grid grid-cols-2 md:flex items-center gap-1.5 sm:gap-2 order-3 md:order-2 w-full md:w-auto bg-[#f6f1e7] md:bg-transparent p-1 md:p-0 rounded-xl">
+        {/* Navigation Links (3 items: Game, Menulis, Tentang) */}
+        <div className="grid grid-cols-3 md:flex items-center gap-1.5 sm:gap-2 order-3 md:order-2 w-full md:w-auto bg-[#f6f1e7] md:bg-transparent p-1 md:p-0 rounded-xl">
           {navItems.map((item) => {
             const Icon = item.icon
             return (

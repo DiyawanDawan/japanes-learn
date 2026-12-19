@@ -1,4 +1,5 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import AboutPage from './components/AboutPage'
 import Flashcards from './components/Flashcards'
 import GojuonChart from './components/GojuonChart'
 import Level1Quiz from './components/Level1Quiz'
@@ -13,17 +14,38 @@ import WritingCanvas from './components/WritingCanvas'
 import {
   addBonusScore,
   loadProgress,
+  markSectionCompleted,
   recordCharMistake,
   reduceCharMistake,
   resetProgress,
+  resetSectionProgress,
   saveLevelResult,
   saveStageResult,
 } from './utils/storage'
+
+const PAGE_TITLES = {
+  null: 'ひらがな道場 (Hiragana Dojo) — Belajar Bahasa Jepang & Game Hiragana',
+  1: 'Level 1: Tebak Huruf Bertahap — ひらがな道場',
+  2: 'Level 2: Susun Kata Hiragana — ひらがな道場',
+  3: 'Level 3: Tulis Kata Hiragana — ひらがな道場',
+  canvas: 'Kanvas Menulis Hiragana — ひらがな道場',
+  flashcards: 'Flashcard & Mnemonic Hiragana — ひらがな道場',
+  gojuon: 'Tabel Gojūon & Dakuten — ひらがな道場',
+  listening: 'Kuis Mendengar Hiragana — ひらがな道場',
+  matching: 'Cocokkan Bentuk & Bacaan — ひらがな道場',
+  shooter: 'Pesawat Mimis Hiragana — ひらがな道場',
+  weak: 'Latih Huruf Lemah — ひらがな道場',
+  about: 'Tentang Aplikasi — ひらがな道場 (Hiragana Dojo)',
+}
 
 function App() {
   const [progress, setProgress] = useState(() => loadProgress())
   const [activeLevel, setActiveLevel] = useState(null)
   const [canvasInitialChar, setCanvasInitialChar] = useState(null)
+
+  useEffect(() => {
+    document.title = PAGE_TITLES[String(activeLevel)] ?? PAGE_TITLES.null
+  }, [activeLevel])
 
   const handleLevelComplete = useCallback((level, score, passed) => {
     const updated = saveLevelResult(level, score, passed)
@@ -55,6 +77,14 @@ function App() {
     setProgress(fresh)
   }
 
+  const handleOpenSection = (sectionId) => {
+    if (['gojuon', 'flashcards', 'listening', 'matching', 'shooter'].includes(sectionId)) {
+      const updated = markSectionCompleted(sectionId)
+      setProgress(updated)
+    }
+    setActiveLevel(sectionId)
+  }
+
   return (
     <div className="min-h-screen bg-washi pb-10">
       <Navbar
@@ -75,12 +105,16 @@ function App() {
               setCanvasInitialChar(null)
               setActiveLevel('canvas')
             }}
-            onOpenFlashcards={() => setActiveLevel('flashcards')}
-            onOpenGojuon={() => setActiveLevel('gojuon')}
-            onOpenListening={() => setActiveLevel('listening')}
-            onOpenMatching={() => setActiveLevel('matching')}
-            onOpenShooter={() => setActiveLevel('shooter')}
+            onOpenFlashcards={() => handleOpenSection('flashcards')}
+            onOpenGojuon={() => handleOpenSection('gojuon')}
+            onOpenListening={() => handleOpenSection('listening')}
+            onOpenMatching={() => handleOpenSection('matching')}
+            onOpenShooter={() => handleOpenSection('shooter')}
             onOpenWeakReview={() => setActiveLevel('weak')}
+            onResetSection={(section) => {
+              const updated = resetSectionProgress(section)
+              setProgress(updated)
+            }}
             onResetProgress={handleResetProgress}
           />
         )}
@@ -162,6 +196,13 @@ function App() {
           <WritingCanvas
             initialChar={canvasInitialChar}
             onBackHome={() => setActiveLevel(null)}
+          />
+        )}
+
+        {activeLevel === 'about' && (
+          <AboutPage
+            onBackHome={() => setActiveLevel(null)}
+            onStartPath={() => setActiveLevel('flashcards')}
           />
         )}
       </div>
