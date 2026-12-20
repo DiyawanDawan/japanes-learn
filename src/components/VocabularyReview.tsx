@@ -119,7 +119,7 @@ function VocabularyReview({ playerKey, onBackHome }: VocabularyReviewProps) {
 
   if (!isLoaded) {
     return (
-      <div className="max-w-xl mx-auto rounded-3xl bg-[#fffdf8] p-8 text-center text-sm text-[#5d6473]">
+      <div className="max-w-2xl mx-auto rounded-3xl bg-[#fffafb] p-8 text-center text-sm text-[#6f4e56]">
         Memuat progres kosakata...
       </div>
     )
@@ -127,26 +127,26 @@ function VocabularyReview({ playerKey, onBackHome }: VocabularyReviewProps) {
 
   if (view === 'complete') {
     return (
-      <div className="max-w-xl mx-auto rounded-3xl bg-[#fffdf8] p-6 sm:p-8 text-center shadow-[0_20px_50px_-15px_rgba(29,53,87,0.16)] space-y-6">
-        <div className="w-16 h-16 mx-auto rounded-2xl bg-[#3f6a4f]/15 text-[#3f6a4f] flex items-center justify-center">
+      <div className="max-w-2xl mx-auto rounded-3xl bg-[#fffafb] p-6 sm:p-8 text-center shadow-[0_20px_50px_-15px_rgba(158,36,49,0.16)] space-y-6">
+        <div className="w-16 h-16 mx-auto rounded-2xl bg-[#b83b4a]/15 text-[#b83b4a] flex items-center justify-center">
           <CheckCircle2 className="w-9 h-9" />
         </div>
         <div className="space-y-1">
-          <p className="text-xs font-bold uppercase tracking-widest text-[#3f6a4f]">
+          <p className="text-xs font-bold uppercase tracking-widest text-[#b83b4a]">
             復習 • Sesi selesai
           </p>
-          <h2 className="text-2xl font-bold text-[#1f2430]">Bagus, latihan selesai!</h2>
-          <p className="text-sm text-[#5d6473]">
+          <h2 className="text-2xl font-bold text-[#2b171b]">Bagus, latihan selesai!</h2>
+          <p className="text-sm text-[#6f4e56]">
             Kata yang sulit dijadwalkan ulang 10 menit lagi; kata yang mudah akan muncul lagi bertahap.
           </p>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <div className="rounded-2xl bg-[#3f6a4f]/10 p-4">
-            <p className="text-xs text-[#5d6473]">Sudah hafal</p>
-            <p className="text-2xl font-bold text-[#3f6a4f]">{easyCount}</p>
+          <div className="rounded-2xl bg-[#b83b4a]/10 p-4">
+            <p className="text-xs text-[#6f4e56]">Sudah hafal</p>
+            <p className="text-2xl font-bold text-[#b83b4a]">{easyCount}</p>
           </div>
           <div className="rounded-2xl bg-[#c83e37]/10 p-4">
-            <p className="text-xs text-[#5d6473]">Perlu diulang</p>
+            <p className="text-xs text-[#6f4e56]">Perlu diulang</p>
             <p className="text-2xl font-bold text-[#c83e37]">{againCount}</p>
           </div>
         </div>
@@ -157,14 +157,14 @@ function VocabularyReview({ playerKey, onBackHome }: VocabularyReviewProps) {
           <button
             type="button"
             onClick={() => setView('home')}
-            className="flex-1 rounded-xl bg-[#1d3557] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#162842]"
+            className="flex-1 rounded-xl bg-[#9e2431] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#821c27]"
           >
             Lihat Progres
           </button>
           <button
             type="button"
             onClick={onBackHome}
-            className="flex-1 rounded-xl bg-[#e9e1d2] px-4 py-3 text-sm font-semibold text-[#1f2430] transition hover:bg-[#dfd4c0]"
+            className="flex-1 rounded-xl bg-[#f2d6dc] px-4 py-3 text-sm font-semibold text-[#2b171b] transition hover:bg-[#e8c2ca]"
           >
             Kembali ke Dojo
           </button>
@@ -175,30 +175,30 @@ function VocabularyReview({ playerKey, onBackHome }: VocabularyReviewProps) {
 
   if (view === 'card' && currentWord) {
     return (
-      <div className="max-w-xl mx-auto space-y-4">
+      <div className="max-w-2xl mx-auto space-y-4">
         <div className="flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => setView('home')}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#e9e1d2] px-3 py-2 text-xs font-semibold text-[#1f2430] transition hover:bg-[#dfd4c0]"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#f2d6dc] px-3 py-2 text-xs font-semibold text-[#2b171b] transition hover:bg-[#e8c2ca]"
           >
             <ArrowLeft className="w-4 h-4" />
             Simpan &amp; keluar
           </button>
-          <span className="rounded-full bg-[#1d3557] px-3 py-1.5 text-xs font-semibold text-white">
+          <span className="rounded-full bg-[#9e2431] px-3 py-1.5 text-xs font-semibold text-white">
             Kata {currentIndex + 1}/{queue.length}
           </span>
         </div>
 
-        <section className="rounded-3xl bg-[#fffdf8] p-6 sm:p-9 text-center shadow-[0_20px_50px_-15px_rgba(29,53,87,0.16)] space-y-6">
+        <section className="rounded-3xl bg-[#fffafb] p-6 sm:p-9 text-center shadow-[0_20px_50px_-15px_rgba(158,36,49,0.16)] space-y-6">
           <div className="space-y-1">
             <p className="text-xs font-bold uppercase tracking-widest text-[#c83e37]">
               Kosakata • Ingat artinya
             </p>
-            <h2 className="font-jp-serif text-6xl sm:text-7xl font-bold text-[#1d3557]">
+            <h2 className="font-jp-serif text-6xl sm:text-7xl font-bold text-[#9e2431]">
               {currentWord.word}
             </h2>
-            <p className="text-sm text-[#5d6473]">
+            <p className="text-sm text-[#6f4e56]">
               Coba ingat arti dan cara bacanya sebelum membuka jawaban.
             </p>
           </div>
@@ -206,23 +206,23 @@ function VocabularyReview({ playerKey, onBackHome }: VocabularyReviewProps) {
           <button
             type="button"
             onClick={() => speakJapanese(currentWord.word)}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#3f6a4f] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#345942]"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#b83b4a] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#9c2d3b]"
           >
             <Volume2 className="w-4 h-4" />
             Dengarkan
           </button>
 
           {showAnswer ? (
-            <div className="rounded-2xl bg-[#f6f1e7] p-5 space-y-1">
-              <p className="text-2xl font-bold text-[#1f2430]">{currentWord.meaningId}</p>
+            <div className="rounded-2xl bg-[#f9eaed] p-5 space-y-1">
+              <p className="text-2xl font-bold text-[#2b171b]">{currentWord.meaningId}</p>
               <p className="text-lg font-semibold text-[#c83e37]">{currentWord.romaji}</p>
-              <p className="text-xs text-[#5d6473]">{currentWord.category}</p>
+              <p className="text-xs text-[#6f4e56]">{currentWord.category}</p>
             </div>
           ) : (
             <button
               type="button"
               onClick={() => setShowAnswer(true)}
-              className="w-full rounded-xl bg-[#1d3557] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#162842]"
+              className="w-full rounded-xl bg-[#9e2431] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#821c27]"
             >
               Tampilkan jawaban
             </button>
@@ -240,7 +240,7 @@ function VocabularyReview({ playerKey, onBackHome }: VocabularyReviewProps) {
               <button
                 type="button"
                 onClick={() => rateCurrentWord('easy')}
-                className="rounded-xl bg-[#3f6a4f]/10 px-4 py-3 text-sm font-semibold text-[#3f6a4f] transition hover:bg-[#3f6a4f]/20"
+                className="rounded-xl bg-[#b83b4a]/10 px-4 py-3 text-sm font-semibold text-[#b83b4a] transition hover:bg-[#b83b4a]/20"
               >
                 Mudah • ulang {formatInterval(nextEasyInterval)}
               </button>
@@ -257,23 +257,23 @@ function VocabularyReview({ playerKey, onBackHome }: VocabularyReviewProps) {
   }
 
   return (
-    <div className="max-w-3xl mx-auto space-y-4 sm:space-y-6">
+    <div className="max-w-5xl mx-auto space-y-4 sm:space-y-6">
       <div className="flex items-center justify-between gap-3">
         <button
           type="button"
           onClick={onBackHome}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[#e9e1d2] px-3 py-2 text-xs font-semibold text-[#1f2430] transition hover:bg-[#dfd4c0]"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[#f2d6dc] px-3 py-2 text-xs font-semibold text-[#2b171b] transition hover:bg-[#e8c2ca]"
         >
           <ArrowLeft className="w-4 h-4" />
           Kembali ke Dojo
         </button>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fffdf8] px-3 py-1.5 text-xs font-semibold text-[#5d6473]">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fffafb] px-3 py-1.5 text-xs font-semibold text-[#6f4e56]">
           <Clock3 className="w-3.5 h-3.5" />
           Ulang bertahap
         </span>
       </div>
 
-      <section className="rounded-3xl bg-[#1d3557] p-6 sm:p-8 text-white shadow-[0_20px_50px_-15px_rgba(29,53,87,0.3)] space-y-5">
+      <section className="rounded-3xl bg-[#9e2431] p-6 sm:p-8 text-white shadow-[0_20px_50px_-15px_rgba(158,36,49,0.3)] space-y-5">
         <div className="flex items-start gap-4">
           <div className="rounded-2xl bg-white/10 p-3">
             <Brain className="w-7 h-7" />
@@ -283,7 +283,7 @@ function VocabularyReview({ playerKey, onBackHome }: VocabularyReviewProps) {
               言葉の復習 • Latihan Kosakata
             </p>
             <h1 className="mt-1 text-2xl sm:text-3xl font-bold">Ingat kata lebih lama</h1>
-            <p className="mt-2 max-w-xl text-sm text-[#cbd5e1]">
+            <p className="mt-2 max-w-xl text-sm text-[#f9d7de]">
               Tebak arti dulu, dengarkan pelafalannya, lalu tandai apakah kata itu sudah hafal.
               Kata sulit akan lebih sering muncul.
             </p>
@@ -292,15 +292,15 @@ function VocabularyReview({ playerKey, onBackHome }: VocabularyReviewProps) {
 
         <div className="grid grid-cols-3 gap-2 sm:gap-3">
           <div className="rounded-2xl bg-white/10 p-3 text-center">
-            <p className="text-[11px] text-[#cbd5e1]">Sudah dipelajari</p>
+            <p className="text-[11px] text-[#f9d7de]">Sudah dipelajari</p>
             <p className="mt-1 text-xl font-bold">{reviewedCount}</p>
           </div>
           <div className="rounded-2xl bg-white/10 p-3 text-center">
-            <p className="text-[11px] text-[#cbd5e1]">Sudah hafal</p>
+            <p className="text-[11px] text-[#f9d7de]">Sudah hafal</p>
             <p className="mt-1 text-xl font-bold">{learnedCount}/{HIRAGANA_WORDS.length}</p>
           </div>
           <div className="rounded-2xl bg-white/10 p-3 text-center">
-            <p className="text-[11px] text-[#cbd5e1]">Koleksi kata</p>
+            <p className="text-[11px] text-[#f9d7de]">Koleksi kata</p>
             <p className="mt-1 text-xl font-bold">{HIRAGANA_WORDS.length}</p>
           </div>
         </div>
@@ -312,13 +312,13 @@ function VocabularyReview({ playerKey, onBackHome }: VocabularyReviewProps) {
         </p>
       )}
 
-      <section className="rounded-3xl bg-[#fffdf8] p-5 sm:p-7 shadow-[0_14px_40px_-14px_rgba(29,53,87,0.14)] space-y-4">
-        <h2 className="text-lg font-bold text-[#1f2430]">Mulai sesi singkat</h2>
-        <p className="text-sm text-[#5d6473]">
+      <section className="rounded-3xl bg-[#fffafb] p-5 sm:p-7 shadow-[0_14px_40px_-14px_rgba(158,36,49,0.14)] space-y-4">
+        <h2 className="text-lg font-bold text-[#2b171b]">Mulai sesi singkat</h2>
+        <p className="text-sm text-[#6f4e56]">
           Sesi mengambil maksimal {VOCABULARY_REVIEW_SESSION_SIZE} kata baru atau yang sudah waktunya diulang.
         </p>
         {sessionMessage && (
-          <p role="status" className="rounded-xl bg-[#f6f1e7] px-4 py-3 text-xs text-[#5d6473]">
+          <p role="status" className="rounded-xl bg-[#f9eaed] px-4 py-3 text-xs text-[#6f4e56]">
             {sessionMessage}
           </p>
         )}
@@ -335,12 +335,12 @@ function VocabularyReview({ playerKey, onBackHome }: VocabularyReviewProps) {
             type="button"
             disabled={HIRAGANA_WORDS.length === 0}
             onClick={() => startSession(true)}
-            className="flex-1 rounded-xl bg-[#3f6a4f] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#345942] disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex-1 rounded-xl bg-[#b83b4a] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#9c2d3b] disabled:cursor-not-allowed disabled:opacity-50"
           >
             Latihan acak semua kata
           </button>
         </div>
-        <p className="text-[11px] text-[#8d93a1]">
+        <p className="text-[11px] text-[#9e7a82]">
           Pengulangan tersimpan per ID pemain di browser ini. Progresnya belum tersinkron ke perangkat lain.
         </p>
       </section>

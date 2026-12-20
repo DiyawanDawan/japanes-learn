@@ -169,30 +169,30 @@ function Level1Quiz({
   // Stage Selection Map
   if (!activeStage) {
     return (
-      <div className="max-w-4xl mx-auto space-y-5 sm:space-y-6">
+      <div className="max-w-5xl mx-auto space-y-5 sm:space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <button
             type="button"
             onClick={onBackHome}
-            className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl bg-[#e9e1d2] hover:bg-[#dfd4c0] text-xs sm:text-sm font-semibold text-[#1f2430] transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl bg-[#f2d6dc] hover:bg-[#e8c2ca] text-xs sm:text-sm font-semibold text-[#2b171b] transition cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Kembali</span>
             <span className="hidden sm:inline">ke Dojo</span>
           </button>
 
-          <span className="px-3 py-1.5 rounded-full bg-[#fffdf8] text-xs font-semibold text-[#1d3557] shadow-sm">
+          <span className="px-3 py-1.5 rounded-full bg-[#fffafb] text-xs font-semibold text-[#9e2431] shadow-sm">
             Tahap Terbuka: {progress.unlockedStage} / {LEVEL1_STAGES.length}
           </span>
         </div>
 
-        <div className="bg-[#fffdf8] rounded-3xl p-5 sm:p-8 shadow-[0_20px_50px_-15px_rgba(29,53,87,0.16)] space-y-5">
+        <div className="bg-[#fffafb] rounded-3xl p-5 sm:p-8 shadow-[0_20px_50px_-15px_rgba(158,36,49,0.16)] space-y-5">
           <div className="space-y-1">
             <p className="text-xs font-semibold uppercase tracking-widest text-[#c83e37]">
               {config.jpTitle} • Belajar Bertahap
             </p>
-            <h2 className="text-xl sm:text-2xl font-bold text-[#1f2430]">{config.title}</h2>
-            <p className="text-xs sm:text-sm text-[#5d6473]">
+            <h2 className="text-xl sm:text-2xl font-bold text-[#2b171b]">{config.title}</h2>
+            <p className="text-xs sm:text-sm text-[#6f4e56]">
               Selesaikan tiap bagian <strong>2 kali berturut-turut tanpa salah</strong> (0 kesalahan) agar benar-benar ingat dan membuka tahap berikutnya.
             </p>
           </div>
@@ -212,10 +212,10 @@ function Level1Quiz({
                   onClick={() => startStage(stage)}
                   className={`text-left rounded-2xl p-4 flex flex-col justify-between gap-3 transition ${
                     !isUnlocked
-                      ? 'bg-[#ebe4d6]/70 opacity-70 cursor-not-allowed'
+                      ? 'bg-[#f2dde2]/70 opacity-70 cursor-not-allowed'
                       : isReview
-                        ? 'bg-[#1d3557] text-white shadow-md hover:-translate-y-0.5 cursor-pointer'
-                        : 'bg-[#f6f1e7] hover:bg-[#efe6d5] text-[#1f2430] hover:-translate-y-0.5 cursor-pointer'
+                        ? 'bg-[#9e2431] text-white shadow-md hover:-translate-y-0.5 cursor-pointer'
+                        : 'bg-[#f9eaed] hover:bg-[#f4d9df] text-[#2b171b] hover:-translate-y-0.5 cursor-pointer'
                   }`}
                 >
                   <div className="space-y-1.5">
@@ -223,10 +223,10 @@ function Level1Quiz({
                       <span
                         className={`inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full ${
                           !isUnlocked
-                            ? 'bg-[#d5ccb9] text-[#5d6473]'
+                            ? 'bg-[#e5c1c9] text-[#6f4e56]'
                             : isReview
                               ? 'bg-[#c83e37] text-white'
-                              : 'bg-[#fffdf8] text-[#c83e37]'
+                              : 'bg-[#fffafb] text-[#c83e37]'
                         }`}
                       >
                         {isReview && <RotateCcw className="w-3 h-3" />}
@@ -234,7 +234,7 @@ function Level1Quiz({
                       </span>
 
                       {isCompleted ? (
-                        <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#3f6a4f] text-white">
+                        <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#b83b4a] text-white">
                           <Check className="w-3.5 h-3.5" />
                         </span>
                       ) : !isUnlocked ? (
@@ -247,7 +247,7 @@ function Level1Quiz({
                     <h3 className="font-bold text-sm sm:text-base">{stage.title}</h3>
                     <p
                       className={`text-xs leading-relaxed ${
-                        isReview && isUnlocked ? 'text-[#cbd5e1]' : 'text-[#5d6473]'
+                        isReview && isUnlocked ? 'text-[#f9d7de]' : 'text-[#6f4e56]'
                       }`}
                     >
                       {stage.subtitle}
@@ -256,7 +256,7 @@ function Level1Quiz({
 
                   <div
                     className={`flex items-center justify-between text-[11px] font-semibold ${
-                      isReview && isUnlocked ? 'text-[#e79ca8]' : 'text-[#1d3557]'
+                      isReview && isUnlocked ? 'text-[#e79ca8]' : 'text-[#9e2431]'
                     }`}
                   >
                     <span>{stage.questionCount} soal acak</span>
@@ -291,11 +291,11 @@ function Level1Quiz({
     const isFinalStage = !isWeakMode && activeStage.id >= LEVEL1_STAGES.length
 
     return (
-      <div className="max-w-lg mx-auto bg-[#fffdf8] rounded-3xl p-6 sm:p-8 shadow-[0_20px_50px_-15px_rgba(29,53,87,0.18)] text-center space-y-6">
+      <div className="max-w-2xl mx-auto bg-[#fffafb] rounded-3xl p-6 sm:p-8 shadow-[0_20px_50px_-15px_rgba(158,36,49,0.18)] text-center space-y-6">
         <div className="flex justify-center">
           <div
             className={`w-24 h-24 rounded-full flex flex-col items-center justify-center shadow-md ${
-              passed ? 'bg-[#3f6a4f] text-[#fffdf8]' : 'bg-[#c83e37] text-[#fffdf8]'
+              passed ? 'bg-[#b83b4a] text-[#fffafb]' : 'bg-[#c83e37] text-[#fffafb]'
             }`}
           >
             <span className="font-jp-serif text-2xl font-bold leading-none">
@@ -311,14 +311,14 @@ function Level1Quiz({
           <p className="text-xs font-semibold uppercase tracking-widest text-[#c83e37]">
             {activeStage.title}
           </p>
-          <h2 className="text-2xl font-bold text-[#1f2430]">
+          <h2 className="text-2xl font-bold text-[#2b171b]">
             {stageMastered
               ? 'Tahap Dikuasai (2/2)!'
               : passed
                 ? 'Bagus! Baru 1/2 Berturut-turut'
                 : 'Ada Kesalahan (Reset 0/2)'}
           </h2>
-          <p className="text-sm text-[#5d6473]">
+          <p className="text-sm text-[#6f4e56]">
             {stageMastered
               ? isFinalStage
                 ? 'Luar biasa! Semua tahap Hiragana lulus 2× berturut-turut. Level 2 (Susun Kata) sekarang terbuka!'
@@ -329,19 +329,19 @@ function Level1Quiz({
           </p>
         </div>
 
-        <div className="grid grid-cols-3 gap-3 bg-[#f6f1e7] rounded-2xl p-4">
+        <div className="grid grid-cols-3 gap-3 bg-[#f9eaed] rounded-2xl p-4">
           <div>
-            <p className="text-xs text-[#5d6473]">Skor</p>
-            <p className="text-xl font-bold text-[#1d3557]">{score}</p>
+            <p className="text-xs text-[#6f4e56]">Skor</p>
+            <p className="text-xl font-bold text-[#9e2431]">{score}</p>
           </div>
           <div>
-            <p className="text-xs text-[#5d6473]">Benar</p>
-            <p className="text-xl font-bold text-[#3f6a4f]">
+            <p className="text-xs text-[#6f4e56]">Benar</p>
+            <p className="text-xl font-bold text-[#b83b4a]">
               {correctCount}/{questions.length}
             </p>
           </div>
           <div>
-            <p className="text-xs text-[#5d6473]">Salah</p>
+            <p className="text-xs text-[#6f4e56]">Salah</p>
             <p className="text-xl font-bold text-[#c83e37]">{mistakes}</p>
           </div>
         </div>
@@ -353,7 +353,7 @@ function Level1Quiz({
             className={`flex-1 py-3 px-4 rounded-xl text-sm font-semibold transition cursor-pointer ${
               passed && !stageMastered
                 ? 'bg-[#c83e37] hover:bg-[#b0342e] text-white shadow-md'
-                : 'bg-[#e9e1d2] hover:bg-[#dfd4c0] text-[#1f2430]'
+                : 'bg-[#f2d6dc] hover:bg-[#e8c2ca] text-[#2b171b]'
             }`}
           >
             {passed && !stageMastered ? 'Main Lagi (Kejar 2/2)' : 'Main Ulang'}
@@ -382,7 +382,7 @@ function Level1Quiz({
           <button
             type="button"
             onClick={() => setActiveStage(null)}
-            className="flex-1 py-3 px-4 rounded-xl bg-[#1d3557] hover:bg-[#162842] text-white text-sm font-semibold transition cursor-pointer"
+            className="flex-1 py-3 px-4 rounded-xl bg-[#9e2431] hover:bg-[#821c27] text-white text-sm font-semibold transition cursor-pointer"
           >
             Daftar Tahap
           </button>
@@ -392,50 +392,50 @@ function Level1Quiz({
   }
 
   return (
-    <div className="max-w-xl mx-auto space-y-4 sm:space-y-6">
+    <div className="max-w-2xl mx-auto space-y-4 sm:space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
           onClick={() => setActiveStage(null)}
-          className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl bg-[#e9e1d2] hover:bg-[#dfd4c0] text-xs sm:text-sm font-semibold text-[#1f2430] transition cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl bg-[#f2d6dc] hover:bg-[#e8c2ca] text-xs sm:text-sm font-semibold text-[#2b171b] transition cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Tahap</span>
         </button>
         <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold">
-          <span className="px-2.5 sm:px-3 py-1 rounded-full bg-[#fffdf8] text-[#1d3557] shadow-sm">
+          <span className="px-2.5 sm:px-3 py-1 rounded-full bg-[#fffafb] text-[#9e2431] shadow-sm">
             Soal {currentIndex + 1}/{questions.length}
           </span>
-          <span className="px-2.5 sm:px-3 py-1 rounded-full bg-[#1d3557] text-white shadow-sm">
+          <span className="px-2.5 sm:px-3 py-1 rounded-full bg-[#9e2431] text-white shadow-sm">
             Skor: {score}
           </span>
         </div>
       </div>
 
-      <div className="bg-[#fffdf8] rounded-3xl p-5 sm:p-8 shadow-[0_20px_50px_-15px_rgba(29,53,87,0.16)] space-y-4 sm:space-y-6">
+      <div className="bg-[#fffafb] rounded-3xl p-5 sm:p-8 shadow-[0_20px_50px_-15px_rgba(158,36,49,0.16)] space-y-4 sm:space-y-6">
         <div className="text-center space-y-1">
           <p className="text-xs font-semibold uppercase tracking-widest text-[#c83e37]">
             {activeStage.type === 'review' ? '復習 • Mengingat' : `段階 ${activeStage.id} • Belajar`}
           </p>
-          <h2 className="text-lg sm:text-xl font-bold text-[#1f2430]">{activeStage.title}</h2>
+          <h2 className="text-lg sm:text-xl font-bold text-[#2b171b]">{activeStage.title}</h2>
         </div>
 
         <TimerBar timeLeft={timeLeft} totalTime={config.timePerQuestion} />
 
         {/* Hiragana Character Card */}
-        <div className="bg-[#f6f1e7] rounded-3xl py-6 sm:py-10 px-4 sm:px-6 text-center space-y-2">
-          <span className="inline-block text-xs font-medium text-[#5d6473] bg-[#fffdf8] px-3 py-1 rounded-full">
+        <div className="bg-[#f9eaed] rounded-3xl py-6 sm:py-10 px-4 sm:px-6 text-center space-y-2">
+          <span className="inline-block text-xs font-medium text-[#6f4e56] bg-[#fffafb] px-3 py-1 rounded-full">
             Kelompok: {currentQuestion.target.group}
           </span>
-          <div className="font-jp-serif text-7xl sm:text-9xl font-bold text-[#1d3557] select-none py-1 sm:py-2">
+          <div className="font-jp-serif text-7xl sm:text-9xl font-bold text-[#9e2431] select-none py-1 sm:py-2">
             {currentQuestion.target.char}
           </div>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-3">
-            <p className="text-xs text-[#5d6473]">Pilih bacaan romaji yang tepat</p>
+            <p className="text-xs text-[#6f4e56]">Pilih bacaan romaji yang tepat</p>
             <button
               type="button"
               onClick={() => speakJapanese(currentQuestion.target.char)}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#3f6a4f]/15 hover:bg-[#3f6a4f]/25 text-[#3f6a4f] text-xs font-semibold transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#b83b4a]/15 hover:bg-[#b83b4a]/25 text-[#b83b4a] text-xs font-semibold transition cursor-pointer"
             >
               <Volume2 className="w-3.5 h-3.5" />
               <span>Dengar</span>
@@ -449,14 +449,14 @@ function Level1Quiz({
             const isSelected = selectedRomaji === opt.romaji
             const isTarget = opt.romaji === currentQuestion.target.romaji
 
-            let btnStyle = 'bg-[#f3ece0] hover:bg-[#e7decd] text-[#1f2430]'
+            let btnStyle = 'bg-[#f5e2e6] hover:bg-[#f0d2d9] text-[#2b171b]'
             if (feedback !== null) {
               if (isTarget) {
-                btnStyle = 'bg-[#3f6a4f] text-white shadow-md'
+                btnStyle = 'bg-[#b83b4a] text-white shadow-md'
               } else if (isSelected) {
                 btnStyle = 'bg-[#c83e37] text-white shadow-md'
               } else {
-                btnStyle = 'bg-[#f3ece0] text-[#8d93a1] opacity-60'
+                btnStyle = 'bg-[#f5e2e6] text-[#9e7a82] opacity-60'
               }
             }
 
@@ -479,7 +479,7 @@ function Level1Quiz({
           <div
             className={`rounded-2xl px-4 py-3 text-center text-sm font-semibold ${
               feedback.isCorrect
-                ? 'bg-[#3f6a4f]/15 text-[#3f6a4f]'
+                ? 'bg-[#b83b4a]/15 text-[#b83b4a]'
                 : 'bg-[#c83e37]/15 text-[#c83e37]'
             }`}
           >

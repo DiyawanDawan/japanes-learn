@@ -1,7 +1,7 @@
 import './globals.css'
 
 export const metadata = {
-  title: 'ひらがな道場 (Hiragana Dojo) — Belajar Bahasa Jepang & Game Hiragana Interaktif',
+  title: 'AwanJapan (ひらがな道場) — Belajar Bahasa Jepang & Game Hiragana Interaktif',
   description:
     'Belajar membaca, menulis, dan menghafal 46 huruf Hiragana bahasa Jepang secara terarah melalui Flashcard Mnemonic, Kanvas Menulis Auto-Cek, dan Game Edukatif gratis.',
   keywords: [
@@ -19,27 +19,27 @@ export const metadata = {
   openGraph: {
     type: 'website',
     locale: 'id_ID',
-    title: 'ひらがな道場 (Hiragana Dojo) — Belajar Bahasa Jepang & Game Hiragana',
+    title: 'AwanJapan (ひらがな道場) — Belajar Bahasa Jepang & Game Hiragana',
     description:
       'Kuasai 46 huruf Hiragana dengan alur belajar terarah: Tabel Gojūon, Flashcard Mnemonic, Kanvas Menulis Auto-Cek, dan Game Interaktif.',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'ひらがな道場 (Hiragana Dojo) — Belajar Bahasa Jepang & Game Hiragana',
+    title: 'AwanJapan (ひらがな道場) — Belajar Bahasa Jepang & Game Hiragana',
     description:
       'Belajar membaca, menulis, dan menghafal huruf Hiragana bahasa Jepang secara gratis dan interaktif.',
   },
 }
 
 export const viewport = {
-  themeColor: '#1d3557',
+  themeColor: '#9e2431',
 }
 
 export default function RootLayout({ children }) {
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'WebApplication',
-    name: 'ひらがな道場 (Hiragana Dojo)',
+    name: 'AwanJapan (ひらがな道場)',
     description:
       'Aplikasi belajar bahasa Jepang interaktif untuk menguasai huruf Hiragana melalui flashcard, kanvas menulis, dan game.',
     applicationCategory: 'EducationalApplication',

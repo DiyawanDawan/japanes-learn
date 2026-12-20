@@ -11,7 +11,8 @@
     "postinstall": "prisma generate",
     "db:push": "prisma db push",
     "db:deploy": "prisma migrate deploy && node prisma/sync-to-supabase.mjs",
-    "db:seed": "node prisma/seed.mjs"
+    "db:seed": "node prisma/seed.mjs",
+    "test:smtp": "node scripts/test-smtp.mjs"
   },
   "prisma": {
     "seed": "node prisma/seed.mjs"

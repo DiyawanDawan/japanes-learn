@@ -17,8 +17,8 @@ import { HIRAGANA_STROKES } from '../data/hiraganaStrokes'
 import { playCorrectSound, playWrongSound, speakJapanese } from '../utils/sound'
 
 const INK_COLORS = [
-  { name: 'Sumi (Hitam)', value: '#1f2430' },
-  { name: 'Aizome (Indigo)', value: '#1d3557' },
+  { name: 'Sumi (Hitam)', value: '#2b171b' },
+  { name: 'Aizome (Indigo)', value: '#9e2431' },
   { name: 'Torii (Merah)', value: '#c83e37' },
 ]
 
@@ -226,12 +226,12 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
       ctx.clearRect(0, 0, width, height)
 
       // Washi paper base
-      ctx.fillStyle = '#fffdf8'
+      ctx.fillStyle = '#fffafb'
       ctx.fillRect(0, 0, width, height)
 
       // Japanese writing grid lines (vertical/horizontal crosshair + inner alignment frame)
       ctx.save()
-      ctx.strokeStyle = rememberMode ? 'rgba(29, 53, 87, 0.24)' : 'rgba(29, 53, 87, 0.16)'
+      ctx.strokeStyle = rememberMode ? 'rgba(158, 36, 49, 0.24)' : 'rgba(158, 36, 49, 0.16)'
       ctx.lineWidth = rememberMode ? 2 : 1.5
       ctx.setLineDash([6, 6])
 
@@ -243,7 +243,7 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
       ctx.stroke()
 
       // Subtle inner square guide lines to help align strokes on the grid
-      ctx.strokeStyle = rememberMode ? 'rgba(29, 53, 87, 0.14)' : 'rgba(29, 53, 87, 0.08)'
+      ctx.strokeStyle = rememberMode ? 'rgba(158, 36, 49, 0.14)' : 'rgba(158, 36, 49, 0.08)'
       ctx.lineWidth = 1
       ctx.strokeRect(24, 24, width - 48, height - 48)
       ctx.restore()
@@ -251,7 +251,7 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
       // Faint Hiragana tracing guide (hidden in Remember mode)
       if (!rememberMode && showGuide) {
         ctx.save()
-        ctx.fillStyle = 'rgba(29, 53, 87, 0.1)'
+        ctx.fillStyle = 'rgba(158, 36, 49, 0.1)'
         ctx.font = `700 ${getGuideFontSize(currentChar.char)}px "Noto Serif JP", serif`
         ctx.textAlign = 'center'
         ctx.textBaseline = 'middle'
@@ -315,7 +315,7 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
           const sy = (points[0][1] / 100) * height
           ctx.beginPath()
           ctx.arc(sx, sy, 10, 0, Math.PI * 2)
-          ctx.fillStyle = isHighlighted ? '#c83e37' : '#1d3557'
+          ctx.fillStyle = isHighlighted ? '#c83e37' : '#9e2431'
           ctx.fill()
 
           ctx.fillStyle = '#ffffff'
@@ -580,12 +580,12 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
   }
 
   return (
-    <div className="max-w-4xl mx-auto space-y-4 sm:space-y-6">
+    <div className="max-w-5xl mx-auto space-y-4 sm:space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
           onClick={onBackHome}
-          className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl bg-[#e9e1d2] hover:bg-[#dfd4c0] text-xs sm:text-sm font-semibold text-[#1f2430] transition cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl bg-[#f2d6dc] hover:bg-[#e8c2ca] text-xs sm:text-sm font-semibold text-[#2b171b] transition cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Kembali</span>
@@ -599,7 +599,7 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
             className={`inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer ${
               rememberMode
                 ? 'bg-[#c83e37] text-white shadow-sm'
-                : 'bg-[#fffdf8] text-[#1d3557] shadow-sm hover:bg-[#f3ece0]'
+                : 'bg-[#fffafb] text-[#9e2431] shadow-sm hover:bg-[#f5e2e6]'
             }`}
           >
             <span>{rememberMode ? 'Mode: Mengingat' : 'Mode: Belajar'}</span>
@@ -611,7 +611,7 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
             className={`inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer ${
               showHint
                 ? 'bg-[#c83e37] text-white shadow-sm'
-                : 'bg-[#fffdf8] text-[#1d3557] shadow-sm hover:bg-[#f3ece0]'
+                : 'bg-[#fffafb] text-[#9e2431] shadow-sm hover:bg-[#f5e2e6]'
             }`}
           >
             <Lightbulb className="w-4 h-4" />
@@ -621,7 +621,7 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
           <button
             type="button"
             onClick={handleRandomChar}
-            className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl bg-[#1d3557] hover:bg-[#162842] text-xs sm:text-sm font-semibold text-white shadow-sm transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl bg-[#9e2431] hover:bg-[#821c27] text-xs sm:text-sm font-semibold text-white shadow-sm transition cursor-pointer"
           >
             <Shuffle className="w-4 h-4" />
             <span>Acak</span>
@@ -632,32 +632,32 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
 
       {/* Petunjuk / Hint Panel */}
       {showHint && (
-        <div className="bg-[#fffdf8] rounded-3xl p-5 sm:p-6 shadow-[0_14px_40px_-14px_rgba(29,53,87,0.16)] space-y-3">
+        <div className="bg-[#fffafb] rounded-3xl p-5 sm:p-6 shadow-[0_14px_40px_-14px_rgba(158,36,49,0.16)] space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold uppercase tracking-widest text-[#c83e37]">
               ヒント • Petunjuk Menulis
             </span>
-            <span className="text-xs font-semibold px-3 py-1 rounded-full bg-[#f6f1e7] text-[#1d3557]">
+            <span className="text-xs font-semibold px-3 py-1 rounded-full bg-[#f9eaed] text-[#9e2431]">
               Kelompok: {currentChar.group}
             </span>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm text-[#5d6473]">
-            <div className="bg-[#f6f1e7] rounded-2xl p-4 space-y-1.5">
-              <p className="font-bold text-[#1f2430]">Cara Menulis &amp; Aturan Dasar</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm text-[#6f4e56]">
+            <div className="bg-[#f9eaed] rounded-2xl p-4 space-y-1.5">
+              <p className="font-bold text-[#2b171b]">Cara Menulis &amp; Aturan Dasar</p>
               <ul className="space-y-1 text-xs leading-relaxed">
                 <li>1. Tulis goresan dari <strong>atas ke bawah</strong> dan <strong>kiri ke kanan</strong>.</li>
                 <li>2. Manfaatkan garis silang tengah untuk menjaga proporsi huruf.</li>
                 <li>3. Setelah selesai menulis, klik <strong>Periksa Tulisan</strong> untuk mendapat tanda centang (✓).</li>
               </ul>
             </div>
-            <div className="bg-[#f6f1e7] rounded-2xl p-4 space-y-1.5">
-              <p className="font-bold text-[#1f2430]">
+            <div className="bg-[#f9eaed] rounded-2xl p-4 space-y-1.5">
+              <p className="font-bold text-[#2b171b]">
                 Contoh Huruf <span className="font-jp-serif text-[#c83e37]">{currentChar.char}</span> ({currentChar.romaji})
               </p>
               {sampleWord ? (
                 <p className="text-xs leading-relaxed">
                   Dipakai dalam kata{' '}
-                  <strong className="font-jp-serif text-base text-[#1d3557]">{sampleWord.word}</strong>{' '}
+                  <strong className="font-jp-serif text-base text-[#9e2431]">{sampleWord.word}</strong>{' '}
                   ({sampleWord.romaji}) yang berarti <strong>{sampleWord.meaningId}</strong>.
                 </p>
               ) : (
@@ -672,13 +672,13 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Canvas Area */}
-        <div className="lg:col-span-7 bg-[#fffdf8] rounded-3xl p-4 sm:p-6 shadow-[0_20px_50px_-15px_rgba(29,53,87,0.16)] space-y-4 sm:space-y-5">
+        <div className="lg:col-span-7 bg-[#fffafb] rounded-3xl p-4 sm:p-6 shadow-[0_20px_50px_-15px_rgba(158,36,49,0.16)] space-y-4 sm:space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-xs font-semibold uppercase tracking-widest text-[#c83e37]">
                 書き方道場 • Latihan Menulis
               </p>
-              <h2 className="text-xl font-bold text-[#1f2430] flex items-center gap-2">
+              <h2 className="text-xl font-bold text-[#2b171b] flex items-center gap-2">
                 <span>
                   {rememberMode && !checkResult?.isCorrect ? (
                     <>
@@ -690,10 +690,10 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
                   ) : (
                     <>
                       Huruf:{' '}
-                      <span className="font-jp-serif text-2xl text-[#1d3557]">
+                      <span className="font-jp-serif text-2xl text-[#9e2431]">
                         {currentChar.char}
                       </span>{' '}
-                      <span className="text-sm font-medium text-[#5d6473]">
+                      <span className="text-sm font-medium text-[#6f4e56]">
                         ({currentChar.romaji})
                       </span>
                     </>
@@ -703,14 +703,14 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
                   type="button"
                   title="Dengar pelafalan"
                   onClick={() => speakJapanese(currentChar.char)}
-                  className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-[#3f6a4f]/15 hover:bg-[#3f6a4f]/25 text-[#3f6a4f] transition cursor-pointer"
+                  className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-[#b83b4a]/15 hover:bg-[#b83b4a]/25 text-[#b83b4a] transition cursor-pointer"
                 >
                   <Volume2 className="w-3.5 h-3.5" />
                 </button>
                 {masteredChars.includes(currentChar.char) && (
                   <span
                     title="Sudah berhasil ditulis"
-                    className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#3f6a4f] text-white"
+                    className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#b83b4a] text-white"
                   >
                     <Check className="w-3.5 h-3.5" />
                   </span>
@@ -724,8 +724,8 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
                 onClick={() => setAutoAdvance((prev) => !prev)}
                 className={`px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
                   autoAdvance
-                    ? 'bg-[#3f6a4f] text-white'
-                    : 'bg-[#e9e1d2] text-[#5d6473]'
+                    ? 'bg-[#b83b4a] text-white'
+                    : 'bg-[#f2d6dc] text-[#6f4e56]'
                 }`}
               >
                 {autoAdvance ? 'Auto-Lanjut: Aktif' : 'Auto-Lanjut: Mati'}
@@ -738,7 +738,7 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
                     className={`px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
                       showDirection
                         ? 'bg-[#c83e37] text-white'
-                        : 'bg-[#e9e1d2] text-[#5d6473]'
+                        : 'bg-[#f2d6dc] text-[#6f4e56]'
                     }`}
                   >
                     {showDirection ? 'Arah: Aktif' : 'Arah: Mati'}
@@ -748,8 +748,8 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
                     onClick={() => setShowGuide((prev) => !prev)}
                     className={`px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
                       showGuide
-                        ? 'bg-[#1d3557] text-white'
-                        : 'bg-[#e9e1d2] text-[#5d6473]'
+                        ? 'bg-[#9e2431] text-white'
+                        : 'bg-[#f2d6dc] text-[#6f4e56]'
                     }`}
                   >
                     {showGuide ? 'Bayangan: Aktif' : 'Bayangan: Mati'}
@@ -768,7 +768,7 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
               onPointerMove={handlePointerMove}
               onPointerUp={finishStroke}
               onPointerCancel={finishStroke}
-              className="w-full max-w-[360px] aspect-square rounded-3xl shadow-[inset_0_2px_12px_rgba(31,36,48,0.08)] touch-none cursor-crosshair"
+              className="w-full max-w-[360px] aspect-square rounded-3xl shadow-[inset_0_2px_12px_rgba(43,23,27,0.08)] touch-none cursor-crosshair"
             />
 
             {/* Animated Pop-Shrink-Fade Character & Romaji on Correct Writing */}
@@ -777,10 +777,10 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
                 key={celebrationOverlay.key}
                 className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none select-none animate-pop-shrink-fade"
               >
-                <span className="font-jp-serif text-8xl sm:text-9xl font-black text-[#3f6a4f] drop-shadow-lg leading-none">
+                <span className="font-jp-serif text-8xl sm:text-9xl font-black text-[#b83b4a] drop-shadow-lg leading-none">
                   {celebrationOverlay.char}
                 </span>
-                <span className="mt-2 px-6 py-1.5 rounded-full bg-[#3f6a4f] text-white text-2xl sm:text-3xl font-extrabold tracking-widest shadow-lg">
+                <span className="mt-2 px-6 py-1.5 rounded-full bg-[#b83b4a] text-white text-2xl sm:text-3xl font-extrabold tracking-widest shadow-lg">
                   {celebrationOverlay.romaji}
                 </span>
               </div>
@@ -788,7 +788,7 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
 
             {/* Floating Checkmark Badge on Canvas when Verified Correct */}
             {checkResult?.isCorrect && (
-              <div className="absolute top-3 right-3 sm:right-8 w-12 h-12 rounded-full bg-[#3f6a4f] text-white flex items-center justify-center shadow-lg pointer-events-none">
+              <div className="absolute top-3 right-3 sm:right-8 w-12 h-12 rounded-full bg-[#b83b4a] text-white flex items-center justify-center shadow-lg pointer-events-none">
                 <Check className="w-7 h-7" />
               </div>
             )}
@@ -799,7 +799,7 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
             <div
               className={`rounded-2xl px-4 py-3 flex items-center justify-center gap-2.5 text-sm font-semibold ${
                 checkResult.isCorrect
-                  ? 'bg-[#3f6a4f]/15 text-[#3f6a4f]'
+                  ? 'bg-[#b83b4a]/15 text-[#b83b4a]'
                   : 'bg-[#c83e37]/15 text-[#c83e37]'
               }`}
             >
@@ -816,9 +816,9 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
           )}
 
           {/* Brush & Ink Controls */}
-          <div className="flex flex-wrap items-center justify-between gap-4 bg-[#f6f1e7] rounded-2xl p-4">
+          <div className="flex flex-wrap items-center justify-between gap-4 bg-[#f9eaed] rounded-2xl p-4">
             <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-[#5d6473]">Tinta:</span>
+              <span className="text-xs font-semibold text-[#6f4e56]">Tinta:</span>
               {INK_COLORS.map((c) => (
                 <button
                   key={c.value}
@@ -826,7 +826,7 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
                   title={c.name}
                   onClick={() => setInkColor(c.value)}
                   className={`w-7 h-7 rounded-full transition cursor-pointer ${
-                    inkColor === c.value ? 'ring-2 ring-offset-2 ring-[#1d3557] scale-110' : ''
+                    inkColor === c.value ? 'ring-2 ring-offset-2 ring-[#9e2431] scale-110' : ''
                   }`}
                   style={{ backgroundColor: c.value }}
                 />
@@ -834,7 +834,7 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
             </div>
 
             <div className="flex items-center gap-1.5">
-              <span className="text-xs font-semibold text-[#5d6473] mr-1">Kuas:</span>
+              <span className="text-xs font-semibold text-[#6f4e56] mr-1">Kuas:</span>
               {BRUSH_SIZES.map((b) => (
                 <button
                   key={b.value}
@@ -842,8 +842,8 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
                   onClick={() => setBrushSize(b.value)}
                   className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
                     brushSize === b.value
-                      ? 'bg-[#1d3557] text-white'
-                      : 'bg-[#fffdf8] text-[#5d6473] hover:bg-[#e9e1d2]'
+                      ? 'bg-[#9e2431] text-white'
+                      : 'bg-[#fffafb] text-[#6f4e56] hover:bg-[#f2d6dc]'
                   }`}
                 >
                   {b.label}
@@ -866,7 +866,7 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
             <button
               type="button"
               onClick={handlePlayDirection}
-              className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#1d3557] hover:bg-[#162842] text-sm font-semibold text-white transition cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#9e2431] hover:bg-[#821c27] text-sm font-semibold text-white transition cursor-pointer"
             >
               <Play className="w-4 h-4" />
               <span>Arah</span>
@@ -875,7 +875,7 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
               type="button"
               disabled={strokes.length === 0}
               onClick={handleUndo}
-              className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#e9e1d2] hover:bg-[#dfd4c0] disabled:opacity-50 text-sm font-semibold text-[#1f2430] transition cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#f2d6dc] hover:bg-[#e8c2ca] disabled:opacity-50 text-sm font-semibold text-[#2b171b] transition cursor-pointer"
             >
               <Undo2 className="w-4 h-4" />
               <span>Undo</span>
@@ -892,7 +892,7 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
             <button
               type="button"
               onClick={handleDownload}
-              className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#3f6a4f] hover:bg-[#345942] text-sm font-semibold text-white transition cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl bg-[#b83b4a] hover:bg-[#9c2d3b] text-sm font-semibold text-white transition cursor-pointer"
             >
               <Download className="w-4 h-4" />
               <span>PNG</span>
@@ -901,10 +901,10 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
         </div>
 
         {/* Hiragana Character Picker & Custom Input */}
-        <div className="lg:col-span-5 bg-[#fffdf8] rounded-3xl p-6 shadow-[0_20px_50px_-15px_rgba(29,53,87,0.16)] space-y-5">
+        <div className="lg:col-span-5 bg-[#fffafb] rounded-3xl p-6 shadow-[0_20px_50px_-15px_rgba(158,36,49,0.16)] space-y-5">
           {/* Custom Input Form */}
-          <form onSubmit={handleApplyCustomInput} className="bg-[#f6f1e7] rounded-2xl p-4 space-y-2.5">
-            <label htmlFor="custom-hiragana-input" className="block text-xs font-bold text-[#1d3557]">
+          <form onSubmit={handleApplyCustomInput} className="bg-[#f9eaed] rounded-2xl p-4 space-y-2.5">
+            <label htmlFor="custom-hiragana-input" className="block text-xs font-bold text-[#9e2431]">
               Masukkan Tulisan Sendiri (mis: su, sa, si, neko)
             </label>
             <div className="flex gap-2">
@@ -914,7 +914,7 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
                 value={customInput}
                 onChange={(e) => setCustomInput(e.target.value)}
                 placeholder="Ketik romaji / hiragana..."
-                className="flex-1 min-w-0 px-3.5 py-2 rounded-xl bg-[#fffdf8] text-sm text-[#1f2430] placeholder:text-[#8d93a1] focus:outline-none focus:ring-2 focus:ring-[#1d3557]/30"
+                className="flex-1 min-w-0 px-3.5 py-2 rounded-xl bg-[#fffafb] text-sm text-[#2b171b] placeholder:text-[#9e7a82] focus:outline-none focus:ring-2 focus:ring-[#9e2431]/30"
               />
               <button
                 type="submit"
@@ -925,9 +925,9 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
               </button>
             </div>
             {customInput.trim() && (
-              <p className="text-xs text-[#5d6473]">
+              <p className="text-xs text-[#6f4e56]">
                 Pratinjau:{' '}
-                <strong className="font-jp-serif text-base text-[#1d3557]">
+                <strong className="font-jp-serif text-base text-[#9e2431]">
                   {romajiToHiragana(customInput.trim())}
                 </strong>
               </p>
@@ -936,13 +936,13 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="space-y-1">
-              <h3 className="text-base font-bold text-[#1f2430]">Pilih Huruf Hiragana</h3>
-              <p className="text-xs text-[#5d6473]">
+              <h3 className="text-base font-bold text-[#2b171b]">Pilih Huruf Hiragana</h3>
+              <p className="text-xs text-[#6f4e56]">
                 Huruf bertanda centang sudah berhasil kamu tulis.
               </p>
             </div>
             <div className="flex items-center gap-1.5">
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#3f6a4f]/15 text-[#3f6a4f] text-xs font-bold">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#b83b4a]/15 text-[#b83b4a] text-xs font-bold">
                 <span>{masteredChars.length}/{HIRAGANA_CHARS.length}</span>
                 <Check className="w-3.5 h-3.5" />
               </span>
@@ -975,13 +975,13 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
                   className={`relative py-2.5 rounded-xl flex flex-col items-center justify-center transition cursor-pointer ${
                     isSelected
                       ? 'bg-[#c83e37] text-white shadow-md'
-                      : 'bg-[#f6f1e7] hover:bg-[#e9e1d2] text-[#1f2430]'
+                      : 'bg-[#f9eaed] hover:bg-[#f2d6dc] text-[#2b171b]'
                   }`}
                 >
                   {isMastered && (
                     <span
                       className={`absolute top-1 right-1.5 ${
-                        isSelected ? 'text-white' : 'text-[#3f6a4f]'
+                        isSelected ? 'text-white' : 'text-[#b83b4a]'
                       }`}
                     >
                       <Check className="w-3 h-3" />
@@ -992,7 +992,7 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
                   </span>
                   <span
                     className={`text-[10px] mt-1 font-medium ${
-                      isSelected ? 'text-white/90' : 'text-[#5d6473]'
+                      isSelected ? 'text-white/90' : 'text-[#6f4e56]'
                     }`}
                   >
                     {item.romaji}

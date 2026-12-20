@@ -117,9 +117,9 @@ function ListeningQuiz({ onCompleteSection, onRecordMistake, onClearMistake, onB
 
   if (isFinished) {
     return (
-      <div className="max-w-lg mx-auto bg-[#fffdf8] rounded-3xl p-6 sm:p-8 shadow-[0_20px_50px_-15px_rgba(29,53,87,0.18)] text-center space-y-6">
+      <div className="max-w-2xl mx-auto bg-[#fffafb] rounded-3xl p-6 sm:p-8 shadow-[0_20px_50px_-15px_rgba(158,36,49,0.18)] text-center space-y-6">
         <div className="flex justify-center">
-          <div className="w-24 h-24 rounded-full bg-[#3f6a4f] text-[#fffdf8] flex flex-col items-center justify-center shadow-md">
+          <div className="w-24 h-24 rounded-full bg-[#b83b4a] text-[#fffafb] flex flex-col items-center justify-center shadow-md">
             <span className="font-jp-serif text-2xl font-bold leading-none">聴解</span>
             <span className="text-[11px] uppercase tracking-widest mt-1 opacity-90">Selesai</span>
           </div>
@@ -129,22 +129,22 @@ function ListeningQuiz({ onCompleteSection, onRecordMistake, onClearMistake, onB
           <p className="text-xs font-semibold uppercase tracking-widest text-[#c83e37]">
             Kuis Mendengar
           </p>
-          <h2 className="text-2xl font-bold text-[#1f2430]">Latihan Pendengaran Selesai!</h2>
+          <h2 className="text-2xl font-bold text-[#2b171b]">Latihan Pendengaran Selesai!</h2>
         </div>
 
-        <div className="grid grid-cols-3 gap-3 bg-[#f6f1e7] rounded-2xl p-4">
+        <div className="grid grid-cols-3 gap-3 bg-[#f9eaed] rounded-2xl p-4">
           <div>
-            <p className="text-xs text-[#5d6473]">Skor</p>
-            <p className="text-xl font-bold text-[#1d3557]">{score}</p>
+            <p className="text-xs text-[#6f4e56]">Skor</p>
+            <p className="text-xl font-bold text-[#9e2431]">{score}</p>
           </div>
           <div>
-            <p className="text-xs text-[#5d6473]">Benar</p>
-            <p className="text-xl font-bold text-[#3f6a4f]">
+            <p className="text-xs text-[#6f4e56]">Benar</p>
+            <p className="text-xl font-bold text-[#b83b4a]">
               {correctCount}/{QUESTION_COUNT}
             </p>
           </div>
           <div>
-            <p className="text-xs text-[#5d6473]">Salah</p>
+            <p className="text-xs text-[#6f4e56]">Salah</p>
             <p className="text-xl font-bold text-[#c83e37]">{mistakes}</p>
           </div>
         </div>
@@ -160,7 +160,7 @@ function ListeningQuiz({ onCompleteSection, onRecordMistake, onClearMistake, onB
           <button
             type="button"
             onClick={onBackHome}
-            className="flex-1 py-3 px-4 rounded-xl bg-[#1d3557] hover:bg-[#162842] text-white text-sm font-semibold transition cursor-pointer"
+            className="flex-1 py-3 px-4 rounded-xl bg-[#9e2431] hover:bg-[#821c27] text-white text-sm font-semibold transition cursor-pointer"
           >
             Kembali ke Dojo
           </button>
@@ -170,12 +170,12 @@ function ListeningQuiz({ onCompleteSection, onRecordMistake, onClearMistake, onB
   }
 
   return (
-    <div className="max-w-xl mx-auto space-y-4 sm:space-y-6">
+    <div className="max-w-2xl mx-auto space-y-4 sm:space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
           onClick={onBackHome}
-          className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl bg-[#e9e1d2] hover:bg-[#dfd4c0] text-xs sm:text-sm font-semibold text-[#1f2430] transition cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl bg-[#f2d6dc] hover:bg-[#e8c2ca] text-xs sm:text-sm font-semibold text-[#2b171b] transition cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Kembali</span>
@@ -183,40 +183,40 @@ function ListeningQuiz({ onCompleteSection, onRecordMistake, onClearMistake, onB
         </button>
 
         <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold">
-          <span className="px-2.5 sm:px-3 py-1 rounded-full bg-[#fffdf8] text-[#1d3557] shadow-sm">
+          <span className="px-2.5 sm:px-3 py-1 rounded-full bg-[#fffafb] text-[#9e2431] shadow-sm">
             Soal {currentIndex + 1}/{QUESTION_COUNT}
           </span>
-          <span className="px-2.5 sm:px-3 py-1 rounded-full bg-[#1d3557] text-white shadow-sm">
+          <span className="px-2.5 sm:px-3 py-1 rounded-full bg-[#9e2431] text-white shadow-sm">
             Skor: {score}
           </span>
         </div>
       </div>
 
-      <div className="bg-[#fffdf8] rounded-3xl p-5 sm:p-8 shadow-[0_20px_50px_-15px_rgba(29,53,87,0.16)] space-y-5">
+      <div className="bg-[#fffafb] rounded-3xl p-5 sm:p-8 shadow-[0_20px_50px_-15px_rgba(158,36,49,0.16)] space-y-5">
         <div className="text-center space-y-1">
           <p className="text-xs font-semibold uppercase tracking-widest text-[#c83e37]">
             聴解テスト • Kuis Mendengar
           </p>
-          <h2 className="text-lg sm:text-xl font-bold text-[#1f2430]">
+          <h2 className="text-lg sm:text-xl font-bold text-[#2b171b]">
             Dengar &amp; Pilih Huruf Hiragana
           </h2>
         </div>
 
         <TimerBar timeLeft={timeLeft} totalTime={TIME_PER_QUESTION} />
 
-        <div className="bg-[#f6f1e7] rounded-3xl py-8 px-4 text-center space-y-4">
-          <div className="w-16 h-16 mx-auto rounded-full bg-[#1d3557]/10 text-[#1d3557] flex items-center justify-center">
+        <div className="bg-[#f9eaed] rounded-3xl py-8 px-4 text-center space-y-4">
+          <div className="w-16 h-16 mx-auto rounded-full bg-[#9e2431]/10 text-[#9e2431] flex items-center justify-center">
             <Headphones className="w-8 h-8" />
           </div>
           <button
             type="button"
             onClick={() => speakJapanese(currentQuestion.target.char)}
-            className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-[#3f6a4f] hover:bg-[#345942] text-white font-semibold text-sm shadow-md transition cursor-pointer"
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-[#b83b4a] hover:bg-[#9c2d3b] text-white font-semibold text-sm shadow-md transition cursor-pointer"
           >
             <Volume2 className="w-4 h-4" />
             <span>Putar Suara Lagi</span>
           </button>
-          <p className="text-xs text-[#5d6473]">
+          <p className="text-xs text-[#6f4e56]">
             Pilih huruf Hiragana yang sesuai dengan suara yang kamu dengar
           </p>
         </div>
@@ -226,14 +226,14 @@ function ListeningQuiz({ onCompleteSection, onRecordMistake, onClearMistake, onB
             const isSelected = selectedChar === opt.char
             const isTarget = opt.char === currentQuestion.target.char
 
-            let btnStyle = 'bg-[#f3ece0] hover:bg-[#e7decd] text-[#1d3557]'
+            let btnStyle = 'bg-[#f5e2e6] hover:bg-[#f0d2d9] text-[#9e2431]'
             if (feedback !== null) {
               if (isTarget) {
-                btnStyle = 'bg-[#3f6a4f] text-white shadow-md'
+                btnStyle = 'bg-[#b83b4a] text-white shadow-md'
               } else if (isSelected) {
                 btnStyle = 'bg-[#c83e37] text-white shadow-md'
               } else {
-                btnStyle = 'bg-[#f3ece0] text-[#8d93a1] opacity-60'
+                btnStyle = 'bg-[#f5e2e6] text-[#9e7a82] opacity-60'
               }
             }
 
@@ -255,7 +255,7 @@ function ListeningQuiz({ onCompleteSection, onRecordMistake, onClearMistake, onB
           <div
             className={`rounded-2xl px-4 py-3 text-center text-sm font-semibold ${
               feedback.isCorrect
-                ? 'bg-[#3f6a4f]/15 text-[#3f6a4f]'
+                ? 'bg-[#b83b4a]/15 text-[#b83b4a]'
                 : 'bg-[#c83e37]/15 text-[#c83e37]'
             }`}
           >

@@ -17,6 +17,7 @@ model User {
   verifiedAt   DateTime?
   progress     PlayerProgress?
   otps         EmailOtp[]
+  studyLogs    StudyLog[]
   createdAt    DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
 }
@@ -103,4 +104,18 @@ model GameLevel {
   minScore            Int
   requireZeroMistakes Boolean  @default(false)
   createdAt           DateTime @default(now())
+}
+
+model StudyLog {
+  id        String   @id @default(cuid())
+  playerKey String
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mode      String
+  score     Int      @default(0)
+  accuracy  Int      @default(100)
+  createdAt DateTime @default(now())
+
+  @@index([playerKey, createdAt])
+  @@index([userId, createdAt])
 }

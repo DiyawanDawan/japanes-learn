@@ -5,6 +5,7 @@ import AboutPage from './components/AboutPage'
 import AuthModal from './components/AuthModal'
 import Flashcards from './components/Flashcards'
 import GojuonChart from './components/GojuonChart'
+import LeaderboardModal from './components/LeaderboardModal'
 import Level1Quiz from './components/Level1Quiz'
 import Level2Arrange from './components/Level2Arrange'
 import Level3Type from './components/Level3Type'
@@ -43,19 +44,19 @@ import {
 } from './utils/storage'
 
 const PAGE_TITLES = {
-  null: 'ひらがな道場 (Hiragana Dojo) — Belajar Bahasa Jepang & Game Hiragana',
-  1: 'Level 1: Tebak Huruf Bertahap — ひらがな道場',
-  2: 'Level 2: Susun Kata Hiragana — ひらがな道場',
-  3: 'Level 3: Tulis Kata Hiragana — ひらがな道場',
-  canvas: 'Kanvas Menulis Hiragana — ひらがな道場',
-  flashcards: 'Flashcard & Mnemonic Hiragana — ひらがな道場',
-  gojuon: 'Tabel Gojūon & Dakuten — ひらがな道場',
-  listening: 'Kuis Mendengar Hiragana — ひらがな道場',
-  matching: 'Cocokkan Bentuk & Bacaan — ひらがな道場',
-  shooter: 'Pesawat Mimis Hiragana — ひらがな道場',
-  vocabulary: 'Pengulangan Kosakata — ひらがな道場',
-  weak: 'Latih Huruf Lemah — ひらがな道場',
-  about: 'Tentang Aplikasi — ひらがな道場 (Hiragana Dojo)',
+  null: 'AwanJapan (ひらがな道場) — Belajar Bahasa Jepang & Game Hiragana',
+  1: 'Level 1: Tebak Huruf Bertahap — AwanJapan',
+  2: 'Level 2: Susun Kata Hiragana — AwanJapan',
+  3: 'Level 3: Tulis Kata Hiragana — AwanJapan',
+  canvas: 'Kanvas Menulis Hiragana — AwanJapan',
+  flashcards: 'Flashcard & Mnemonic Hiragana — AwanJapan',
+  gojuon: 'Tabel Gojūon & Dakuten — AwanJapan',
+  listening: 'Kuis Mendengar Hiragana — AwanJapan',
+  matching: 'Cocokkan Bentuk & Bacaan — AwanJapan',
+  shooter: 'Pesawat Auto-Lock Hiragana — AwanJapan',
+  vocabulary: 'Pengulangan Kosakata — AwanJapan',
+  weak: 'Latih Huruf Lemah — AwanJapan',
+  about: 'Tentang AwanJapan & Pengembang',
 }
 
 function App() {
@@ -66,6 +67,7 @@ function App() {
   const [playerKey, setPlayerKey] = useState('dojo-guest')
   const [authUser, setAuthUser] = useState<{ id: string; name: string; email: string } | null>(null)
   const [showAuthModal, setShowAuthModal] = useState(false)
+  const [showLeaderboardModal, setShowLeaderboardModal] = useState(false)
   const [showProfileModal, setShowProfileModal] = useState(false)
   const [showSupportModal, setShowSupportModal] = useState(false)
   const [supportModalSource, setSupportModalSource] = useState<'level-complete' | 'navbar'>(
@@ -181,13 +183,25 @@ function App() {
     document.title = PAGE_TITLES[String(activeLevel)] ?? PAGE_TITLES.null
   }, [activeLevel])
 
+  const recordStudyLog = useCallback(
+    (mode: string, score: number, accuracy = 100) => {
+      fetch('/api/study-logs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ playerKey, mode, score, accuracy }),
+      }).catch(() => {})
+    },
+    [playerKey],
+  )
+
   const handleLevelComplete = useCallback(
     (level, score, passed) => {
       const updated = saveLevelResult(level, score, passed)
       setProgress(updated)
       syncNow(updated)
+      recordStudyLog(`Level ${level}`, score, passed ? 100 : 60)
     },
-    [syncNow],
+    [recordStudyLog, syncNow],
   )
 
   const handleStageComplete = useCallback(
@@ -195,12 +209,13 @@ function App() {
       const updated = saveStageResult(stageId, totalStages, score, passed)
       setProgress(updated)
       syncNow(updated)
+      recordStudyLog(`Level 1 • Tahap ${stageId}`, score, passed ? 100 : 70)
       if (passed && stageId >= totalStages && updated.completedLevels.includes(1)) {
         setSupportModalSource('level-complete')
         setShowSupportModal(true)
       }
     },
-    [syncNow],
+    [recordStudyLog, syncNow],
   )
 
   const handleRecordMistake = useCallback(
@@ -333,6 +348,7 @@ function App() {
           setSupportModalSource('navbar')
           setShowSupportModal(true)
         }}
+        onOpenLeaderboard={() => setShowLeaderboardModal(true)}
         onLogout={handleLogout}
         onNavigate={(target) => {
           if (target === 'canvas') setCanvasInitialChar(null)
@@ -344,6 +360,13 @@ function App() {
         <AuthModal
           onClose={() => setShowAuthModal(false)}
           onSuccess={handleAuthSuccess}
+        />
+      )}
+
+      {showLeaderboardModal && (
+        <LeaderboardModal
+          playerKey={playerKey}
+          onClose={() => setShowLeaderboardModal(false)}
         />
       )}
       {showProfileModal && authUser && (
@@ -362,30 +385,37 @@ function App() {
 
       <div className="px-4 sm:px-6 lg:px-8">
         {gameDataState === 'loading' && (
-          <div className="max-w-lg mx-auto bg-[#fffdf8] rounded-3xl p-8 shadow-[0_20px_50px_-15px_rgba(29,53,87,0.16)] text-center space-y-3">
-            <div className="w-12 h-12 mx-auto rounded-full bg-[#1d3557]/10 text-[#1d3557] font-jp-serif text-2xl font-bold flex items-center justify-center animate-pulse">
-              あ
+          <div className="max-w-2xl mx-auto bg-[#fffafb] rounded-3xl p-10 sm:p-12 shadow-[0_20px_50px_-15px_rgba(158,36,49,0.16)] text-center space-y-5">
+            <div className="relative w-20 h-20 mx-auto flex items-center justify-center">
+              <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-[#9e2431] via-[#e89ca9] to-[#fdf4f5] animate-spin opacity-80" />
+              <div className="relative w-16 h-16 rounded-full bg-[#fffafb] flex items-center justify-center shadow-inner">
+                <span className="font-jp-serif text-2xl font-bold text-[#9e2431] animate-pulse">
+                  桜
+                </span>
+              </div>
             </div>
-            <h2 className="text-lg font-bold text-[#1f2430]">
-              Memuat Data Hiragana dari Server...
-            </h2>
-            <p className="text-xs text-[#5d6473]">
-              Mengambil huruf, kosakata, tahap, dan level dari database Supabase.
-            </p>
+            <div className="space-y-1.5">
+              <p className="font-jp-serif text-base font-bold tracking-widest text-[#9e2431]">
+                少々お待ちください
+              </p>
+              <p className="text-xs font-medium text-[#6f4e56]">
+                Menyiapkan Dojo...
+              </p>
+            </div>
           </div>
         )}
 
         {gameDataState === 'error' && (
-          <div className="max-w-lg mx-auto bg-[#fffdf8] rounded-3xl p-8 shadow-[0_20px_50px_-15px_rgba(200,62,55,0.18)] text-center space-y-4">
+          <div className="max-w-lg mx-auto bg-[#fffafb] rounded-3xl p-8 shadow-[0_20px_50px_-15px_rgba(200,62,55,0.18)] text-center space-y-4">
             <div className="w-12 h-12 mx-auto rounded-full bg-[#c83e37]/15 text-[#c83e37] font-jp-serif text-2xl font-bold flex items-center justify-center">
               !
             </div>
             <div className="space-y-1">
-              <h2 className="text-lg font-bold text-[#1f2430]">
+              <h2 className="text-lg font-bold text-[#2b171b]">
                 Database Supabase Belum Terhubung / Terisi
               </h2>
               <p className="text-xs text-[#c83e37] font-semibold">{gameDataError}</p>
-              <p className="text-xs text-[#5d6473] pt-1">
+              <p className="text-xs text-[#6f4e56] pt-1">
                 Pastikan password di <code className="font-mono">.env.local</code> sudah diisi, lalu jalankan{' '}
                 <code className="font-mono">npm run db:push</code> dan{' '}
                 <code className="font-mono">npm run db:seed</code>.
@@ -394,7 +424,7 @@ function App() {
             <button
               type="button"
               onClick={loadGameDataFromServer}
-              className="px-5 py-2.5 rounded-xl bg-[#1d3557] hover:bg-[#162842] text-white text-xs font-semibold transition cursor-pointer"
+              className="px-5 py-2.5 rounded-xl bg-[#9e2431] hover:bg-[#821c27] text-white text-xs font-semibold transition cursor-pointer"
             >
               Coba Muat Ulang dari Server
             </button>

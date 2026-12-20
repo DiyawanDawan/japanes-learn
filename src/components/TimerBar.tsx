@@ -5,21 +5,21 @@ function TimerBar({ timeLeft, totalTime }) {
   return (
     <div className="w-full space-y-1.5">
       <div className="flex items-center justify-between text-xs font-semibold">
-        <span className="text-[#5d6473] uppercase tracking-wider">Waktu Tersisa</span>
+        <span className="text-[#6f4e56] uppercase tracking-wider">Waktu Tersisa</span>
         <span
           className={`font-mono text-sm px-2.5 py-0.5 rounded-full ${
             isUrgent
               ? 'bg-[#c83e37]/15 text-[#c83e37]'
-              : 'bg-[#1d3557]/10 text-[#1d3557]'
+              : 'bg-[#9e2431]/10 text-[#9e2431]'
           }`}
         >
           {timeLeft} detik
         </span>
       </div>
-      <div className="w-full h-2.5 rounded-full bg-[#e6dfd1] overflow-hidden">
+      <div className="w-full h-2.5 rounded-full bg-[#efd5db] overflow-hidden">
         <div
           className={`h-full rounded-full transition-all duration-300 ${
-            isUrgent ? 'bg-[#c83e37]' : 'bg-[#1d3557]'
+            isUrgent ? 'bg-[#c83e37]' : 'bg-[#9e2431]'
           }`}
           style={{ width: `${percentage}%` }}
         />

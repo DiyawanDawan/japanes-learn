@@ -3,8 +3,8 @@
 @layer base {
   body {
     font-family: 'Plus Jakarta Sans', 'Noto Sans JP', sans-serif;
-    background-color: #f6f1e7;
-    color: #1f2430;
+    background-color: #fdf4f5;
+    color: #2b171b;
     margin: 0;
     min-height: 100vh;
     -webkit-font-smoothing: antialiased;
@@ -19,14 +19,12 @@
   font-family: 'Noto Sans JP', sans-serif;
 }
 
-/* Subtle Japanese Seigaiha-inspired wave & washi background without any borders */
+/* Clean calm Sakura & Crimson-tinted background without dots or borders */
 .bg-washi {
-  background-color: #f6f1e7;
+  background-color: #fdf4f5;
   background-image:
-    radial-gradient(circle at 15% 20%, rgba(200, 62, 55, 0.06) 0%, transparent 45%),
-    radial-gradient(circle at 85% 80%, rgba(29, 53, 87, 0.07) 0%, transparent 50%),
-    radial-gradient(#d8ceb8 0.75px, transparent 0.75px);
-  background-size: 100% 100%, 100% 100%, 24px 24px;
+    radial-gradient(circle at 12% 18%, rgba(232, 156, 169, 0.24) 0%, transparent 48%),
+    radial-gradient(circle at 88% 82%, rgba(185, 49, 61, 0.12) 0%, transparent 52%);
 }
 
 @keyframes floatSlow {

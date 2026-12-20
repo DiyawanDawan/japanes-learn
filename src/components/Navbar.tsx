@@ -1,4 +1,5 @@
-import { Gamepad2, Heart, Info, LogIn, LogOut, PenTool, User } from 'lucide-react'
+import { Gamepad2, Heart, Info, LogIn, LogOut, PenTool, Settings2, Trophy, User } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import SoundControl from './SoundControl'
 
 function Navbar({
@@ -8,9 +9,33 @@ function Navbar({
   onOpenAuth,
   onOpenProfile,
   onOpenSupport,
+  onOpenLeaderboard,
   onLogout,
   onNavigate,
 }) {
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+  const settingsMenuRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!isSettingsOpen) return
+
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (event.target instanceof Node && !settingsMenuRef.current?.contains(event.target)) {
+        setIsSettingsOpen(false)
+      }
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsSettingsOpen(false)
+    }
+
+    document.addEventListener('pointerdown', closeOnOutsideClick)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [isSettingsOpen])
+
   const navItems = [
     {
       id: null,
@@ -19,13 +44,14 @@ function Navbar({
       isActive: activeLevel !== 'canvas' && activeLevel !== 'about',
     },
     { id: 'canvas', label: 'Menulis', icon: PenTool, isActive: activeLevel === 'canvas' },
+    { id: 'leaderboard', label: 'Peringkat', icon: Trophy, isActive: false, onClick: onOpenLeaderboard },
     { id: 'about', label: 'Tentang', icon: Info, isActive: activeLevel === 'about' },
     { id: 'donation', label: 'Donasi', icon: Heart, isActive: false, onClick: onOpenSupport },
   ]
 
   return (
-    <nav className="sticky top-0 z-30 bg-[#fffdf8]/95 backdrop-blur-md shadow-[0_8px_30px_-12px_rgba(29,53,87,0.14)] mb-4 sm:mb-8">
-      <div className="max-w-5xl mx-auto px-3 sm:px-6 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+    <nav className="sticky top-0 z-30 bg-[#fffafb]/95 backdrop-blur-md shadow-[0_8px_30px_-12px_rgba(158,36,49,0.14)] mb-4 sm:mb-8">
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 sm:py-3 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2.5 sm:gap-3">
         {/* Brand */}
         <button
           type="button"
@@ -36,17 +62,17 @@ function Navbar({
             あ
           </span>
           <div>
-            <p className="font-jp-serif text-xs sm:text-sm font-bold text-[#1d3557] leading-tight">
+            <p className="font-jp-serif text-xs sm:text-sm font-bold text-[#9e2431] leading-tight">
               ひらがな道場
             </p>
-            <p className="text-[10px] sm:text-[11px] font-semibold text-[#5d6473] leading-tight">
-              Hiragana Dojo
+            <p className="text-[10px] sm:text-[11px] font-semibold text-[#6f4e56] leading-tight">
+              AwanJapan
             </p>
           </div>
         </button>
 
         {/* Navigation Links */}
-        <div className="grid grid-cols-4 md:flex items-center gap-1.5 sm:gap-2 order-3 md:order-2 w-full md:w-auto bg-[#f6f1e7] md:bg-transparent p-1 md:p-0 rounded-xl">
+        <div className="flex items-center gap-1 sm:gap-2 order-3 lg:order-2 w-full lg:w-auto lg:flex-1 lg:justify-center overflow-x-auto lg:overflow-visible bg-[#f9eaed] lg:bg-transparent p-1 lg:p-0 rounded-xl">
           {navItems.map((item) => {
             const Icon = item.icon
             return (
@@ -54,10 +80,10 @@ function Navbar({
                 key={item.label}
                 type="button"
                 onClick={item.onClick || (() => onNavigate(item.id))}
-                className={`inline-flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-lg md:rounded-xl text-xs font-semibold transition cursor-pointer ${
+                className={`inline-flex shrink-0 items-center justify-center gap-1.5 px-2.5 sm:px-4 py-1.5 rounded-lg lg:rounded-xl text-xs font-semibold transition cursor-pointer ${
                   item.isActive
-                    ? 'bg-[#1d3557] text-white shadow-sm'
-                    : 'bg-transparent md:bg-[#f6f1e7] hover:bg-[#e9e1d2] text-[#1f2430]'
+                    ? 'bg-[#9e2431] text-white shadow-sm'
+                    : 'bg-transparent md:bg-[#f9eaed] hover:bg-[#f2d6dc] text-[#2b171b]'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -67,43 +93,81 @@ function Navbar({
           })}
         </div>
 
-        {/* Right Controls: XP + Sound + Auth */}
-        <div className="flex items-center gap-1.5 sm:gap-2 order-2 md:order-3">
-          <div className="px-2.5 sm:px-3 py-1.5 rounded-full bg-[#f6f1e7] text-[11px] sm:text-xs font-semibold text-[#1d3557] whitespace-nowrap">
+        {/* XP and user settings */}
+        <div className="flex items-center gap-1.5 sm:gap-2 order-2 lg:order-3">
+          <div className="px-2.5 sm:px-3 py-1.5 rounded-full bg-[#f9eaed] text-[11px] sm:text-xs font-semibold text-[#9e2431] whitespace-nowrap">
             XP: <span className="font-bold text-[#c83e37]">{xp}</span>
           </div>
-          <SoundControl />
-          {authUser ? (
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                title="Lihat profil"
-                onClick={onOpenProfile}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#1d3557]/10 hover:bg-[#1d3557]/15 text-[#1d3557] text-xs font-semibold max-w-[140px] transition cursor-pointer"
-              >
-                <User className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{authUser.name}</span>
-              </button>
-              <button
-                type="button"
-                title="Keluar"
-                onClick={onLogout}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#c83e37]/15 hover:bg-[#c83e37]/25 text-[#c83e37] text-[11px] sm:text-xs font-semibold transition cursor-pointer"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span className="hidden md:inline">Keluar</span>
-              </button>
-            </div>
-          ) : (
+          <div className="relative" ref={settingsMenuRef}>
             <button
               type="button"
-              onClick={onOpenAuth}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#c83e37] hover:bg-[#b0342e] text-white text-[11px] sm:text-xs font-semibold shadow-sm transition cursor-pointer"
+              onClick={() => setIsSettingsOpen((open) => !open)}
+              aria-haspopup="dialog"
+              aria-expanded={isSettingsOpen}
+              aria-controls="navbar-settings"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#9e2431] hover:bg-[#861e29] text-white text-xs font-semibold shadow-sm transition cursor-pointer"
             >
-              <LogIn className="w-3.5 h-3.5" />
-              <span>Masuk</span>
+              <Settings2 className="w-4 h-4" />
+              <span>Pengaturan</span>
             </button>
-          )}
+            {isSettingsOpen && (
+              <section
+                id="navbar-settings"
+                role="dialog"
+                aria-label="Pengaturan pengguna"
+                className="absolute right-0 top-full z-40 mt-2 w-[min(22rem,calc(100vw-1.5rem))] space-y-4 rounded-2xl bg-[#fffafb] p-4 shadow-[0_18px_45px_-10px_rgba(158,36,49,0.25)]"
+              >
+                {authUser ? (
+                  <div className="space-y-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold uppercase tracking-wide text-[#6f4e56]">Akun</p>
+                      <p className="truncate text-sm font-semibold text-[#2b171b]">{authUser.name}</p>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsSettingsOpen(false)
+                          onOpenProfile()
+                        }}
+                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#9e2431]/10 px-3 py-2 text-xs font-semibold text-[#9e2431] transition hover:bg-[#9e2431]/15"
+                      >
+                        <User className="h-4 w-4" />
+                        Profil
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsSettingsOpen(false)
+                          onLogout()
+                        }}
+                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#c83e37]/15 px-3 py-2 text-xs font-semibold text-[#c83e37] transition hover:bg-[#c83e37]/25"
+                      >
+                        <LogOut className="h-4 w-4" />
+                        Keluar
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsSettingsOpen(false)
+                      onOpenAuth()
+                    }}
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#9e2431] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#861e29]"
+                  >
+                    <LogIn className="h-4 w-4" />
+                    Masuk atau buat akun
+                  </button>
+                )}
+                <div className="border-t border-[#f2d6dc] pt-3">
+                  <p className="mb-2 text-xs font-bold uppercase tracking-wide text-[#6f4e56]">Suara</p>
+                  <SoundControl />
+                </div>
+              </section>
+            )}
+          </div>
         </div>
       </div>
     </nav>

@@ -152,54 +152,54 @@ function Level3Type({ onComplete, onBackHome }) {
   }
 
   return (
-    <div className="max-w-xl mx-auto space-y-4 sm:space-y-6">
+    <div className="max-w-2xl mx-auto space-y-4 sm:space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
           onClick={onBackHome}
-          className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl bg-[#e9e1d2] hover:bg-[#dfd4c0] text-xs sm:text-sm font-semibold text-[#1f2430] transition cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl bg-[#f2d6dc] hover:bg-[#e8c2ca] text-xs sm:text-sm font-semibold text-[#2b171b] transition cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Kembali</span>
           <span className="hidden sm:inline">ke Dojo</span>
         </button>
         <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold">
-          <span className="px-2.5 sm:px-3 py-1 rounded-full bg-[#fffdf8] text-[#1d3557] shadow-sm">
+          <span className="px-2.5 sm:px-3 py-1 rounded-full bg-[#fffafb] text-[#9e2431] shadow-sm">
             Kata {currentIndex + 1}/{questions.length}
           </span>
-          <span className="px-2.5 sm:px-3 py-1 rounded-full bg-[#1d3557] text-white shadow-sm">
+          <span className="px-2.5 sm:px-3 py-1 rounded-full bg-[#9e2431] text-white shadow-sm">
             Skor: {score}
           </span>
         </div>
       </div>
 
-      <div className="bg-[#fffdf8] rounded-3xl p-5 sm:p-8 shadow-[0_20px_50px_-15px_rgba(29,53,87,0.16)] space-y-4 sm:space-y-6">
+      <div className="bg-[#fffafb] rounded-3xl p-5 sm:p-8 shadow-[0_20px_50px_-15px_rgba(158,36,49,0.16)] space-y-4 sm:space-y-6">
         <div className="text-center space-y-1">
           <p className="text-xs font-semibold uppercase tracking-widest text-[#c83e37]">
             {config.jpTitle}
           </p>
-          <h2 className="text-xl font-bold text-[#1f2430]">{config.title}</h2>
+          <h2 className="text-xl font-bold text-[#2b171b]">{config.title}</h2>
         </div>
 
         <TimerBar timeLeft={timeLeft} totalTime={config.timePerQuestion} />
 
         {/* Translation Card */}
-        <div className="bg-[#f6f1e7] rounded-3xl p-6 text-center space-y-2">
-          <span className="inline-block text-xs font-medium text-[#5d6473] bg-[#fffdf8] px-3 py-1 rounded-full">
+        <div className="bg-[#f9eaed] rounded-3xl p-6 text-center space-y-2">
+          <span className="inline-block text-xs font-medium text-[#6f4e56] bg-[#fffafb] px-3 py-1 rounded-full">
             Kategori: {currentWord.category}
           </span>
-          <p className="text-xs uppercase tracking-wider text-[#5d6473] pt-1">
+          <p className="text-xs uppercase tracking-wider text-[#6f4e56] pt-1">
             Terjemahan Bahasa Indonesia
           </p>
-          <h3 className="text-3xl font-bold text-[#1d3557]">{currentWord.meaningId}</h3>
+          <h3 className="text-3xl font-bold text-[#9e2431]">{currentWord.meaningId}</h3>
           <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-            <p className="text-xs text-[#5d6473]">
+            <p className="text-xs text-[#6f4e56]">
               Ketik dalam huruf Hiragana (atau ketik romaji, otomatis berubah menjadi Hiragana)
             </p>
             <button
               type="button"
               onClick={() => speakJapanese(currentWord.word)}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#3f6a4f]/15 hover:bg-[#3f6a4f]/25 text-[#3f6a4f] text-xs font-semibold transition cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#b83b4a]/15 hover:bg-[#b83b4a]/25 text-[#b83b4a] text-xs font-semibold transition cursor-pointer"
             >
               <Volume2 className="w-3.5 h-3.5" />
               <span>Dengar Kata</span>
@@ -216,7 +216,7 @@ function Level3Type({ onComplete, onBackHome }) {
             disabled={feedback !== null}
             placeholder="Contoh: neko → ねこ"
             autoFocus
-            className="w-full px-5 py-4 rounded-2xl bg-[#f3ece0] text-[#1f2430] font-jp-serif text-2xl text-center placeholder:text-sm placeholder:font-sans placeholder:text-[#8d93a1] focus:outline-none focus:ring-2 focus:ring-[#1d3557]/30"
+            className="w-full px-5 py-4 rounded-2xl bg-[#f5e2e6] text-[#2b171b] font-jp-serif text-2xl text-center placeholder:text-sm placeholder:font-sans placeholder:text-[#9e7a82] focus:outline-none focus:ring-2 focus:ring-[#9e2431]/30"
           />
 
           {/* Quick Hiragana Tap Helper */}
@@ -227,7 +227,7 @@ function Level3Type({ onComplete, onBackHome }) {
                 type="button"
                 disabled={feedback !== null}
                 onClick={() => setInputValue((prev) => prev + ch)}
-                className="font-jp-serif text-lg font-bold w-10 h-10 rounded-xl bg-[#f6f1e7] hover:bg-[#e9e1d2] text-[#1d3557] transition cursor-pointer"
+                className="font-jp-serif text-lg font-bold w-10 h-10 rounded-xl bg-[#f9eaed] hover:bg-[#f2d6dc] text-[#9e2431] transition cursor-pointer"
               >
                 {ch}
               </button>
@@ -248,7 +248,7 @@ function Level3Type({ onComplete, onBackHome }) {
           <div
             className={`rounded-2xl px-4 py-3 text-center text-sm font-semibold ${
               feedback.isCorrect
-                ? 'bg-[#3f6a4f]/15 text-[#3f6a4f]'
+                ? 'bg-[#b83b4a]/15 text-[#b83b4a]'
                 : 'bg-[#c83e37]/15 text-[#c83e37]'
             }`}
           >

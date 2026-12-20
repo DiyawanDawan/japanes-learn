@@ -57,7 +57,7 @@ function Flashcards({ onCompleteSection, onBackHome, onPracticeWrite }) {
         <button
           type="button"
           onClick={onBackHome}
-          className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl bg-[#e9e1d2] hover:bg-[#dfd4c0] text-xs sm:text-sm font-semibold text-[#1f2430] transition cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl bg-[#f2d6dc] hover:bg-[#e8c2ca] text-xs sm:text-sm font-semibold text-[#2b171b] transition cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Kembali</span>
@@ -67,7 +67,7 @@ function Flashcards({ onCompleteSection, onBackHome, onPracticeWrite }) {
         <button
           type="button"
           onClick={handleRandom}
-          className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl bg-[#1d3557] hover:bg-[#162842] text-xs sm:text-sm font-semibold text-white shadow-sm transition cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl bg-[#9e2431] hover:bg-[#821c27] text-xs sm:text-sm font-semibold text-white shadow-sm transition cursor-pointer"
         >
           <Shuffle className="w-4 h-4" />
           <span>Acak Kartu</span>
@@ -83,7 +83,7 @@ function Flashcards({ onCompleteSection, onBackHome, onPracticeWrite }) {
             onClick={() => handleGroupChange(grp)}
             className={`px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${selectedGroup === grp
                 ? 'bg-[#c83e37] text-white shadow-sm'
-                : 'bg-[#fffdf8] text-[#5d6473] hover:bg-[#e9e1d2]'
+                : 'bg-[#fffafb] text-[#6f4e56] hover:bg-[#f2d6dc]'
               }`}
           >
             {grp}
@@ -92,9 +92,9 @@ function Flashcards({ onCompleteSection, onBackHome, onPracticeWrite }) {
       </div>
 
       {/* Flashcard */}
-      <div className="bg-[#fffdf8] rounded-3xl p-5 sm:p-10 shadow-[0_20px_50px_-15px_rgba(29,53,87,0.16)] space-y-5 sm:space-y-6 text-center">
-        <div className="flex items-center justify-between text-xs font-semibold text-[#5d6473]">
-          <span className="px-3 py-1 rounded-full bg-[#f6f1e7] text-[#1d3557]">
+      <div className="bg-[#fffafb] rounded-3xl p-5 sm:p-10 shadow-[0_20px_50px_-15px_rgba(158,36,49,0.16)] space-y-5 sm:space-y-6 text-center">
+        <div className="flex items-center justify-between text-xs font-semibold text-[#6f4e56]">
+          <span className="px-3 py-1 rounded-full bg-[#f9eaed] text-[#9e2431]">
             Kelompok: {current.group}
           </span>
           <span>
@@ -117,14 +117,14 @@ function Flashcards({ onCompleteSection, onBackHome, onPracticeWrite }) {
               return nextFlipped
             })
           }}
-          className="w-full rounded-3xl bg-[#f6f1e7] hover:bg-[#f0e9db] p-8 sm:p-10 transition cursor-pointer space-y-4"
+          className="w-full rounded-3xl bg-[#f9eaed] hover:bg-[#f0e9db] p-8 sm:p-10 transition cursor-pointer space-y-4"
         >
           {!isFlipped ? (
             <div className="space-y-3">
-              <div className="font-jp-serif text-7xl sm:text-9xl font-bold text-[#1d3557] select-none">
+              <div className="font-jp-serif text-7xl sm:text-9xl font-bold text-[#9e2431] select-none">
                 {current.char}
               </div>
-              <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5d6473]">
+              <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#6f4e56]">
                 <RotateCw className="w-3.5 h-3.5" />
                 <span>Klik kartu untuk lihat bacaan &amp; cara mengingat</span>
               </p>
@@ -132,14 +132,14 @@ function Flashcards({ onCompleteSection, onBackHome, onPracticeWrite }) {
           ) : (
             <div className="space-y-4">
               <div className="flex items-center justify-center gap-4">
-                <span className="font-jp-serif text-6xl font-bold text-[#1d3557]">
+                <span className="font-jp-serif text-6xl font-bold text-[#9e2431]">
                   {current.char}
                 </span>
                 <span className="text-4xl font-bold text-[#c83e37]">
                   {current.romaji}
                 </span>
               </div>
-              <div className="bg-[#fffdf8] rounded-2xl p-4 text-sm text-[#1f2430] leading-relaxed">
+              <div className="bg-[#fffafb] rounded-2xl p-4 text-sm text-[#2b171b] leading-relaxed">
                 <p className="text-xs font-bold uppercase tracking-wider text-[#c83e37] mb-1">
                   Cara Mudah Mengingat
                 </p>
@@ -154,7 +154,7 @@ function Flashcards({ onCompleteSection, onBackHome, onPracticeWrite }) {
           <button
             type="button"
             onClick={() => speakJapanese(current.char)}
-            className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#3f6a4f] hover:bg-[#345942] text-white text-sm font-semibold shadow-sm transition cursor-pointer"
+            className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#b83b4a] hover:bg-[#9c2d3b] text-white text-sm font-semibold shadow-sm transition cursor-pointer"
           >
             <Volume2 className="w-4 h-4" />
             <span>Dengar Suara</span>
@@ -163,7 +163,7 @@ function Flashcards({ onCompleteSection, onBackHome, onPracticeWrite }) {
           <button
             type="button"
             onClick={() => onPracticeWrite(current.char)}
-            className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#1d3557] hover:bg-[#162842] text-white text-sm font-semibold shadow-sm transition cursor-pointer"
+            className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#9e2431] hover:bg-[#821c27] text-white text-sm font-semibold shadow-sm transition cursor-pointer"
           >
             <PenTool className="w-4 h-4" />
             <span>Latih Menulis</span>
@@ -175,7 +175,7 @@ function Flashcards({ onCompleteSection, onBackHome, onPracticeWrite }) {
           <button
             type="button"
             onClick={handlePrev}
-            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#e9e1d2] hover:bg-[#dfd4c0] text-sm font-semibold text-[#1f2430] transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#f2d6dc] hover:bg-[#e8c2ca] text-sm font-semibold text-[#2b171b] transition cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
             <span>Sebelumnya</span>
