@@ -1,0 +1,66 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: 'Plus Jakarta Sans', 'Noto Sans JP', sans-serif;
+    background-color: #f6f1e7;
+    color: #1f2430;
+    margin: 0;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+.font-jp-serif {
+  font-family: 'Noto Serif JP', serif;
+}
+
+.font-jp-sans {
+  font-family: 'Noto Sans JP', sans-serif;
+}
+
+/* Subtle Japanese Seigaiha-inspired wave & washi background without any borders */
+.bg-washi {
+  background-color: #f6f1e7;
+  background-image:
+    radial-gradient(circle at 15% 20%, rgba(200, 62, 55, 0.06) 0%, transparent 45%),
+    radial-gradient(circle at 85% 80%, rgba(29, 53, 87, 0.07) 0%, transparent 50%),
+    radial-gradient(#d8ceb8 0.75px, transparent 0.75px);
+  background-size: 100% 100%, 100% 100%, 24px 24px;
+}
+
+@keyframes floatSlow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 4s ease-in-out infinite;
+}
+
+@keyframes popShrinkFade {
+  0% {
+    opacity: 0;
+    transform: scale(2.1);
+  }
+  18% {
+    opacity: 1;
+    transform: scale(1.75);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1.45);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.35);
+  }
+}
+
+.animate-pop-shrink-fade {
+  animation: popShrinkFade 2.5s cubic-bezier(0.25, 0.8, 0.25, 1) forwards;
+}

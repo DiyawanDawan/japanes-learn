@@ -1,0 +1,106 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id           String          @id @default(cuid())
+  name         String
+  email        String          @unique
+  passwordHash String
+  isVerified   Boolean         @default(false)
+  verifiedAt   DateTime?
+  progress     PlayerProgress?
+  otps         EmailOtp[]
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+}
+
+model EmailOtp {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  email       String
+  otpHash     String
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(5)
+  usedAt      DateTime?
+  expiresAt   DateTime
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([email, expiresAt])
+  @@index([userId])
+}
+
+model PlayerProgress {
+  id                String   @id @default(cuid())
+  playerKey         String   @unique
+  userId            String?  @unique
+  user              User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  playerName        String   @default("Pemain Dojo")
+  unlockedLevel     Int      @default(1)
+  unlockedStage     Int      @default(1)
+  completedStages   Int[]    @default([])
+  stageStreaks      Json     @default("{}")
+  completedSections String[] @default([])
+  weakChars         Json     @default("{}")
+  bestScores        Json     @default("{\"1\":0,\"2\":0,\"3\":0}")
+  completedLevels   Int[]    @default([])
+  writtenChars      String[] @default([])
+  totalScore        Int      @default(0)
+  xp                Int      @default(0)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model HiraganaChar {
+  id        String   @id @default(cuid())
+  char      String   @unique
+  romaji    String
+  group     String
+  isDakuten Boolean  @default(false)
+  mnemonic  String?
+  strokes   Json?
+  order     Int
+  createdAt DateTime @default(now())
+}
+
+model HiraganaWord {
+  id        String   @id @default(cuid())
+  word      String   @unique
+  chars     String[]
+  romaji    String
+  meaningId String
+  category  String
+  order     Int
+  createdAt DateTime @default(now())
+}
+
+model GameStage {
+  id            Int      @id
+  type          String
+  title         String
+  subtitle      String
+  groups        String[]
+  questionCount Int
+  order         Int
+  createdAt     DateTime @default(now())
+}
+
+model GameLevel {
+  level               Int      @id
+  jpTitle             String
+  title               String
+  subtitle            String
+  questionCount       Int
+  timePerQuestion     Int
+  minScore            Int
+  requireZeroMistakes Boolean  @default(false)
+  createdAt           DateTime @default(now())
+}
