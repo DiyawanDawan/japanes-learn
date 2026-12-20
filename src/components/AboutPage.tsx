@@ -13,7 +13,7 @@ import {
 
 function AboutPage({ onBackHome, onStartPath }) {
   return (
-    <article className="max-w-5xl mx-auto space-y-6 sm:space-y-8">
+    <article className="page-container space-y-6 sm:space-y-8">
       <div className="flex items-center justify-between">
         <button
           type="button"

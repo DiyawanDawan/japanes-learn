@@ -159,7 +159,7 @@ function Level2Arrange({ onComplete, onNextLevel, onBackHome }) {
   }
 
   return (
-    <div className="max-w-2xl mx-auto space-y-4 sm:space-y-6">
+    <div className="page-container space-y-4 sm:space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"

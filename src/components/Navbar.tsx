@@ -1,10 +1,11 @@
-import { Gamepad2, Heart, Info, LogIn, LogOut, PenTool, Settings2, Trophy, User } from 'lucide-react'
+import { AlertTriangle, Gamepad2, Heart, Info, LogIn, LogOut, PenTool, Settings2, Trophy, User } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import SoundControl from './SoundControl'
 
 function Navbar({
   activeLevel,
   xp,
+  weakCount = 0,
   authUser,
   onOpenAuth,
   onOpenProfile,
@@ -41,9 +42,16 @@ function Navbar({
       id: null,
       label: 'Game',
       icon: Gamepad2,
-      isActive: activeLevel !== 'canvas' && activeLevel !== 'about',
+      isActive: activeLevel !== 'canvas' && activeLevel !== 'about' && activeLevel !== 'remedial',
     },
     { id: 'canvas', label: 'Menulis', icon: PenTool, isActive: activeLevel === 'canvas' },
+    {
+      id: 'remedial',
+      label: 'Remedial',
+      icon: AlertTriangle,
+      badge: weakCount > 0 ? weakCount : undefined,
+      isActive: activeLevel === 'remedial',
+    },
     { id: 'leaderboard', label: 'Peringkat', icon: Trophy, isActive: false, onClick: onOpenLeaderboard },
     { id: 'about', label: 'Tentang', icon: Info, isActive: activeLevel === 'about' },
     { id: 'donation', label: 'Donasi', icon: Heart, isActive: false, onClick: onOpenSupport },
@@ -88,6 +96,15 @@ function Navbar({
               >
                 <Icon className="w-3.5 h-3.5" />
                 <span>{item.label}</span>
+                {typeof item.badge === 'number' && (
+                  <span
+                    className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                      item.isActive ? 'bg-white text-[#9e2431]' : 'bg-[#c83e37] text-white'
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
               </button>
             )
           })}

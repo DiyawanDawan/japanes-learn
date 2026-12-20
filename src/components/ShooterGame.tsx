@@ -5,13 +5,14 @@ import {
   ChevronRight,
   ChevronUp,
   Crosshair,
+  Eye,
+  EyeOff,
   Maximize2,
   Minimize2,
   Plane,
   Play,
   RotateCcw,
   ShieldAlert,
-  Zap,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { HIRAGANA_CHARS } from '../data/hiraganaData'
@@ -54,10 +55,18 @@ function getPool(filterId) {
   return HIRAGANA_CHARS.filter((c) => c.group === filterId)
 }
 
-function getAimedEnemy(pos: { x: number; y: number }, list: any[]) {
+function findMatchingEnemy(answer: string, list: any[], selectedTargetId: number | null) {
+  const normalized = answer.trim().toLowerCase()
+  if (!normalized) return null
+  if (selectedTargetId !== null) {
+    const selected = list.find((e) => e.id === selectedTargetId)
+    if (selected && selected.romaji.toLowerCase() === normalized) {
+      return selected
+    }
+  }
   return (
     list
-      .filter((e) => Math.abs(e.x - pos.x) < 12 && e.y < pos.y)
+      .filter((e) => e.romaji.toLowerCase() === normalized)
       .sort((a, b) => b.y - a.y)[0] || null
   )
 }
@@ -74,6 +83,7 @@ function ShooterGame({
   const isDraggingJetRef = useRef(false)
 
   const [isFullscreen, setIsFullscreen] = useState(false)
+  const [showCockpit, setShowCockpit] = useState(true)
   const [groupFilter, setGroupFilter] = useState('Semua')
   const [speedMode, setSpeedMode] = useState('slow')
   const [gameState, setGameState] = useState('ready') // 'ready' | 'playing' | 'gameover'
@@ -82,17 +92,22 @@ function ShooterGame({
   const [jetPos, setJetPos] = useState({ x: 50, y: 84 })
   const [score, setScore] = useState(0)
   const [hits, setHits] = useState(0)
+  const [misses, setMisses] = useState(0)
   const [combo, setCombo] = useState(0)
   const [wave, setWave] = useState(1)
   const [hitBursts, setHitBursts] = useState([])
   const [statusMessage, setStatusMessage] = useState(null)
+  const [activeWeapon, setActiveWeapon] = useState('')
+  const [selectedTargetId, setSelectedTargetId] = useState<number | null>(null)
 
   const nextIdRef = useRef(1)
+  const activeWeaponRef = useRef('')
   const enemiesRef = useRef([])
   const missilesRef = useRef([])
   const scoreRef = useRef(0)
   const comboRef = useRef(0)
   const hitsRef = useRef(0)
+  const lastHitAtRef = useRef(0)
   const jetPosRef = useRef({ x: 50, y: 84 })
   const keysPressedRef = useRef({ left: false, right: false, up: false, down: false })
 
@@ -101,6 +116,26 @@ function ShooterGame({
     () => SPEED_MODES.find((m) => m.id === speedMode) ?? SPEED_MODES[0],
     [speedMode],
   )
+  const selectedEnemy = useMemo(() => {
+    if (gameState !== 'playing' || selectedTargetId === null) return null
+    return enemies.find((enemy) => enemy.id === selectedTargetId) ?? null
+  }, [enemies, gameState, selectedTargetId])
+
+  const latinWeapons = useMemo(() => {
+    if (gameState !== 'playing') return []
+    const activeRomaji = Array.from(new Set(enemies.map((e) => e.romaji.toLowerCase())))
+    const extras: string[] = []
+    for (const item of pool) {
+      const r = item.romaji.toLowerCase()
+      if (!activeRomaji.includes(r) && !extras.includes(r)) {
+        extras.push(r)
+      }
+      if (activeRomaji.length + extras.length >= Math.max(6, activeRomaji.length + 2)) {
+        break
+      }
+    }
+    return [...activeRomaji, ...extras].sort((a, b) => a.localeCompare(b))
+  }, [enemies, gameState, pool])
 
   const spawnEnemy = useCallback(
     (currentEnemies, forcedBaseX = null) => {
@@ -145,6 +180,7 @@ function ShooterGame({
     scoreRef.current = 0
     comboRef.current = 0
     hitsRef.current = 0
+    lastHitAtRef.current = Date.now()
     jetPosRef.current = { x: 50, y: 84 }
 
     setEnemies(starter)
@@ -152,34 +188,90 @@ function ShooterGame({
     setJetPos({ x: 50, y: 84 })
     setScore(0)
     setHits(0)
+    setMisses(0)
     setCombo(0)
     setWave(1)
     setHitBursts([])
+    const initialWeapon = starter[0]?.romaji.toLowerCase() ?? ''
+    activeWeaponRef.current = initialWeapon
+    setActiveWeapon(initialWeapon)
+    setSelectedTargetId(null)
     setStatusMessage({
       isError: false,
-      text: 'Arahkan pesawat ke huruf musuh (mouse/sentuh/panah) lalu tekan Spasi atau TEMBAK!',
+      text: 'Klik tombol huruf latin di Kokpit atau tekan Spasi / TEMBAK untuk menembak musuh. Jika lambat, musuh bertambah banyak!',
     })
     setGameState('playing')
   }
 
-  const launchAutoMissile = useCallback(
-    (fromPos: { x: number; y: number }, forcedTarget?: any) => {
+  const registerWrongShot = useCallback(
+    (target, message) => {
+      playWrongSound()
+      if (target) onRecordMistake(target.char)
+      comboRef.current = 0
+      setCombo(0)
+      setMisses((count) => count + 1)
+      setSelectedTargetId(null)
+      setStatusMessage({ isError: true, text: message })
+    },
+    [onRecordMistake],
+  )
+
+  const launchMissile = useCallback(
+    (fromPos: { x: number; y: number }, target) => {
       if (gameState !== 'playing') return
-      const target = forcedTarget || getAimedEnemy(fromPos, enemiesRef.current)
-      const romaji = target ? target.romaji : '⚡'
       const id = nextIdRef.current
       nextIdRef.current += 1
       const newMissile = {
         id,
         x: fromPos.x,
         y: Math.max(4, fromPos.y - 5),
-        romaji,
+        romaji: target.romaji,
+        targetId: target.id,
       }
       const nextMissiles = [...missilesRef.current, newMissile]
       missilesRef.current = nextMissiles
       setMissiles(nextMissiles)
     },
     [gameState],
+  )
+
+  const fireAtTarget = useCallback(
+    (overrideAnswer?: string) => {
+      if (gameState !== 'playing') return
+
+      const raw = typeof overrideAnswer === 'string' ? overrideAnswer : activeWeaponRef.current
+      const answer = raw.trim().toLowerCase()
+      if (!answer) {
+        setStatusMessage({
+          isError: true,
+          text: 'Pilih tombol huruf latin di Kokpit untuk menembak.',
+        })
+        return
+      }
+
+      const target = findMatchingEnemy(answer, enemiesRef.current, selectedTargetId)
+      if (!target) {
+        const clickedEnemy =
+          selectedTargetId !== null
+            ? enemiesRef.current.find((enemy) => enemy.id === selectedTargetId) ?? null
+            : null
+        registerWrongShot(
+          clickedEnemy,
+          clickedEnemy
+            ? `Jawaban salah. "${clickedEnemy.char}" dibaca ${clickedEnemy.romaji}. Combo direset.`
+            : `Tidak ada musuh dengan bacaan "${answer}". Combo direset.`,
+        )
+        return
+      }
+
+      setSelectedTargetId(null)
+      setStatusMessage({
+        isError: false,
+        text: `Tepat! Rudal "${target.romaji}" menuju "${target.char}".`,
+      })
+      launchMissile(jetPosRef.current, target)
+    },
+    [gameState, launchMissile, registerWrongShot, selectedTargetId],
   )
 
   // Main Galaxy Game Loop: smooth jet glide, attacking enemies, flying missiles, collision check
@@ -216,15 +308,17 @@ function ShooterGame({
       let nextMissiles = missilesRef.current
         .map((m) => ({ ...m, y: m.y - 3.4 }))
         .filter((m) => m.y > 0)
+      const expiredMissiles = missilesRef.current.filter((m) => m.y <= 3.4)
 
       const destroyedEnemyIds = new Set()
       const consumedMissileIds = new Set()
 
-      // 4. Collision detection between missiles and enemies (auto-matched weapon)
+      // 4. A missile only damages the kana whose romaji the player entered.
       nextMissiles.forEach((m) => {
         if (consumedMissileIds.has(m.id)) return
         const hitTarget = nextEnemies.find(
           (e) =>
+            e.id === m.targetId &&
             !destroyedEnemyIds.has(e.id) &&
             Math.abs(m.x - e.x) < 11.5 &&
             Math.abs(m.y - e.y) < 9.5,
@@ -241,6 +335,7 @@ function ShooterGame({
         const earned = 100 + comboRef.current * 15
         scoreRef.current += earned
         hitsRef.current += 1
+        lastHitAtRef.current = Date.now()
 
         setCombo(comboRef.current)
         setScore(scoreRef.current)
@@ -279,6 +374,17 @@ function ShooterGame({
         nextMissiles = nextMissiles.filter((m) => !consumedMissileIds.has(m.id))
       }
 
+      expiredMissiles.forEach((missile) => {
+        if (consumedMissileIds.has(missile.id)) return
+        const missedTarget = nextEnemies.find((enemy) => enemy.id === missile.targetId)
+        registerWrongShot(
+          missedTarget,
+          missedTarget
+            ? `Rudal meleset dari "${missedTarget.char}". Combo direset.`
+            : 'Rudal meleset. Combo direset.',
+        )
+      })
+
       // 5. Direct collision between player's jet and any enemy ship -> Instant Game Over!
       const collidedEnemy = nextEnemies.find(
         (e) =>
@@ -300,15 +406,30 @@ function ShooterGame({
         return
       }
 
-      // 6. Remove enemies that passed below the screen (no life penalty; only collision loses)
+      // 6. Remove enemies that passed below the screen.
       if (nextEnemies.some((e) => e.y >= 95)) {
         nextEnemies = nextEnemies.filter((e) => e.y < 95)
       }
 
-      // 7. Spawn attacking waves (4 to 6 enemies simultaneously)
-      const desiredCount = Math.min(6, 4 + Math.floor(hitsRef.current / 8))
-      if (nextEnemies.length < desiredCount && (nextEnemies.length < 2 || Math.random() < 0.05)) {
+      // 7. Spawn attacking waves: scales up when the player is slow to shoot enemies
+      const idleSeconds = (Date.now() - lastHitAtRef.current) / 1000
+      const desiredCount = Math.min(10, 4 + Math.floor(hitsRef.current / 8) + Math.floor(idleSeconds / 4))
+      const spawnChance = idleSeconds > 4 ? 0.09 : 0.05
+      if (nextEnemies.length < desiredCount && (nextEnemies.length < 2 || Math.random() < spawnChance)) {
         nextEnemies = [...nextEnemies, spawnEnemy(nextEnemies)]
+      }
+
+      // 8. Keep jet's Latin weapon equipped to an active enemy on screen
+      const hasActiveWeaponEnemy = nextEnemies.some(
+        (e) => e.romaji.toLowerCase() === activeWeaponRef.current,
+      )
+      if (!hasActiveWeaponEnemy) {
+        const lowestEnemy = [...nextEnemies].sort((a, b) => b.y - a.y)[0]
+        const nextWeapon = lowestEnemy ? lowestEnemy.romaji.toLowerCase() : ''
+        if (nextWeapon !== activeWeaponRef.current) {
+          activeWeaponRef.current = nextWeapon
+          setActiveWeapon(nextWeapon)
+        }
       }
 
       enemiesRef.current = nextEnemies
@@ -318,13 +439,14 @@ function ShooterGame({
     }, 45)
 
     return () => window.clearInterval(tick)
-  }, [gameState, onAddScore, onClearMistake, onCompleteSection, onRecordMistake, spawnEnemy])
+  }, [gameState, onAddScore, onClearMistake, onCompleteSection, onRecordMistake, registerWrongShot, spawnEnemy])
 
-  // Keyboard controls: Arrow keys steer jet in 2D, Space / Enter fires auto-locked missile
+  // Keyboard controls: arrows steer, Space/Enter fires active weapon.
   useEffect(() => {
     if (gameState !== 'playing') return undefined
 
     const handleKeyDown = (e) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
       if (e.key === 'ArrowLeft') {
         e.preventDefault()
         keysPressedRef.current.left = true
@@ -347,7 +469,7 @@ function ShooterGame({
       }
       if (e.key === ' ' || e.key === 'Enter') {
         e.preventDefault()
-        launchAutoMissile(jetPosRef.current)
+        fireAtTarget()
       }
     }
 
@@ -364,7 +486,7 @@ function ShooterGame({
       window.removeEventListener('keydown', handleKeyDown)
       window.removeEventListener('keyup', handleKeyUp)
     }
-  }, [gameState, launchAutoMissile])
+  }, [fireAtTarget, gameState])
 
   // Pointer drag / move inside arena to glide jet freely in 2D (X and Y)
   const updateJetFromPointer = (clientX, clientY) => {
@@ -414,17 +536,10 @@ function ShooterGame({
     }
   }
 
-  const aimedEnemy = useMemo(
-    () => (gameState === 'playing' ? getAimedEnemy(jetPos, enemies) : null),
-    [enemies, gameState, jetPos],
-  )
-
   return (
     <div
       ref={rootRef}
-      className={`w-full max-w-5xl mx-auto flex flex-col gap-3 sm:gap-4 ${
-        isFullscreen ? 'bg-washi p-3 sm:p-5 h-dvh overflow-y-auto' : 'min-h-[calc(100dvh-7.5rem)]'
-      }`}
+      className="flex h-dvh min-h-0 w-full max-w-none flex-col gap-3 overflow-hidden bg-washi p-2 sm:gap-4 sm:p-5"
     >
       {/* Top Controls */}
       <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
@@ -444,9 +559,27 @@ function ShooterGame({
               Wave {wave}
             </span>
           )}
+          {gameState === 'playing' && (
+            <span className="px-2.5 py-1 rounded-full bg-[#fffafb] text-[#c83e37] shadow-sm">
+              Meleset: {misses}
+            </span>
+          )}
           <span className="px-2.5 sm:px-3 py-1 rounded-full bg-[#9e2431] text-white shadow-sm">
             Skor: {score}
           </span>
+          {gameState === 'playing' && (
+            <button
+              type="button"
+              onClick={() => setShowCockpit((prev) => !prev)}
+              title={showCockpit ? 'Sembunyikan Kokpit' : 'Tampilkan Kokpit'}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#fffafb] hover:bg-[#f2d6dc] text-[#9e2431] shadow-sm transition cursor-pointer"
+            >
+              {showCockpit ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              <span className="hidden sm:inline text-xs">
+                {showCockpit ? 'Sembunyikan Kokpit' : 'Tampilkan Kokpit'}
+              </span>
+            </button>
+          )}
           <button
             type="button"
             onClick={toggleFullscreen}
@@ -502,11 +635,11 @@ function ShooterGame({
       )}
 
       {/* Full-Page Responsive Arena + Command Deck (Portrait: stacked, Landscape/Desktop: side-by-side) */}
-      <div className="flex-1 bg-[#fffafb] rounded-3xl p-3 sm:p-5 shadow-[0_20px_50px_-15px_rgba(158,36,49,0.18)] flex flex-col lg:grid lg:grid-cols-12 landscape:grid landscape:grid-cols-12 gap-3 sm:gap-5">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden rounded-3xl bg-[#fffafb] p-3 shadow-[0_20px_50px_-15px_rgba(158,36,49,0.18)] sm:gap-5 sm:p-5 lg:grid lg:grid-cols-12 lg:grid-rows-1 landscape:grid landscape:grid-cols-12 landscape:grid-rows-1">
         {/* Left / Main: Galaxy Space Sky Arena */}
         <div
-          className={`flex flex-col ${
-            gameState === 'playing'
+          className={`flex min-h-0 flex-1 flex-col ${
+            gameState === 'playing' && showCockpit
               ? 'lg:col-span-8 landscape:col-span-8'
               : 'lg:col-span-12 landscape:col-span-12'
           }`}
@@ -517,11 +650,7 @@ function ShooterGame({
             onPointerMove={handleArenaPointerMove}
             onPointerUp={handleArenaPointerUp}
             onPointerLeave={handleArenaPointerUp}
-            className={`relative w-full rounded-3xl bg-[#4a1219] overflow-hidden select-none touch-none shadow-[inset_0_4px_28px_rgba(0,0,0,0.45)] cursor-crosshair ${
-              gameState === 'playing'
-                ? 'h-[48dvh] sm:h-[54dvh] lg:h-[calc(100dvh-13rem)] landscape:h-[calc(100dvh-10rem)] min-h-[280px]'
-                : 'h-[56dvh] lg:h-[calc(100dvh-16rem)] landscape:h-[calc(100dvh-13rem)] min-h-[320px]'
-            }`}
+            className="relative min-h-[240px] w-full flex-1 overflow-hidden rounded-3xl bg-[#4a1219] shadow-[inset_0_4px_28px_rgba(0,0,0,0.45)] select-none touch-none cursor-crosshair"
           >
           {/* Starfield */}
           {STARS.map((star, idx) => (
@@ -551,7 +680,7 @@ function ShooterGame({
               <div className="space-y-1.5 max-w-sm">
                 <h3 className="text-xl font-bold">Pertahankan Galaksi Hiragana!</h3>
                 <p className="text-xs sm:text-sm text-[#f9d7de] leading-relaxed">
-                  Gerakkan pesawat bebas (atas, bawah, kiri, kanan) untuk menghindar dan membidik! Jangan sampai pesawat tertabrak huruf musuh!
+                  Hindari tabrakan dengan pesawat musuh, lalu klik tombol huruf latin di Kokpit atau tekan Spasi / TEMBAK untuk menghancurkan huruf yang sesuai. Jika terlalu lambat, musuh akan datang semakin banyak!
                 </p>
               </div>
               <button
@@ -575,7 +704,8 @@ function ShooterGame({
                 <h3 className="text-2xl font-bold">Misi Selesai!</h3>
                 <p className="text-sm text-[#f9d7de]">
                   Skor: <strong className="text-white">{score}</strong> • Wave:{' '}
-                  <strong className="text-white">{wave}</strong> • Pesawat Hancur:{' '}
+                  <strong className="text-white">{wave}</strong> • Meleset:{' '}
+                  <strong className="text-white">{misses}</strong> • Pesawat Hancur:{' '}
                   <strong className="text-[#e79ca8]">{hits}</strong>
                 </p>
               </div>
@@ -602,7 +732,7 @@ function ShooterGame({
           {/* Attacking Hiragana Enemy Squadron */}
           {gameState === 'playing' &&
             enemies.map((e) => {
-              const isAimed = Math.abs(e.x - jetPos.x) < 10.5 && e.y < jetPos.y
+              const isSelected = selectedTargetId === e.id
               const isDanger = e.y > 62
               return (
                 <button
@@ -610,12 +740,10 @@ function ShooterGame({
                   type="button"
                   onClick={(ev) => {
                     ev.stopPropagation()
-                    jetPosRef.current = { ...jetPosRef.current, x: e.x }
-                    setJetPos(jetPosRef.current)
-                    launchAutoMissile(jetPosRef.current, e)
+                    setSelectedTargetId(e.id)
                   }}
                   style={{ left: `${e.x}%`, top: `${e.y}%` }}
-                  className={`absolute -translate-x-1/2 -translate-y-1/2 w-13 h-13 sm:w-15 sm:h-15 rounded-2xl shadow-[0_10px_28px_rgba(0,0,0,0.45)] flex items-center justify-center cursor-crosshair transition-transform ${isAimed
+                  className={`absolute -translate-x-1/2 -translate-y-1/2 w-13 h-13 sm:w-15 sm:h-15 rounded-2xl shadow-[0_10px_28px_rgba(0,0,0,0.45)] flex items-center justify-center cursor-crosshair transition-transform ${isSelected
                       ? 'bg-[#fffafb] text-[#c83e37] ring-4 ring-[#c83e37]/80 scale-110'
                       : isDanger
                         ? 'bg-[#ffe5e5] text-[#c83e37] ring-2 ring-[#c83e37]/60'
@@ -669,17 +797,23 @@ function ShooterGame({
                 <Plane className="w-6 h-6 -rotate-45" />
               </div>
               <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#9e2431] text-white text-[10px] font-bold shadow">
-                <Zap className="w-2.5 h-2.5 text-[#e79ca8]" />
-                <span>{aimedEnemy ? `AUTO: ${aimedEnemy.romaji.toUpperCase()}` : 'AUTO'}</span>
+                <Crosshair className="w-2.5 h-2.5 text-[#e79ca8]" />
+                <span>
+                  {activeWeapon
+                    ? `MIMIS: ${activeWeapon.toUpperCase()}`
+                    : selectedEnemy
+                      ? `TARGET: ${selectedEnemy.char}`
+                      : 'SIAP TEMBAK'}
+                </span>
               </span>
             </div>
           )}
           </div>
         </div>
 
-        {/* Right / Bottom: Flight Controls (Auto-Lock Weapon) */}
-        {gameState === 'playing' && (
-          <div className="lg:col-span-4 landscape:col-span-4 flex flex-col justify-between gap-3">
+        {/* Right / Bottom: Flight and target-answer controls */}
+        {gameState === 'playing' && showCockpit && (
+          <div className="min-h-0 overflow-y-auto flex flex-col justify-between gap-3 lg:col-span-4 landscape:col-span-4">
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <div>
@@ -693,7 +827,53 @@ function ShooterGame({
                 </span>
               </div>
 
-              {/* 2D D-Pad Steering + Auto-Lock Fire Button */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#6f4e56]">
+                    {selectedEnemy ? (
+                      <>
+                        Target dipilih:{' '}
+                        <span className="font-jp-serif text-base font-bold text-[#9e2431]">
+                          {selectedEnemy.char}
+                        </span>
+                      </>
+                    ) : (
+                      'Mimis Huruf Latin (Otomatis)'
+                    )}
+                  </span>
+                  {activeWeapon && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#9e2431] text-white text-[11px] font-bold uppercase tracking-wider">
+                      {activeWeapon}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {latinWeapons.map((romaji) => {
+                    const isEquipped = activeWeapon === romaji
+                    return (
+                      <button
+                        key={romaji}
+                        type="button"
+                        onClick={() => {
+                          activeWeaponRef.current = romaji
+                          setActiveWeapon(romaji)
+                          fireAtTarget(romaji)
+                        }}
+                        className={`px-3 py-2 rounded-xl text-xs font-bold lowercase transition cursor-pointer shadow-sm ${
+                          isEquipped
+                            ? 'bg-[#c83e37] text-white scale-105'
+                            : 'bg-[#f9eaed] hover:bg-[#f2d6dc] text-[#2b171b]'
+                        }`}
+                      >
+                        {romaji}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {/* 2D steering and answer-checked firing controls */}
               <div className="grid grid-cols-3 gap-2">
                 <div />
                 <button
@@ -729,13 +909,11 @@ function ShooterGame({
 
                 <button
                   type="button"
-                  onClick={() => launchAutoMissile(jetPosRef.current)}
+                  onClick={() => fireAtTarget()}
                   className="py-3 rounded-xl bg-[#c83e37] hover:bg-[#b0342e] text-white font-bold text-xs inline-flex items-center justify-center gap-1 shadow-md transition cursor-pointer"
                 >
                   <Crosshair className="w-4 h-4" />
-                  <span>
-                    {aimedEnemy ? `TEMBAK (${aimedEnemy.romaji.toUpperCase()})` : 'TEMBAK'}
-                  </span>
+                  <span>TEMBAK</span>
                 </button>
 
                 <button
@@ -771,8 +949,13 @@ function ShooterGame({
                 <div />
               </div>
 
-              <div className="rounded-2xl bg-[#f9eaed] p-3.5 text-xs text-[#6f4e56] leading-relaxed">
-                Arahkan pesawat dengan <strong>mouse / sentuh / tombol panah</strong>, senjata otomatis mengunci huruf di depan pesawat. Tekan <strong>Spasi</strong> atau klik huruf untuk menembak!
+              <div className="rounded-2xl bg-[#4a1219] px-4 py-3 text-center text-white shadow-md">
+                <p className="text-[10px] font-semibold uppercase tracking-widest text-[#e79ca8]">
+                  Weapon Aktif
+                </p>
+                <p className="mt-0.5 text-3xl font-black uppercase tracking-wider text-white">
+                  {activeWeapon || '—'}
+                </p>
               </div>
             </div>
 

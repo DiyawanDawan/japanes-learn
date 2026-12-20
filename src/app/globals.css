@@ -19,6 +19,12 @@
   font-family: 'Noto Sans JP', sans-serif;
 }
 
+.page-container {
+  width: 100%;
+  max-width: 80rem;
+  margin-inline: auto;
+}
+
 /* Clean calm Sakura & Crimson-tinted background without dots or borders */
 .bg-washi {
   background-color: #fdf4f5;

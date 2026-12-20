@@ -35,6 +35,7 @@ function LevelSelect({
   onOpenMatching,
   onOpenShooter,
   onOpenVocabularyReview,
+  onOpenRemedial,
   onOpenWeakReview,
   onResetSection,
   onResetProgress,
@@ -158,7 +159,7 @@ function LevelSelect({
   const nextStep = getRecommendedAction()
 
   return (
-    <main className="max-w-5xl mx-auto space-y-8 sm:space-y-10">
+    <main className="page-container space-y-8 sm:space-y-10">
       {/* Header / Dojo Banner */}
       <header className="relative overflow-hidden rounded-3xl bg-[#9e2431] text-[#fffafb] p-7 sm:p-10 shadow-[0_24px_60px_-15px_rgba(158,36,49,0.35)]">
         <div
@@ -393,14 +394,23 @@ function LevelSelect({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onOpenWeakReview}
-            className="shrink-0 inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#c83e37] hover:bg-[#b0342e] text-white font-semibold text-sm shadow-md transition cursor-pointer"
-          >
-            <RotateCcw className="w-4 h-4" />
-            <span>Latih Huruf Lemah</span>
-          </button>
+          <div className="flex flex-wrap gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenRemedial}
+              className="inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-[#f2d6dc] hover:bg-[#e8c2ca] text-[#2b171b] font-semibold text-sm transition cursor-pointer"
+            >
+              <span>Detail Remedial</span>
+            </button>
+            <button
+              type="button"
+              onClick={onOpenWeakReview}
+              className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#c83e37] hover:bg-[#b0342e] text-white font-semibold text-sm shadow-md transition cursor-pointer"
+            >
+              <RotateCcw className="w-4 h-4" />
+              <span>Latih Huruf Lemah</span>
+            </button>
+          </div>
         </section>
       )}
 

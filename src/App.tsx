@@ -14,6 +14,7 @@ import ListeningQuiz from './components/ListeningQuiz'
 import MatchingGame from './components/MatchingGame'
 import Navbar from './components/Navbar'
 import ProfileModal from './components/ProfileModal'
+import RemedialPage from './components/RemedialPage'
 import ShooterGame from './components/ShooterGame'
 import SupportDeveloperModal from './components/SupportDeveloperModal'
 import VocabularyReview from './components/VocabularyReview'
@@ -55,6 +56,7 @@ const PAGE_TITLES = {
   matching: 'Cocokkan Bentuk & Bacaan — AwanJapan',
   shooter: 'Pesawat Auto-Lock Hiragana — AwanJapan',
   vocabulary: 'Pengulangan Kosakata — AwanJapan',
+  remedial: 'Remedial & Evaluasi Kesalahan — AwanJapan',
   weak: 'Latih Huruf Lemah — AwanJapan',
   about: 'Tentang AwanJapan & Pengembang',
 }
@@ -336,25 +338,34 @@ function App() {
     syncNow(fresh)
   }
 
+  const weakCount = Object.keys(progress.weakChars || {}).length
+
   return (
-    <div className="min-h-screen bg-washi pb-10">
-      <Navbar
-        activeLevel={activeLevel}
-        xp={progress.xp}
-        authUser={authUser}
-        onOpenAuth={() => setShowAuthModal(true)}
-        onOpenProfile={() => setShowProfileModal(true)}
-        onOpenSupport={() => {
-          setSupportModalSource('navbar')
-          setShowSupportModal(true)
-        }}
-        onOpenLeaderboard={() => setShowLeaderboardModal(true)}
-        onLogout={handleLogout}
-        onNavigate={(target) => {
-          if (target === 'canvas') setCanvasInitialChar(null)
-          setActiveLevel(target)
-        }}
-      />
+    <div
+      className={`bg-washi ${
+        activeLevel === 'shooter' ? 'h-dvh overflow-hidden' : 'min-h-screen pb-10'
+      }`}
+    >
+      {activeLevel !== 'shooter' && (
+        <Navbar
+          activeLevel={activeLevel}
+          xp={progress.xp}
+          weakCount={weakCount}
+          authUser={authUser}
+          onOpenAuth={() => setShowAuthModal(true)}
+          onOpenProfile={() => setShowProfileModal(true)}
+          onOpenSupport={() => {
+            setSupportModalSource('navbar')
+            setShowSupportModal(true)
+          }}
+          onOpenLeaderboard={() => setShowLeaderboardModal(true)}
+          onLogout={handleLogout}
+          onNavigate={(target) => {
+            if (target === 'canvas') setCanvasInitialChar(null)
+            setActiveLevel(target)
+          }}
+        />
+      )}
 
       {showAuthModal && (
         <AuthModal
@@ -383,7 +394,13 @@ function App() {
         />
       )}
 
-      <div className="px-4 sm:px-6 lg:px-8">
+      <div
+        className={
+          activeLevel === 'shooter'
+            ? 'h-full w-full'
+            : 'mx-auto w-full max-w-7xl px-3 sm:px-6'
+        }
+      >
         {gameDataState === 'loading' && (
           <div className="max-w-2xl mx-auto bg-[#fffafb] rounded-3xl p-10 sm:p-12 shadow-[0_20px_50px_-15px_rgba(158,36,49,0.16)] text-center space-y-5">
             <div className="relative w-20 h-20 mx-auto flex items-center justify-center">
@@ -450,6 +467,7 @@ function App() {
             onOpenMatching={() => setActiveLevel('matching')}
             onOpenShooter={() => setActiveLevel('shooter')}
             onOpenVocabularyReview={() => setActiveLevel('vocabulary')}
+            onOpenRemedial={() => setActiveLevel('remedial')}
             onOpenWeakReview={() => setActiveLevel('weak')}
             onResetSection={(section) => {
               const updated = resetSectionProgress(section)
@@ -514,6 +532,24 @@ function App() {
         {gameDataState === 'ready' && activeLevel === 'vocabulary' && (
           <VocabularyReview
             playerKey={playerKey}
+            onBackHome={() => setActiveLevel(null)}
+          />
+        )}
+
+        {gameDataState === 'ready' && activeLevel === 'remedial' && (
+          <RemedialPage
+            weakChars={(progress.weakChars || {}) as Record<string, number>}
+            onStartRemedialQuiz={() => setActiveLevel('weak')}
+            onPracticeWrite={(char) => {
+              setCanvasInitialChar(char)
+              setActiveLevel('canvas')
+            }}
+            onClearChar={handleClearMistake}
+            onResetWeak={() => {
+              const updated = resetSectionProgress('weak')
+              setProgress(updated)
+              syncNow(updated)
+            }}
             onBackHome={() => setActiveLevel(null)}
           />
         )}
