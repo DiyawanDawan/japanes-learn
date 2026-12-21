@@ -1,7 +1,7 @@
 import { ArrowLeft, Volume2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { HIRAGANA_CHARS, HIRAGANA_WORDS, LEVEL_CONFIG, shuffleArray } from '../data/hiraganaData'
-import { playCorrectSound, playWrongSound, speakJapanese } from '../utils/sound'
+import { playFeedbackWithSpeech, speakJapanese } from '../utils/sound'
 import RoundResult from './RoundResult'
 import TimerBar from './TimerBar'
 
@@ -60,7 +60,7 @@ function Level2Arrange({ onComplete, onNextLevel, onBackHome }) {
       setTimeLeft((prev) => {
         if (prev <= 1) {
           window.clearInterval(interval)
-          playWrongSound()
+          playFeedbackWithSpeech(false, currentQuestion.wordObj.word)
           setMistakes((m) => m + 1)
           setFeedback({
             isCorrect: false,
@@ -104,7 +104,7 @@ function Level2Arrange({ onComplete, onNextLevel, onBackHome }) {
     let nextMistakes = mistakes
 
     if (isCorrect) {
-      playCorrectSound()
+      playFeedbackWithSpeech(true, currentQuestion.wordObj.word)
       const earned = 150 + timeLeft * 5
       nextScore = score + earned
       nextCorrect = correctCount + 1
@@ -115,7 +115,7 @@ function Level2Arrange({ onComplete, onNextLevel, onBackHome }) {
         message: `Benar! (正解) "${currentQuestion.wordObj.word}" = ${currentQuestion.wordObj.meaningId} (+${earned} poin)`,
       })
     } else {
-      playWrongSound()
+      playFeedbackWithSpeech(false, currentQuestion.wordObj.word)
       nextMistakes = mistakes + 1
       setMistakes(nextMistakes)
       setFeedback({
@@ -126,7 +126,7 @@ function Level2Arrange({ onComplete, onNextLevel, onBackHome }) {
 
     window.setTimeout(() => {
       advanceQuestion(nextScore)
-    }, 1300)
+    }, 1500)
   }
 
   const handleRetry = () => {

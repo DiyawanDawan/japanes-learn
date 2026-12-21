@@ -10,15 +10,29 @@ import {
   Grid,
   Headphones,
   Layers,
+  LayoutGrid,
   Lock,
   PenTool,
   Play,
   RefreshCw,
   RotateCcw,
+  Route,
 } from 'lucide-react'
 import { useState } from 'react'
 import { HIRAGANA_CHARS, LEVEL1_STAGES, LEVEL_CONFIG } from '../data/hiraganaData'
 import { getWrittenCharsCount } from '../utils/storage'
+
+const LAYOUT_STORAGE_KEY = 'hiragana_dojo_layout_v1'
+
+function loadLayoutMode(): 'duolingo' | 'cards' {
+  if (typeof window === 'undefined') return 'duolingo'
+  try {
+    const saved = window.localStorage.getItem(LAYOUT_STORAGE_KEY)
+    return saved === 'cards' ? 'cards' : 'duolingo'
+  } catch {
+    return 'duolingo'
+  }
+}
 
 function LevelSelect({
   progress,
@@ -35,13 +49,27 @@ function LevelSelect({
   onOpenMatching,
   onOpenShooter,
   onOpenVocabularyReview,
+  onOpenWritingQuiz,
+  onOpenReading,
   onOpenRemedial,
   onOpenWeakReview,
   onResetSection,
   onResetProgress,
 }) {
   const [inputKey, setInputKey] = useState('')
-  const levels = [LEVEL_CONFIG[1], LEVEL_CONFIG[2], LEVEL_CONFIG[3]].filter(Boolean)
+  const [layoutMode, setLayoutMode] = useState<'duolingo' | 'cards'>(() => loadLayoutMode())
+  const level1Cfg = LEVEL_CONFIG[1]
+
+  const handleChangeLayout = (mode: 'duolingo' | 'cards') => {
+    setLayoutMode(mode)
+    try {
+      window.localStorage.setItem(LAYOUT_STORAGE_KEY, mode)
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  const level2Cfg = LEVEL_CONFIG[2]
+  const level3Cfg = LEVEL_CONFIG[3]
   const weakEntries = Object.entries((progress.weakChars || {}) as Record<string, number>).sort(
     (a, b) => b[1] - a[1],
   )
@@ -57,66 +85,183 @@ function LevelSelect({
   const isListeningDone = completedSections.includes('listening')
   const isMatchingDone = completedSections.includes('matching')
   const isShooterDone = completedSections.includes('shooter')
+  const isWritingQuizDone = completedSections.includes('writing-quiz')
+  const isReadingDone = completedSections.includes('reading')
 
-  const roadmapSteps = [
+  const learningUnits = [
     {
-      id: 'gojuon',
-      step: 1,
-      title: 'Tabel Gojūon & Dakuten',
-      subtitle: 'Kenali peta 46 huruf dasar & suara',
-      done: isGojuonDone,
-      locked: false,
-      action: onOpenGojuon,
+      id: 'unit-1',
+      unitNumber: 1,
+      jpTag: '第一単元 • PENGENALAN',
+      title: 'Unit 1: Kenali Bentuk & Bacaan Hiragana',
+      subtitle: 'Mulai dari peta huruf, hafalan mnemonic, hingga latihan membaca kata.',
+      accentBg: 'bg-[#9e2431]',
+      lessons: [
+        {
+          id: 'gojuon',
+          step: 1,
+          title: 'Tabel Gojūon & Dakuten',
+          subtitle: 'Kenali 46 huruf dasar & dengarkan suaranya',
+          done: isGojuonDone,
+          locked: false,
+          icon: Grid,
+          action: onOpenGojuon,
+        },
+        {
+          id: 'flashcards',
+          step: 2,
+          title: 'Flashcard & Mnemonic',
+          subtitle: 'Hafalkan bentuk huruf dengan jembatan keledai',
+          done: isFlashcardsDone,
+          locked: false,
+          icon: BookOpen,
+          action: onOpenFlashcards,
+        },
+        {
+          id: 'reading',
+          step: 3,
+          title: 'Membaca Hiragana',
+          subtitle: 'Baca kata per suku kata & ikut uji baca',
+          done: isReadingDone,
+          locked: false,
+          icon: BookOpen,
+          action: onOpenReading,
+        },
+      ],
     },
     {
-      id: 'flashcards',
-      step: 2,
-      title: 'Flashcard & Mnemonic',
-      subtitle: 'Hafalkan bentuk dengan jembatan keledai',
-      done: isFlashcardsDone,
-      locked: false,
-      action: onOpenFlashcards,
+      id: 'unit-2',
+      unitNumber: 2,
+      jpTag: '第二単元 • MENULIS & DENGAR',
+      title: 'Unit 2: Tulis Bentuk & Latih Pendengaran',
+      subtitle: 'Latih goresan tangan, tebak tulisan dari romaji, dan kenali suara.',
+      accentBg: 'bg-[#b83b4a]',
+      lessons: [
+        {
+          id: 'writing',
+          step: 4,
+          title: 'Kanvas Menulis Hiragana',
+          subtitle: `${writtenCount}/${HIRAGANA_CHARS.length} huruf ditulis (min. 5 selesai)`,
+          done: isWritingDone,
+          locked: false,
+          icon: PenTool,
+          action: onOpenCanvas,
+        },
+        {
+          id: 'writing-quiz',
+          step: 5,
+          title: 'Game Menulis Hiragana',
+          subtitle: 'Tampil romaji (mis: sa), tulis bentuknya di kanvas',
+          done: isWritingQuizDone,
+          locked: false,
+          icon: PenTool,
+          action: onOpenWritingQuiz,
+        },
+        {
+          id: 'listening',
+          step: 6,
+          title: 'Kuis Mendengar',
+          subtitle: 'Dengar pelafalan Jepang & pilih huruf yang tepat',
+          done: isListeningDone,
+          locked: false,
+          icon: Headphones,
+          action: onOpenListening,
+        },
+      ],
     },
     {
-      id: 'writing',
-      step: 3,
-      title: 'Kanvas Menulis',
-      subtitle: `${writtenCount}/${HIRAGANA_CHARS.length} huruf ditulis (min. 5 selesai)`,
-      done: isWritingDone,
-      locked: false,
-      action: onOpenCanvas,
+      id: 'unit-3',
+      unitNumber: 3,
+      jpTag: '第三単元 • UJIAN LEVEL',
+      title: 'Unit 3: Jalur Level Utama (Bertahap)',
+      subtitle: 'Selesaikan setiap level berurutan untuk membuka tantangan berikutnya.',
+      accentBg: 'bg-[#c83e37]',
+      lessons: [
+        {
+          id: 'level1',
+          step: 7,
+          title: level1Cfg?.title || 'Level 1: Tebak Huruf Bertahap',
+          subtitle: `${progress.completedStages?.length || 0}/${LEVEL1_STAGES.length} tahap lulus • Terbaik: ${progress.bestScores[1] ?? 0} poin`,
+          done: isLevel1Done,
+          locked: false,
+          icon: Play,
+          action: () => onSelectLevel(1),
+        },
+        {
+          id: 'level2',
+          step: 8,
+          title: level2Cfg?.title || 'Level 2: Susun Kata Hiragana',
+          subtitle:
+            progress.unlockedLevel < 2
+              ? 'Terkunci — Selesaikan Level 1 terlebih dahulu'
+              : `Susun kata sesuai arti • Terbaik: ${progress.bestScores[2] ?? 0} poin`,
+          done: isLevel2Done,
+          locked: progress.unlockedLevel < 2,
+          icon: Layers,
+          action: () => onSelectLevel(2),
+        },
+        {
+          id: 'level3',
+          step: 9,
+          title: level3Cfg?.title || 'Level 3: Tulis Kata Hiragana',
+          subtitle:
+            progress.unlockedLevel < 3
+              ? 'Terkunci — Selesaikan Level 2 terlebih dahulu'
+              : `Ketik kata Hiragana • Terbaik: ${progress.bestScores[3] ?? 0} poin`,
+          done: isLevel3Done,
+          locked: progress.unlockedLevel < 3,
+          icon: PenTool,
+          action: () => onSelectLevel(3),
+        },
+      ],
     },
     {
-      id: 'level1',
-      step: 4,
-      title: 'Level 1: Tebak Huruf Bertahap',
-      subtitle: `${progress.completedStages?.length || 0}/${LEVEL1_STAGES.length} tahap lulus`,
-      done: isLevel1Done,
-      locked: false,
-      action: () => onSelectLevel(1),
-    },
-    {
-      id: 'level2',
-      step: 5,
-      title: 'Level 2: Susun Kata',
-      subtitle: 'Rangkai huruf menjadi kosakata',
-      done: isLevel2Done,
-      locked: progress.unlockedLevel < 2,
-      action: () => onSelectLevel(2),
-    },
-    {
-      id: 'level3',
-      step: 6,
-      title: 'Level 3: Tulis Kata',
-      subtitle: 'Ketik kata Hiragana dengan terjemahan',
-      done: isLevel3Done,
-      locked: progress.unlockedLevel < 3,
-      action: () => onSelectLevel(3),
+      id: 'unit-4',
+      unitNumber: 4,
+      jpTag: '第四単元 • PENGUATAN',
+      title: 'Unit 4: Game Refleks & Pengulangan Kosakata',
+      subtitle: 'Pertajam ingatan jangka panjang dengan game interaktif.',
+      accentBg: 'bg-[#9e2431]',
+      lessons: [
+        {
+          id: 'matching',
+          step: 10,
+          title: 'Cocokkan Bentuk & Bacaan',
+          subtitle: 'Pasangkan Hiragana dan romaji secara acak',
+          done: isMatchingDone,
+          locked: false,
+          icon: Layers,
+          action: onOpenMatching,
+        },
+        {
+          id: 'shooter',
+          step: 11,
+          title: 'Pesawat Mimis Hiragana',
+          subtitle: 'Tembak musuh Hiragana dengan mimis huruf latin',
+          done: isShooterDone,
+          locked: false,
+          icon: Crosshair,
+          action: onOpenShooter,
+        },
+        {
+          id: 'vocabulary',
+          step: 12,
+          title: 'Pengulangan Kosakata',
+          subtitle: 'Latih arti & pelafalan dengan jadwal pintar',
+          done: false,
+          locked: false,
+          icon: Brain,
+          action: onOpenVocabularyReview,
+        },
+      ],
     },
   ]
 
-  const completedRoadmapCount = roadmapSteps.filter((s) => s.done).length
-  const roadmapPercent = Math.round((completedRoadmapCount / roadmapSteps.length) * 100)
+  const allLessons = learningUnits.flatMap((u) => u.lessons)
+  const completedRoadmapCount = allLessons.filter((l) => l.done).length
+  const roadmapPercent = Math.round((completedRoadmapCount / allLessons.length) * 100)
+  const currentLessonId =
+    allLessons.find((l) => !l.done && !l.locked)?.id ?? allLessons[0]?.id ?? null
 
   // Determine the clearest next step for the learner
   const getRecommendedAction = () => {
@@ -298,77 +443,270 @@ function LevelSelect({
         </button>
       </section>
 
-      {/* Visual Learning Roadmap & Completion Checklist */}
-      <section className="rounded-3xl bg-[#fffafb] p-5 sm:p-7 shadow-[0_14px_40px_-14px_rgba(158,36,49,0.16)] space-y-5">
+      {/* Duolingo-Style Ordered Learning Path */}
+      <section className="rounded-3xl bg-[#fffafb] p-5 sm:p-7 shadow-[0_14px_40px_-14px_rgba(158,36,49,0.16)] space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1">
             <span className="inline-flex items-center gap-1.5 text-xs font-bold tracking-widest uppercase text-[#c83e37]">
               <Flag className="w-3.5 h-3.5" />
-              <span>学習ロードマップ • Roadmap &amp; Ceklis Belajar</span>
+              <span>学習コース • Jalur Belajar Terstruktur</span>
             </span>
             <h2 className="text-lg sm:text-xl font-bold text-[#2b171b]">
-              Peta Perjalanan Menguasai Hiragana
+              Ikuti Urutan Belajar dari Unit 1 sampai Unit 4
             </h2>
           </div>
 
-          <div className="flex items-center gap-3">
-            <span className="text-xs font-bold text-[#9e2431]">
-              {completedRoadmapCount}/{roadmapSteps.length} Selesai ({roadmapPercent}%)
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="px-3 py-1 rounded-full bg-[#f9eaed] text-xs font-bold text-[#9e2431]">
+              {completedRoadmapCount}/{allLessons.length} Materi Selesai ({roadmapPercent}%)
             </span>
+
+            <div className="inline-flex items-center gap-1 rounded-2xl bg-[#f9eaed] p-1">
+              <button
+                type="button"
+                onClick={() => handleChangeLayout('duolingo')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                  layoutMode === 'duolingo'
+                    ? 'bg-[#9e2431] text-white shadow-sm'
+                    : 'text-[#6f4e56] hover:bg-[#f2d6dc]'
+                }`}
+              >
+                <Route className="w-3.5 h-3.5" />
+                <span>Jalur Duolingo</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleChangeLayout('cards')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                  layoutMode === 'cards'
+                    ? 'bg-[#9e2431] text-white shadow-sm'
+                    : 'text-[#6f4e56] hover:bg-[#f2d6dc]'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span>Tampilan Kartu</span>
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* Progress Bar */}
-        <div className="w-full h-2.5 rounded-full bg-[#efd5db] overflow-hidden">
+        {/* Overall Path Progress Bar */}
+        <div className="w-full h-3 rounded-full bg-[#efd5db] overflow-hidden">
           <div
             className="h-full rounded-full bg-[#b83b4a] transition-all duration-500"
             style={{ width: `${roadmapPercent}%` }}
           />
         </div>
 
-        {/* Roadmap Steps Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {roadmapSteps.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              disabled={item.locked}
-              onClick={item.action}
-              className={`text-left rounded-2xl p-4 flex items-start gap-3 transition ${
-                item.locked
-                  ? 'bg-[#f2dde2]/70 opacity-70 cursor-not-allowed'
-                  : item.done
-                    ? 'bg-[#b83b4a]/10 hover:bg-[#b83b4a]/15 cursor-pointer'
-                    : 'bg-[#f9eaed] hover:bg-[#f4d9df] cursor-pointer'
-              }`}
-            >
-              <span
-                className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 mt-0.5 ${
-                  item.done
-                    ? 'bg-[#b83b4a] text-white'
-                    : item.locked
-                      ? 'bg-[#e5c1c9] text-[#6f4e56]'
-                      : 'bg-[#9e2431] text-white'
-                }`}
-              >
-                {item.done ? (
-                  <Check className="w-4 h-4" />
-                ) : item.locked ? (
-                  <Lock className="w-3.5 h-3.5" />
-                ) : (
-                  item.step
-                )}
-              </span>
+        {layoutMode === 'duolingo' ? (
+          /* Winding Unit-by-Unit Path */
+          <div className="space-y-8">
+            {learningUnits.map((unit) => {
+              const unitDoneCount = unit.lessons.filter((l) => l.done).length
+              return (
+                <div key={unit.id} className="space-y-5">
+                  {/* Unit Banner (Duolingo Header Style) */}
+                  <div
+                    className={`rounded-2xl ${unit.accentBg} text-white p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shadow-md`}
+                  >
+                    <div className="space-y-0.5">
+                      <p className="text-[11px] font-bold uppercase tracking-widest text-[#f9d7de]">
+                        {unit.jpTag}
+                      </p>
+                      <h3 className="text-base sm:text-lg font-bold">{unit.title}</h3>
+                      <p className="text-xs text-[#f9d7de]">{unit.subtitle}</p>
+                    </div>
+                    <span className="self-start sm:self-center px-3 py-1 rounded-full bg-white/15 text-xs font-bold shrink-0">
+                      {unitDoneCount}/{unit.lessons.length} Selesai
+                    </span>
+                  </div>
 
-              <div className="min-w-0 flex-1 space-y-0.5">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-sm font-bold text-[#2b171b] truncate">{item.title}</p>
+                  {/* Vertical Winding Lesson Nodes */}
+                  <div className="relative mx-auto max-w-xl py-2 space-y-5">
+                    <div
+                      aria-hidden="true"
+                      className="absolute left-7 sm:left-1/2 top-6 bottom-6 w-1 -translate-x-1/2 rounded-full bg-[#efd5db]"
+                    />
+
+                    {unit.lessons.map((lesson, idx) => {
+                      const IconComponent = lesson.icon
+                      const isCurrent = lesson.id === currentLessonId
+                      const zigZagOffset =
+                        idx % 3 === 0
+                          ? 'sm:-translate-x-10'
+                          : idx % 3 === 1
+                            ? 'sm:translate-x-10'
+                            : 'sm:translate-x-0'
+
+                      return (
+                        <div
+                          key={lesson.id}
+                          className={`relative flex items-center gap-4 sm:justify-center ${zigZagOffset}`}
+                        >
+                          <button
+                            type="button"
+                            disabled={lesson.locked}
+                            onClick={lesson.action}
+                            className={`group relative z-10 flex items-center gap-4 w-full sm:w-[420px] rounded-2xl p-3.5 text-left transition-all ${
+                              lesson.locked
+                                ? 'bg-[#f2dde2]/80 opacity-70 cursor-not-allowed'
+                                : isCurrent
+                                  ? 'bg-[#fffafb] ring-4 ring-[#c83e37]/35 shadow-[0_14px_35px_-10px_rgba(200,62,55,0.32)] hover:-translate-y-0.5 cursor-pointer'
+                                  : lesson.done
+                                    ? 'bg-[#b83b4a]/10 hover:bg-[#b83b4a]/15 shadow-sm cursor-pointer'
+                                    : 'bg-[#f9eaed] hover:bg-[#f2d6dc] shadow-sm cursor-pointer'
+                            }`}
+                          >
+                            {/* Circular Step Node */}
+                            <div
+                              className={`w-14 h-14 rounded-full flex items-center justify-center shrink-0 shadow-md transition-transform group-hover:scale-105 ${
+                                lesson.locked
+                                  ? 'bg-[#e5c1c9] text-[#6f4e56]'
+                                  : lesson.done
+                                    ? 'bg-[#b83b4a] text-white'
+                                    : isCurrent
+                                      ? 'bg-[#c83e37] text-white ring-4 ring-[#c83e37]/25'
+                                      : 'bg-[#9e2431] text-white'
+                              }`}
+                            >
+                              {lesson.locked ? (
+                                <Lock className="w-5 h-5" />
+                              ) : lesson.done ? (
+                                <Check className="w-6 h-6" />
+                              ) : (
+                                <IconComponent className="w-6 h-6" />
+                              )}
+                            </div>
+
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-[#9e2431]">
+                                  Langkah {lesson.step}
+                                </span>
+                                {isCurrent && (
+                                  <span className="px-2 py-0.5 rounded-full bg-[#c83e37] text-white text-[10px] font-bold uppercase tracking-wider">
+                                    Mulai di Sini
+                                  </span>
+                                )}
+                                {lesson.done && (
+                                  <span className="px-2 py-0.5 rounded-full bg-[#b83b4a]/15 text-[#b83b4a] text-[10px] font-bold">
+                                    Selesai
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-sm sm:text-base font-bold text-[#2b171b] truncate">
+                                {lesson.title}
+                              </p>
+                              <p className="text-xs text-[#6f4e56] line-clamp-2">{lesson.subtitle}</p>
+                            </div>
+                          </button>
+                        </div>
+                      )
+                    })}
+                  </div>
                 </div>
-                <p className="text-xs text-[#6f4e56]">{item.subtitle}</p>
-              </div>
-            </button>
-          ))}
-        </div>
+              )
+            })}
+          </div>
+        ) : (
+          /* Classic Card Grid Layout grouped by Unit */
+          <div className="space-y-8">
+            {learningUnits.map((unit) => {
+              const unitDoneCount = unit.lessons.filter((l) => l.done).length
+              return (
+                <div key={unit.id} className="space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-3">
+                      <span
+                        className={`w-8 h-8 rounded-full ${unit.accentBg} text-white font-bold text-sm flex items-center justify-center shrink-0`}
+                      >
+                        {unit.unitNumber}
+                      </span>
+                      <div>
+                        <h3 className="text-base sm:text-lg font-bold text-[#2b171b]">
+                          {unit.title}
+                        </h3>
+                        <p className="text-xs text-[#6f4e56]">{unit.subtitle}</p>
+                      </div>
+                    </div>
+                    <span className="px-3 py-1 rounded-full bg-[#f9eaed] text-xs font-bold text-[#9e2431] shrink-0">
+                      {unitDoneCount}/{unit.lessons.length} Selesai
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {unit.lessons.map((lesson) => {
+                      const IconComponent = lesson.icon
+                      const isCurrent = lesson.id === currentLessonId
+                      return (
+                        <div
+                          key={lesson.id}
+                          className={`rounded-3xl p-5 flex flex-col justify-between gap-4 transition ${
+                            lesson.locked
+                              ? 'bg-[#f2dde2]/80 opacity-75'
+                              : isCurrent
+                                ? 'bg-[#fffafb] ring-2 ring-[#c83e37]/40 shadow-[0_14px_35px_-12px_rgba(200,62,55,0.24)]'
+                                : 'bg-[#f9eaed] shadow-sm'
+                          }`}
+                        >
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-bold uppercase tracking-wider text-[#9e2431]">
+                                Langkah {lesson.step}
+                              </span>
+                              {lesson.done ? (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#b83b4a]/15 text-[#b83b4a] text-[11px] font-bold">
+                                  <span>Selesai</span>
+                                  <Check className="w-3 h-3" />
+                                </span>
+                              ) : lesson.locked ? (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#6f4e56]/15 text-[#6f4e56] text-[11px] font-bold">
+                                  <Lock className="w-3 h-3" />
+                                  <span>Terkunci</span>
+                                </span>
+                              ) : isCurrent ? (
+                                <span className="px-2.5 py-0.5 rounded-full bg-[#c83e37] text-white text-[11px] font-bold">
+                                  Mulai di Sini
+                                </span>
+                              ) : null}
+                            </div>
+
+                            <h4 className="text-base font-bold text-[#2b171b]">{lesson.title}</h4>
+                            <p className="text-xs text-[#6f4e56] leading-relaxed">
+                              {lesson.subtitle}
+                            </p>
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={lesson.locked}
+                            onClick={lesson.action}
+                            className={`w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold transition ${
+                              lesson.locked
+                                ? 'bg-[#e5c1c9] text-[#6d7380] cursor-not-allowed'
+                                : isCurrent
+                                  ? 'bg-[#c83e37] hover:bg-[#b0342e] text-white shadow-md cursor-pointer'
+                                  : 'bg-[#9e2431] hover:bg-[#821c27] text-white shadow-sm cursor-pointer'
+                            }`}
+                          >
+                            <IconComponent className="w-4 h-4" />
+                            <span>
+                              {lesson.locked
+                                ? 'Terkunci'
+                                : lesson.done
+                                  ? 'Ulangi Materi'
+                                  : 'Mulai Belajar'}
+                            </span>
+                          </button>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
       </section>
 
       {/* Weak Characters Smart Review Banner */}
@@ -413,336 +751,6 @@ function LevelSelect({
           </div>
         </section>
       )}
-
-      {/* BAGIAN 1: PENGENALAN & HAFALAN DASAR */}
-      <section className="space-y-4">
-        <div className="flex items-center gap-3">
-          <span className="w-8 h-8 rounded-full bg-[#b83b4a] text-white font-bold text-sm flex items-center justify-center shrink-0">
-            1
-          </span>
-          <div>
-            <h2 className="text-lg sm:text-xl font-bold text-[#2b171b]">
-              Bagian 1: Pengenalan &amp; Hafalan Dasar
-            </h2>
-            <p className="text-xs sm:text-sm text-[#6f4e56]">
-              Kenali bentuk, pelafalan, dan cara mudah mengingat huruf Hiragana sebelum bermain.
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
-          <div className="rounded-3xl bg-[#fffafb] p-6 shadow-[0_14px_40px_-14px_rgba(43,23,27,0.14)] flex flex-col justify-between gap-4">
-            <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold tracking-widest uppercase text-[#b83b4a]">
-                  五十音図 • Peta Lengkap
-                </span>
-                {isGojuonDone && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#b83b4a]/15 text-[#b83b4a] text-[11px] font-bold">
-                    <span>Selesai</span>
-                    <Check className="w-3 h-3" />
-                  </span>
-                )}
-              </div>
-              <h3 className="text-xl font-bold text-[#2b171b]">Tabel Gojūon &amp; Dakuten</h3>
-              <p className="text-sm text-[#6f4e56]">
-                Lihat semua 46 huruf dasar &amp; bunyi dakuten (が〜ぽ), klik untuk mendengar suaranya.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={onOpenGojuon}
-              className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#9e2431] hover:bg-[#821c27] text-white font-semibold text-sm shadow-md transition cursor-pointer"
-            >
-              <Grid className="w-4 h-4" />
-              <span>Buka Tabel Hiragana</span>
-            </button>
-          </div>
-
-          <div className="rounded-3xl bg-[#fffafb] p-6 shadow-[0_14px_40px_-14px_rgba(43,23,27,0.14)] flex flex-col justify-between gap-4">
-            <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold tracking-widest uppercase text-[#b83b4a]">
-                  暗記カード • Hafalan Cepat
-                </span>
-                {isFlashcardsDone && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#b83b4a]/15 text-[#b83b4a] text-[11px] font-bold">
-                    <span>Selesai</span>
-                    <Check className="w-3 h-3" />
-                  </span>
-                )}
-              </div>
-              <h3 className="text-xl font-bold text-[#2b171b]">Kartu Flashcard &amp; Mnemonic</h3>
-              <p className="text-sm text-[#6f4e56]">
-                Hafalkan 46 huruf dengan jembatan keledai dan suara pelafalan bahasa Jepang.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={onOpenFlashcards}
-              className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#b83b4a] hover:bg-[#9c2d3b] text-white font-semibold text-sm shadow-md transition cursor-pointer"
-            >
-              <BookOpen className="w-4 h-4" />
-              <span>Buka Flashcard</span>
-            </button>
-          </div>
-        </div>
-      </section>
-
-      {/* BAGIAN 2: LATIHAN MENULIS */}
-      <section className="space-y-4">
-        <div className="flex items-center gap-3">
-          <span className="w-8 h-8 rounded-full bg-[#9e2431] text-white font-bold text-sm flex items-center justify-center shrink-0">
-            2
-          </span>
-          <div>
-            <h2 className="text-lg sm:text-xl font-bold text-[#2b171b]">
-              Bagian 2: Latihan Menulis
-            </h2>
-            <p className="text-xs sm:text-sm text-[#6f4e56]">
-              Latih goresan tangan dengan panduan arah, auto-cek otomatis, dan Mode Mengingat.
-            </p>
-          </div>
-        </div>
-
-        <div className="rounded-3xl bg-[#fffafb] p-6 shadow-[0_14px_40px_-14px_rgba(43,23,27,0.14)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-bold tracking-widest uppercase text-[#9e2431]">
-                書き方道場 • Kanvas Interaktif
-              </span>
-              {isWritingDone && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#b83b4a]/15 text-[#b83b4a] text-[11px] font-bold">
-                  <span>{writtenCount}/{HIRAGANA_CHARS.length}</span>
-                  <Check className="w-3 h-3" />
-                </span>
-              )}
-            </div>
-            <h3 className="text-xl font-bold text-[#2b171b]">Kanvas Menulis Hiragana</h3>
-            <p className="text-sm text-[#6f4e56]">
-              Tulis huruf atau kata kustom (mis: su, sa, si), otomatis pindah huruf saat benar.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onOpenCanvas}
-            className="shrink-0 w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-[#9e2431] hover:bg-[#821c27] text-white font-semibold text-sm shadow-md transition cursor-pointer"
-          >
-            <PenTool className="w-4 h-4" />
-            <span>Buka Kanvas Menulis</span>
-          </button>
-        </div>
-      </section>
-
-      {/* BAGIAN 3: TANTANGAN & GAME */}
-      <section className="space-y-6">
-        <div className="flex items-center gap-3">
-          <span className="w-8 h-8 rounded-full bg-[#c83e37] text-white font-bold text-sm flex items-center justify-center shrink-0">
-            3
-          </span>
-          <div>
-            <h2 className="text-lg sm:text-xl font-bold text-[#2b171b]">
-              Bagian 3: Tantangan &amp; Game
-            </h2>
-            <p className="text-xs sm:text-sm text-[#6f4e56]">
-              Uji hafalan secara bertahap lewat Jalur Level Utama atau mainkan Game Latihan Cepat.
-            </p>
-          </div>
-        </div>
-
-        {/* 3A. Jalur Level Utama */}
-        <div className="space-y-3">
-          <h3 className="text-xs font-bold uppercase tracking-widest text-[#c83e37] px-1">
-            Jalur Level Utama (Bertahap)
-          </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-            {levels.map((lvl) => {
-              const isUnlocked = lvl.level <= progress.unlockedLevel
-              const isCompleted = progress.completedLevels.includes(lvl.level)
-              const bestScore = progress.bestScores[lvl.level] ?? 0
-
-              return (
-                <div
-                  key={lvl.level}
-                  className={`rounded-3xl p-6 flex flex-col justify-between transition-all duration-300 ${
-                    isUnlocked
-                      ? 'bg-[#fffafb] shadow-[0_14px_40px_-14px_rgba(43,23,27,0.14)] hover:-translate-y-1 hover:shadow-[0_20px_45px_-12px_rgba(158,36,49,0.2)]'
-                      : 'bg-[#f2dde2]/80 opacity-75 shadow-none'
-                  }`}
-                >
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between">
-                      <span className="font-jp-serif text-xs font-bold tracking-widest text-[#c83e37]">
-                        {lvl.jpTitle}
-                      </span>
-                      {isCompleted ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#b83b4a]/15 text-[#b83b4a] text-xs font-semibold">
-                          <span>Selesai</span>
-                          <Check className="w-3.5 h-3.5" />
-                        </span>
-                      ) : isUnlocked ? (
-                        <span className="px-2.5 py-1 rounded-full bg-[#9e2431]/10 text-[#9e2431] text-xs font-semibold">
-                          Terbuka
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#6f4e56]/15 text-[#6f4e56] text-xs font-semibold">
-                          <Lock className="w-3 h-3" />
-                          <span>Terkunci</span>
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <h4 className="text-lg font-bold text-[#2b171b]">{lvl.title}</h4>
-                      <p className="text-sm text-[#6f4e56] leading-relaxed">{lvl.subtitle}</p>
-                    </div>
-
-                    <div className="bg-[#f9eaed] rounded-2xl p-3.5 space-y-1.5 text-xs text-[#6f4e56]">
-                      <div className="flex justify-between">
-                        <span>Timer per Soal</span>
-                        <span className="font-semibold text-[#2b171b]">
-                          {lvl.timePerQuestion} detik
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span>Skor Terbaik</span>
-                        <span className="font-semibold text-[#9e2431]">{bestScore} poin</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={!isUnlocked}
-                    onClick={() => onSelectLevel(lvl.level)}
-                    className={`mt-6 w-full py-3 rounded-xl font-semibold text-sm transition ${
-                      isUnlocked
-                        ? 'bg-[#c83e37] hover:bg-[#b0342e] text-white shadow-md cursor-pointer'
-                        : 'bg-[#e5c1c9] text-[#6d7380] cursor-not-allowed'
-                    }`}
-                  >
-                    {isUnlocked ? `Mulai Level ${lvl.level}` : `Selesaikan Level ${lvl.level - 1}`}
-                  </button>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-
-        {/* 3B. Game Latihan Cepat */}
-        <div className="space-y-3">
-          <h3 className="text-xs font-bold uppercase tracking-widest text-[#9e2431] px-1">
-            Game Latihan Cepat (Bebas Pilih)
-          </h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-6">
-            <div className="rounded-3xl bg-[#fffafb] p-6 shadow-[0_14px_40px_-14px_rgba(43,23,27,0.14)] flex flex-col justify-between gap-4">
-              <div className="space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold tracking-widest uppercase text-[#c83e37]">
-                    聴解テスト • Listening
-                  </span>
-                  {isListeningDone && (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#b83b4a]/15 text-[#b83b4a] text-[11px] font-bold">
-                      <span>Selesai</span>
-                      <Check className="w-3 h-3" />
-                    </span>
-                  )}
-                </div>
-                <h4 className="text-lg font-bold text-[#2b171b]">Kuis Mendengar</h4>
-                <p className="text-xs sm:text-sm text-[#6f4e56]">
-                  Dengar pelafalan Jepang lalu pilih huruf Hiragana yang tepat.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={onOpenListening}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-[#9e2431] hover:bg-[#821c27] text-white font-semibold text-sm shadow-md transition cursor-pointer"
-              >
-                <Headphones className="w-4 h-4" />
-                <span>Mulai Listening</span>
-              </button>
-            </div>
-
-            <div className="rounded-3xl bg-[#fffafb] p-6 shadow-[0_14px_40px_-14px_rgba(43,23,27,0.14)] flex flex-col justify-between gap-4">
-              <div className="space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold tracking-widest uppercase text-[#b83b4a]">
-                    組み合わせ • Matching
-                  </span>
-                  {isMatchingDone && (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#b83b4a]/15 text-[#b83b4a] text-[11px] font-bold">
-                      <span>Selesai</span>
-                      <Check className="w-3 h-3" />
-                    </span>
-                  )}
-                </div>
-                <h4 className="text-lg font-bold text-[#2b171b]">Cocokkan Bentuk &amp; Bacaan</h4>
-                <p className="text-xs sm:text-sm text-[#6f4e56]">
-                  Pasangkan bentuk huruf Hiragana dengan cara bacanya secara acak.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={onOpenMatching}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-[#b83b4a] hover:bg-[#9c2d3b] text-white font-semibold text-sm shadow-md transition cursor-pointer"
-              >
-                <Layers className="w-4 h-4" />
-                <span>Main Cocokkan</span>
-              </button>
-            </div>
-
-            <div className="rounded-3xl bg-[#fffafb] p-6 shadow-[0_14px_40px_-14px_rgba(43,23,27,0.14)] flex flex-col justify-between gap-4">
-              <div className="space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold tracking-widest uppercase text-[#c83e37]">
-                    銀河射撃 • Galaxy Shooter
-                  </span>
-                  {isShooterDone && (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#b83b4a]/15 text-[#b83b4a] text-[11px] font-bold">
-                      <span>Selesai</span>
-                      <Check className="w-3 h-3" />
-                    </span>
-                  )}
-                </div>
-                <h4 className="text-lg font-bold text-[#2b171b]">Pesawat Mimis Hiragana</h4>
-                <p className="text-xs sm:text-sm text-[#6f4e56]">
-                  Hindari tabrakan &amp; tembak huruf musuh memakai mimis cara baca yang sesuai.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={onOpenShooter}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-[#c83e37] hover:bg-[#b0342e] text-white font-semibold text-sm shadow-md transition cursor-pointer"
-              >
-                <Crosshair className="w-4 h-4" />
-                <span>Main Galaxy Shooter</span>
-              </button>
-            </div>
-
-            <div className="rounded-3xl bg-[#fffafb] p-6 shadow-[0_14px_40px_-14px_rgba(43,23,27,0.14)] flex flex-col justify-between gap-4">
-              <div className="space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold tracking-widest uppercase text-[#9e2431]">
-                    語彙の復習 • Spaced Review
-                  </span>
-                </div>
-                <h4 className="text-lg font-bold text-[#2b171b]">Pengulangan Kosakata</h4>
-                <p className="text-xs sm:text-sm text-[#6f4e56]">
-                  Latih arti dan pelafalan. Kata yang sulit akan dijadwalkan lebih cepat untuk diulang.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={onOpenVocabularyReview}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-[#9e2431] hover:bg-[#821c27] text-white font-semibold text-sm shadow-md transition cursor-pointer"
-              >
-                <Brain className="w-4 h-4" />
-                <span>Mulai Pengulangan</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
 
       {/* Footer / Granular Reset per Section */}
       <footer className="bg-[#fffafb] rounded-3xl p-5 sm:p-6 shadow-[0_14px_40px_-14px_rgba(43,23,27,0.1)] space-y-3">

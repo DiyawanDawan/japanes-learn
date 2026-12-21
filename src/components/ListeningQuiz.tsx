@@ -1,7 +1,7 @@
 import { ArrowLeft, Headphones, Volume2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { HIRAGANA_CHARS, shuffleArray } from '../data/hiraganaData'
-import { playCorrectSound, playWrongSound, speakJapanese } from '../utils/sound'
+import { playFeedbackWithSpeech, speakJapanese } from '../utils/sound'
 import TimerBar from './TimerBar'
 
 const QUESTION_COUNT = 8
@@ -58,14 +58,14 @@ function ListeningQuiz({ onCompleteSection, onRecordMistake, onClearMistake, onB
       setTimeLeft((prev) => {
         if (prev <= 1) {
           window.clearInterval(interval)
-          playWrongSound()
+          playFeedbackWithSpeech(false, currentQuestion.target.char)
           onRecordMistake(currentQuestion.target.char)
           setMistakes((m) => m + 1)
           setFeedback({
             isCorrect: false,
             message: `Waktu Habis! Huruf yang diucapkan: "${currentQuestion.target.char}" (${currentQuestion.target.romaji})`,
           })
-          window.setTimeout(advanceQuestion, 1200)
+          window.setTimeout(advanceQuestion, 1450)
           return 0
         }
         return prev - 1
@@ -81,7 +81,7 @@ function ListeningQuiz({ onCompleteSection, onRecordMistake, onClearMistake, onB
     const isCorrect = char === currentQuestion.target.char
 
     if (isCorrect) {
-      playCorrectSound()
+      playFeedbackWithSpeech(true, currentQuestion.target.char)
       onClearMistake(currentQuestion.target.char)
       const earned = 120 + timeLeft * 10
       setScore((s) => s + earned)
@@ -91,7 +91,7 @@ function ListeningQuiz({ onCompleteSection, onRecordMistake, onClearMistake, onB
         message: `Benar! (正解) "${currentQuestion.target.char}" = ${currentQuestion.target.romaji} (+${earned} poin)`,
       })
     } else {
-      playWrongSound()
+      playFeedbackWithSpeech(false, currentQuestion.target.char)
       onRecordMistake(currentQuestion.target.char)
       setMistakes((m) => m + 1)
       setFeedback({
@@ -100,7 +100,7 @@ function ListeningQuiz({ onCompleteSection, onRecordMistake, onClearMistake, onB
       })
     }
 
-    window.setTimeout(advanceQuestion, 1200)
+    window.setTimeout(advanceQuestion, 1450)
   }
 
   const handleRetry = () => {

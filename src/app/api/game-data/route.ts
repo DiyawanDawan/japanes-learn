@@ -32,9 +32,50 @@ export async function GET() {
 
     const mnemonics: Record<string, string> = {}
     const strokes: Record<string, number[][][]> = {}
+    const romajiMap: Record<string, string> = {}
     chars.forEach((c) => {
       if (c.mnemonic) mnemonics[c.char] = c.mnemonic
       if (c.strokes) strokes[c.char] = c.strokes as number[][][]
+      const key = c.romaji.toLowerCase()
+      if (key === 'n') {
+        romajiMap.nn = c.char
+      } else {
+        romajiMap[key] = c.char
+      }
+    })
+
+    // IME input aliases and yoon combinations derived from DB characters
+    const charByKana = new Map(chars.map((c) => [c.char, c.char]))
+    const imeAliases: Array<[string, string]> = [
+      ['si', 'し'],
+      ['ti', 'ち'],
+      ['tu', 'つ'],
+      ['hu', 'ふ'],
+      ['zi', 'じ'],
+    ]
+    imeAliases.forEach(([alias, kana]) => {
+      if (charByKana.has(kana)) romajiMap[alias] = kana
+    })
+
+    const yoonBases: Array<[string, string]> = [
+      ['ky', 'き'],
+      ['sh', 'し'],
+      ['ch', 'ち'],
+      ['ny', 'に'],
+      ['hy', 'ひ'],
+      ['my', 'み'],
+      ['ry', 'り'],
+    ]
+    const yoonVowels: Array<[string, string]> = [
+      ['a', 'ゃ'],
+      ['u', 'ゅ'],
+      ['o', 'ょ'],
+    ]
+    yoonBases.forEach(([prefix, baseKana]) => {
+      if (!charByKana.has(baseKana)) return
+      yoonVowels.forEach(([vowel, smallKana]) => {
+        romajiMap[`${prefix}${vowel}`] = `${baseKana}${smallKana}`
+      })
     })
 
     const hiraganaWords = words.map((w) => ({
@@ -79,6 +120,7 @@ export async function GET() {
         levelConfig,
         mnemonics,
         strokes,
+        romajiMap,
       },
     })
   } catch (error: unknown) {

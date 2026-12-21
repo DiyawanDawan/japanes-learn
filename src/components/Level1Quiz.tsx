@@ -6,7 +6,7 @@ import {
   LEVEL_CONFIG,
   shuffleArray,
 } from '../data/hiraganaData'
-import { playCorrectSound, playWrongSound, speakJapanese } from '../utils/sound'
+import { playFeedbackWithSpeech, speakJapanese } from '../utils/sound'
 import TimerBar from './TimerBar'
 
 function generateStageQuestions(stage, customChars = null) {
@@ -108,7 +108,7 @@ function Level1Quiz({
       setTimeLeft((prev) => {
         if (prev <= 1) {
           window.clearInterval(interval)
-          playWrongSound()
+          playFeedbackWithSpeech(false, currentQuestion.target.char)
           onRecordMistake(currentQuestion.target.char)
           const nextMistakes = mistakes + 1
           setMistakes(nextMistakes)
@@ -118,7 +118,7 @@ function Level1Quiz({
           })
           window.setTimeout(() => {
             advanceQuestion(score, nextMistakes)
-          }, 1100)
+          }, 1450)
           return 0
         }
         return prev - 1
@@ -139,7 +139,7 @@ function Level1Quiz({
     let nextMistakes = mistakes
 
     if (isCorrect) {
-      playCorrectSound()
+      playFeedbackWithSpeech(true, currentQuestion.target.char)
       onClearMistake(currentQuestion.target.char)
       const earned = 100 + timeLeft * 10
       nextScore = score + earned
@@ -151,7 +151,7 @@ function Level1Quiz({
         message: `Benar! (正解) +${earned} poin`,
       })
     } else {
-      playWrongSound()
+      playFeedbackWithSpeech(false, currentQuestion.target.char)
       onRecordMistake(currentQuestion.target.char)
       nextMistakes = mistakes + 1
       setMistakes(nextMistakes)
@@ -163,7 +163,7 @@ function Level1Quiz({
 
     window.setTimeout(() => {
       advanceQuestion(nextScore, nextMistakes)
-    }, 1000)
+    }, 1350)
   }
 
   // Stage Selection Map

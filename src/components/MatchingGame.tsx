@@ -1,10 +1,12 @@
 import { ArrowLeft, Check, Layers, RotateCcw, Shuffle, Volume2 } from 'lucide-react'
 import { useCallback, useState } from 'react'
-import { HIRAGANA_CHARS, shuffleArray } from '../data/hiraganaData'
-import { playCorrectSound, playWrongSound, speakJapanese } from '../utils/sound'
+import { HIRAGANA_CHARS, HIRAGANA_WORDS, shuffleArray } from '../data/hiraganaData'
+import { playFeedbackWithSpeech } from '../utils/sound'
 
 const GROUP_FILTERS = [
   { id: 'Semua', label: 'Semua (46)' },
+  { id: 'Kosakata', label: 'Kosakata (>1 Huruf)' },
+  { id: 'Campuran', label: 'Huruf + Kata' },
   { id: 'Vokal', label: 'Vokal' },
   { id: 'K', label: 'K' },
   { id: 'S', label: 'S' },
@@ -13,7 +15,23 @@ const GROUP_FILTERS = [
   { id: 'H-W', label: 'H–W' },
 ]
 
-function getPoolByFilter(filterId) {
+interface MatchingItem {
+  char: string
+  romaji: string
+  meaningId?: string
+  isWord?: boolean
+}
+
+function getPoolByFilter(filterId: string): MatchingItem[] {
+  const wordPool: MatchingItem[] = HIRAGANA_WORDS.map((w) => ({
+    char: w.word,
+    romaji: w.romaji,
+    meaningId: w.meaningId,
+    isWord: true,
+  }))
+
+  if (filterId === 'Kosakata') return wordPool
+  if (filterId === 'Campuran') return [...HIRAGANA_CHARS, ...wordPool]
   if (filterId === 'Semua') return HIRAGANA_CHARS
   if (filterId === 'H-W') {
     return HIRAGANA_CHARS.filter((c) => ['H', 'M', 'Y', 'R', 'W', 'N-'].includes(c.group))
@@ -67,9 +85,10 @@ function MatchingGame({
     (leftItem, rightItem) => {
       const isMatch = leftItem.char === rightItem.char
       if (isMatch) {
-        playCorrectSound()
-        speakJapanese(leftItem.char)
-        onClearMistake(leftItem.char)
+        playFeedbackWithSpeech(true, leftItem.char)
+        if (!leftItem.isWord) {
+          onClearMistake(leftItem.char)
+        }
 
         const nextCombo = combo + 1
         const earned = 50 + nextCombo * 10
@@ -87,8 +106,10 @@ function MatchingGame({
           onCompleteSection?.()
         }
       } else {
-        playWrongSound()
-        onRecordMistake(leftItem.char)
+        playFeedbackWithSpeech(false, leftItem.char)
+        if (!leftItem.isWord) {
+          onRecordMistake(leftItem.char)
+        }
         setCombo(0)
         setMistakes((m) => m + 1)
         setWrongPair({ left: leftItem.char, right: rightItem.romaji })
@@ -254,7 +275,11 @@ function MatchingGame({
                     onClick={() => handleSelectLeft(item)}
                     className={`w-full py-3.5 sm:py-4 px-4 rounded-2xl flex items-center justify-between transition cursor-pointer ${cardStyle}`}
                   >
-                    <span className="font-jp-serif text-2xl sm:text-3xl font-bold leading-none mx-auto">
+                    <span
+                      className={`font-jp-serif font-bold leading-none mx-auto ${
+                        item.isWord ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-3xl'
+                      }`}
+                    >
                       {item.char}
                     </span>
                     {isMatched && <Check className="w-4 h-4 shrink-0" />}
@@ -284,15 +309,20 @@ function MatchingGame({
 
                 return (
                   <button
-                    key={item.romaji}
+                    key={`${item.char}-${item.romaji}`}
                     type="button"
                     disabled={isMatched || Boolean(wrongPair)}
                     onClick={() => handleSelectRight(item)}
                     className={`w-full py-3.5 sm:py-4 px-4 rounded-2xl flex items-center justify-between transition cursor-pointer ${cardStyle}`}
                   >
-                    <span className="text-lg sm:text-xl font-bold tracking-wide mx-auto">
-                      {item.romaji}
-                    </span>
+                    <div className="mx-auto text-center">
+                      <span className="block text-base sm:text-lg font-bold tracking-wide">
+                        {item.romaji}
+                      </span>
+                      {item.meaningId && (
+                        <span className="block text-[11px] opacity-80">{item.meaningId}</span>
+                      )}
+                    </div>
                     {!isMatched && (
                       <Volume2
                         className={`w-3.5 h-3.5 shrink-0 opacity-40 ${isSelected ? 'text-white opacity-90' : ''}`}

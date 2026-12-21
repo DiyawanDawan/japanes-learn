@@ -1,6 +1,7 @@
 const SOUND_STORAGE_KEY = 'hiragana_dojo_sound_v1'
 
 let audioCtx = null
+let pendingSpeechTimer: number | null = null
 
 export function getSoundSettings() {
   if (typeof window === 'undefined') return { enabled: true, volume: 0.7, voiceURI: '' }
@@ -125,4 +126,25 @@ export function speakJapanese(text, rate = 0.85) {
   }
 
   window.speechSynthesis.speak(utterance)
+}
+
+/**
+ * Plays the correct/wrong sound effect first, then speaks the Japanese reading
+ * so learners always hear the pronunciation whether right or wrong.
+ */
+export function playFeedbackWithSpeech(isCorrect: boolean, text?: string | null, delayMs = 380) {
+  if (isCorrect) {
+    playCorrectSound()
+  } else {
+    playWrongSound()
+  }
+
+  if (typeof window === 'undefined' || !text) return
+  if (pendingSpeechTimer !== null) {
+    window.clearTimeout(pendingSpeechTimer)
+  }
+  pendingSpeechTimer = window.setTimeout(() => {
+    pendingSpeechTimer = null
+    speakJapanese(text)
+  }, delayMs)
 }

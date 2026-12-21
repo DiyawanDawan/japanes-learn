@@ -38,33 +38,7 @@ export const DAKUTEN_CHARS: HiraganaCharItem[] = []
 export const HIRAGANA_WORDS: HiraganaWordItem[] = []
 export const LEVEL_CONFIG: Record<number, LevelConfigItem> = {}
 export const LEVEL1_STAGES: GameStageItem[] = []
-
-const ROMAJI_MAP: Record<string, string> = {
-  shi: 'し', chi: 'ち', tsu: 'つ',
-  kya: 'きゃ', kyu: 'きゅ', kyo: 'きょ',
-  sha: 'しゃ', shu: 'しゅ', sho: 'しょ',
-  cha: 'ちゃ', chu: 'ちゅ', cho: 'ちょ',
-  nya: 'にゃ', nyu: 'にゅ', nyo: 'にょ',
-  hya: 'ひゃ', hyu: 'ひゅ', hyo: 'ひょ',
-  mya: 'みゃ', myu: 'みゅ', myo: 'みょ',
-  rya: 'りゃ', ryu: 'りゅ', ryo: 'りょ',
-  ka: 'か', ki: 'き', ku: 'く', ke: 'け', ko: 'こ',
-  sa: 'さ', si: 'し', su: 'す', se: 'せ', so: 'そ',
-  ta: 'た', ti: 'ち', tu: 'つ', te: 'て', to: 'と',
-  na: 'な', ni: 'に', nu: 'ぬ', ne: 'ね', no: 'の',
-  ha: 'は', hi: 'ひ', fu: 'ふ', hu: 'ふ', he: 'へ', ho: 'ほ',
-  ma: 'ま', mi: 'み', mu: 'む', me: 'め', mo: 'も',
-  ya: 'や', yu: 'ゆ', yo: 'よ',
-  ra: 'ら', ri: 'り', ru: 'る', re: 'れ', ro: 'ろ',
-  wa: 'わ', wo: 'を',
-  ga: 'が', gi: 'ぎ', gu: 'ぐ', ge: 'げ', go: 'ご',
-  za: 'ざ', ji: 'じ', zi: 'じ', zu: 'ず', ze: 'ぜ', zo: 'ぞ',
-  da: 'だ', di: 'ぢ', du: 'づ', de: 'で', do: 'ど',
-  ba: 'ば', bi: 'び', bu: 'ぶ', be: 'べ', bo: 'ぼ',
-  pa: 'ぱ', pi: 'ぴ', pu: 'ぷ', pe: 'ぺ', po: 'ぽ',
-  nn: 'ん',
-  a: 'あ', i: 'い', u: 'う', e: 'え', o: 'お',
-}
+export const ROMAJI_MAP: Record<string, string> = {}
 
 /**
  * Converts romaji text to Hiragana in real time while preserving existing Hiragana.
@@ -133,6 +107,7 @@ export function applyRemoteGameData(remote: {
   hiraganaWords?: HiraganaWordItem[]
   level1Stages?: GameStageItem[]
   levelConfig?: Record<number, LevelConfigItem>
+  romajiMap?: Record<string, string>
 }) {
   if (Array.isArray(remote.hiraganaChars)) {
     HIRAGANA_CHARS.splice(0, HIRAGANA_CHARS.length, ...remote.hiraganaChars)
@@ -149,13 +124,21 @@ export function applyRemoteGameData(remote: {
   if (remote.levelConfig && Object.keys(remote.levelConfig).length > 0) {
     Object.assign(LEVEL_CONFIG, remote.levelConfig)
   }
+  if (remote.romajiMap && Object.keys(remote.romajiMap).length > 0) {
+    Object.assign(ROMAJI_MAP, remote.romajiMap)
+  } else {
+    ;[...HIRAGANA_CHARS, ...DAKUTEN_CHARS].forEach((c) => {
+      const key = c.romaji.toLowerCase()
+      ROMAJI_MAP[key === 'n' ? 'nn' : key] = c.char
+    })
+  }
 }
 
 export function shuffleArray<T>(items: T[]): T[] {
   const copy = [...items]
   for (let i = copy.length - 1; i > 0; i -= 1) {
     const j = Math.floor(Math.random() * (i + 1))
-    ;[copy[i], copy[j]] = [copy[j], copy[i]]
+      ;[copy[i], copy[j]] = [copy[j], copy[i]]
   }
   return copy
 }

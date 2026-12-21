@@ -14,11 +14,13 @@ import ListeningQuiz from './components/ListeningQuiz'
 import MatchingGame from './components/MatchingGame'
 import Navbar from './components/Navbar'
 import ProfileModal from './components/ProfileModal'
+import ReadingPractice from './components/ReadingPractice'
 import RemedialPage from './components/RemedialPage'
 import ShooterGame from './components/ShooterGame'
 import SupportDeveloperModal from './components/SupportDeveloperModal'
 import VocabularyReview from './components/VocabularyReview'
 import WritingCanvas from './components/WritingCanvas'
+import WritingQuizGame from './components/WritingQuizGame'
 import { applyRemoteGameData } from './data/hiraganaData'
 import { HIRAGANA_MNEMONICS } from './data/hiraganaMnemonics'
 import { HIRAGANA_STROKES } from './data/hiraganaStrokes'
@@ -56,6 +58,8 @@ const PAGE_TITLES = {
   matching: 'Cocokkan Bentuk & Bacaan — AwanJapan',
   shooter: 'Pesawat Auto-Lock Hiragana — AwanJapan',
   vocabulary: 'Pengulangan Kosakata — AwanJapan',
+  'writing-quiz': 'Game Menulis Hiragana — AwanJapan',
+  reading: 'Membaca Hiragana — AwanJapan',
   remedial: 'Remedial & Evaluasi Kesalahan — AwanJapan',
   weak: 'Latih Huruf Lemah — AwanJapan',
   about: 'Tentang AwanJapan & Pengembang',
@@ -467,6 +471,8 @@ function App() {
             onOpenMatching={() => setActiveLevel('matching')}
             onOpenShooter={() => setActiveLevel('shooter')}
             onOpenVocabularyReview={() => setActiveLevel('vocabulary')}
+            onOpenWritingQuiz={() => setActiveLevel('writing-quiz')}
+            onOpenReading={() => setActiveLevel('reading')}
             onOpenRemedial={() => setActiveLevel('remedial')}
             onOpenWeakReview={() => setActiveLevel('weak')}
             onResetSection={(section) => {
@@ -532,6 +538,24 @@ function App() {
         {gameDataState === 'ready' && activeLevel === 'vocabulary' && (
           <VocabularyReview
             playerKey={playerKey}
+            onBackHome={() => setActiveLevel(null)}
+          />
+        )}
+
+        {gameDataState === 'ready' && activeLevel === 'writing-quiz' && (
+          <WritingQuizGame
+            onCompleteSection={() => handleCompleteSection('writing-quiz')}
+            onRecordMistake={handleRecordMistake}
+            onClearMistake={handleClearMistake}
+            onAddScore={handleAddScore}
+            onBackHome={() => setActiveLevel(null)}
+          />
+        )}
+
+        {gameDataState === 'ready' && activeLevel === 'reading' && (
+          <ReadingPractice
+            onCompleteSection={() => handleCompleteSection('reading')}
+            onAddScore={handleAddScore}
             onBackHome={() => setActiveLevel(null)}
           />
         )}

@@ -6,7 +6,7 @@ import {
   romajiToHiragana,
   shuffleArray,
 } from '../data/hiraganaData'
-import { playCorrectSound, playWrongSound, speakJapanese } from '../utils/sound'
+import { playFeedbackWithSpeech, speakJapanese } from '../utils/sound'
 import RoundResult from './RoundResult'
 import TimerBar from './TimerBar'
 
@@ -60,7 +60,7 @@ function Level3Type({ onComplete, onBackHome }) {
       setTimeLeft((prev) => {
         if (prev <= 1) {
           window.clearInterval(interval)
-          playWrongSound()
+          playFeedbackWithSpeech(false, currentWord.word)
           setMistakes((m) => m + 1)
           setFeedback({
             isCorrect: false,
@@ -97,7 +97,7 @@ function Level3Type({ onComplete, onBackHome }) {
     let nextMistakes = mistakes
 
     if (isCorrect) {
-      playCorrectSound()
+      playFeedbackWithSpeech(true, currentWord.word)
       const earned = 160 + timeLeft * 5
       nextScore = score + earned
       nextCorrect = correctCount + 1
@@ -108,7 +108,7 @@ function Level3Type({ onComplete, onBackHome }) {
         message: `Benar! (正解) "${currentWord.word}" = ${currentWord.meaningId} (+${earned} poin)`,
       })
     } else {
-      playWrongSound()
+      playFeedbackWithSpeech(false, currentWord.word)
       nextMistakes = mistakes + 1
       setMistakes(nextMistakes)
       setFeedback({
@@ -119,7 +119,7 @@ function Level3Type({ onComplete, onBackHome }) {
 
     window.setTimeout(() => {
       advanceQuestion(nextScore)
-    }, 1400)
+    }, 1550)
   }
 
   const handleRetry = () => {
