@@ -14,7 +14,12 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { HIRAGANA_CHARS, HIRAGANA_WORDS, romajiToHiragana } from '../data/hiraganaData'
 import { HIRAGANA_STROKES } from '../data/hiraganaStrokes'
-import { evaluateHandwriting, getGuideFontSize } from '../utils/handwriting'
+import {
+  countMeaningfulStrokes,
+  evaluateHandwriting,
+  getGuideFontSize,
+  resolveStrokeGuides,
+} from '../utils/handwriting'
 import { playFeedbackWithSpeech, speakJapanese } from '../utils/sound'
 
 const INK_COLORS = [
@@ -297,11 +302,16 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
       const nextStrokes = [...strokes, completed]
       setStrokes(nextStrokes)
 
-      // Wait 1.5s after user stops writing before auto-checking, so multi-stroke characters aren't interrupted
-      autoCheckTimerRef.current = window.setTimeout(() => {
-        const delayedResult = evaluateHandwriting(currentChar.char, nextStrokes)
-        triggerResultFeedback(delayedResult)
-      }, 1500)
+      const requiredStrokes = resolveStrokeGuides(currentChar.char)?.length ?? 2
+      if (countMeaningfulStrokes(nextStrokes, 360) >= requiredStrokes) {
+        autoCheckTimerRef.current = window.setTimeout(() => {
+          if (isDrawingRef.current) return
+          const delayedResult = evaluateHandwriting(currentChar.char, nextStrokes, 360)
+          if (delayedResult.isCorrect) {
+            triggerResultFeedback(delayedResult)
+          }
+        }, 1200)
+      }
     }
     currentStrokeRef.current = []
   }
@@ -633,7 +643,7 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
               onPointerMove={handlePointerMove}
               onPointerUp={finishStroke}
               onPointerCancel={finishStroke}
-              className="w-full max-w-[360px] aspect-square rounded-3xl shadow-[inset_0_2px_12px_rgba(43,23,27,0.08)] touch-none cursor-crosshair"
+              className="w-full max-w-[460px] sm:max-w-[500px] aspect-square rounded-3xl shadow-[inset_0_2px_12px_rgba(43,23,27,0.08)] touch-none cursor-crosshair"
             />
 
             {/* Animated Pop-Shrink-Fade Character & Romaji on Correct Writing */}

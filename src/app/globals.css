@@ -68,3 +68,11 @@
 .animate-pop-shrink-fade {
   animation: popShrinkFade 2.5s cubic-bezier(0.25, 0.8, 0.25, 1) forwards;
 }
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-8px); }
+  40% { transform: translateX(8px); }
+  60% { transform: translateX(-5px); }
+  80% { transform: translateX(5px); }
+}

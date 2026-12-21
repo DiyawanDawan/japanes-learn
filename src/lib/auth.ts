@@ -1,6 +1,6 @@
 import crypto from 'node:crypto'
 import bcrypt from 'bcryptjs'
-import { cookies } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 
 export const SESSION_COOKIE_NAME = 'dojo_session'
 export const OTP_EXPIRY_MINUTES = 10
@@ -98,6 +98,14 @@ export function verifySessionToken(token: string | undefined): SessionPayload | 
 }
 
 export async function getSessionUser(): Promise<SessionPayload | null> {
+  const headerStore = await headers()
+  const authHeader = headerStore.get('authorization')
+  if (authHeader?.startsWith('Bearer ')) {
+    const bearerToken = authHeader.slice(7).trim()
+    const payload = verifySessionToken(bearerToken)
+    if (payload) return payload
+  }
+
   const cookieStore = await cookies()
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value
   return verifySessionToken(token)

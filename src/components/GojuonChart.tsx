@@ -1,13 +1,21 @@
-import { ArrowLeft, PenTool, Volume2 } from 'lucide-react'
+import { ArrowLeft, PenTool, Play, Volume2 } from 'lucide-react'
 import { useState } from 'react'
 import { DAKUTEN_CHARS, HIRAGANA_CHARS } from '../data/hiraganaData'
 import { HIRAGANA_MNEMONICS } from '../data/hiraganaMnemonics'
+import { loadCharMastery } from '../utils/charMastery'
 import { speakJapanese } from '../utils/sound'
 
-function GojuonChart({ onCompleteSection, onBackHome, onPracticeWrite }) {
+function GojuonChart({
+  playerKey = 'dojo-guest',
+  onCompleteSection,
+  onBackHome,
+  onPracticeWrite,
+  onStartCharacterLesson,
+}) {
   const [activeTab, setActiveTab] = useState('basic')
   const [selectedItem, setSelectedItem] = useState(HIRAGANA_CHARS[0])
   const [exploredChars, setExploredChars] = useState([])
+  const [masteryMap] = useState(() => loadCharMastery(playerKey))
 
   const items = activeTab === 'basic' ? HIRAGANA_CHARS : DAKUTEN_CHARS
 
@@ -117,30 +125,60 @@ function GojuonChart({ onCompleteSection, onBackHome, onPracticeWrite }) {
 
         {/* Character Grid */}
         <div className="lg:col-span-8 bg-[#fffafb] rounded-3xl p-5 sm:p-6 shadow-[0_20px_50px_-15px_rgba(158,36,49,0.16)] space-y-4">
+          {activeTab === 'basic' && onStartCharacterLesson && (
+            <div className="rounded-2xl bg-[#f9eaed] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg sm:text-xl font-extrabold text-[#2b171b]">
+                  Yuk, belajar Hiragana!
+                </h2>
+                <p className="text-xs text-[#6f4e56]">
+                  Pelajari sistem penulisan utama dalam bahasa Jepang •{' '}
+                  <strong>
+                    {items.filter((c) => (masteryMap[c.char] ?? 0) >= 100).length}/
+                    {items.length}
+                  </strong>{' '}
+                  huruf dikuasai
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onStartCharacterLesson}
+                className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#9e2431] hover:bg-[#821c27] text-white text-xs sm:text-sm font-bold shadow-sm transition cursor-pointer shrink-0"
+              >
+                <Play className="w-4 h-4 fill-current" />
+                <span>Pelajari Karakternya</span>
+              </button>
+            </div>
+          )}
+
           <div className="space-y-1">
             <p className="text-xs font-semibold uppercase tracking-widest text-[#c83e37]">
               五十音図 • Tabel Hiragana Interaktif
             </p>
-            <h2 className="text-lg sm:text-xl font-bold text-[#2b171b]">
+            <h3 className="text-base sm:text-lg font-bold text-[#2b171b]">
               {activeTab === 'basic' ? 'Peta 46 Huruf Dasar (Gojūon)' : 'Huruf Dakuten & Handakuten'}
-            </h2>
+            </h3>
             <p className="text-xs text-[#6f4e56]">
-              Klik huruf mana saja untuk langsung mendengar pelafalannya (pelajari minimal 10 huruf untuk menyelesaikan bagian ini: <strong>{Math.min(10, exploredChars.length)}/10</strong>).
+              Klik huruf untuk mendengar pelafalan, atau tekan tombol di atas untuk latihan bertahap.
             </p>
           </div>
 
           <div className="grid grid-cols-5 gap-2 sm:gap-2.5">
             {items.map((item) => {
               const isSelected = selectedItem.char === item.char
+              const mastery = masteryMap[item.char] ?? 0
+              const isGold = mastery >= 100
               return (
                 <button
                   key={item.char}
                   type="button"
                   onClick={() => handleSelect(item)}
-                  className={`py-2.5 sm:py-3 rounded-2xl flex flex-col items-center justify-center transition cursor-pointer ${
+                  className={`py-2.5 sm:py-3 px-2 rounded-2xl flex flex-col items-center justify-center transition cursor-pointer ${
                     isSelected
                       ? 'bg-[#c83e37] text-white shadow-md scale-[1.03]'
-                      : 'bg-[#f9eaed] hover:bg-[#f2d6dc] text-[#2b171b]'
+                      : isGold
+                        ? 'bg-amber-50 text-amber-700 ring-2 ring-amber-400'
+                        : 'bg-[#f9eaed] hover:bg-[#f2d6dc] text-[#2b171b]'
                   }`}
                 >
                   <span className="font-jp-serif text-xl sm:text-2xl font-bold leading-none">
@@ -148,11 +186,31 @@ function GojuonChart({ onCompleteSection, onBackHome, onPracticeWrite }) {
                   </span>
                   <span
                     className={`text-[10px] sm:text-xs mt-1 font-medium ${
-                      isSelected ? 'text-white/90' : 'text-[#6f4e56]'
+                      isSelected
+                        ? 'text-white/90'
+                        : isGold
+                          ? 'text-amber-700'
+                          : 'text-[#6f4e56]'
                     }`}
                   >
                     {item.romaji}
                   </span>
+                  <div
+                    className={`w-full h-1.5 rounded-full mt-2 overflow-hidden ${
+                      isSelected ? 'bg-white/30' : 'bg-black/10'
+                    }`}
+                  >
+                    <div
+                      className={`h-full rounded-full transition-all ${
+                        isSelected
+                          ? 'bg-white'
+                          : isGold
+                            ? 'bg-amber-500'
+                            : 'bg-amber-400'
+                      }`}
+                      style={{ width: `${mastery}%` }}
+                    />
+                  </div>
                 </button>
               )
             })}

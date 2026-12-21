@@ -17,6 +17,7 @@ import {
   RefreshCw,
   RotateCcw,
   Route,
+  Sword,
 } from 'lucide-react'
 import { useState } from 'react'
 import { HIRAGANA_CHARS, LEVEL1_STAGES, LEVEL_CONFIG } from '../data/hiraganaData'
@@ -48,6 +49,7 @@ function LevelSelect({
   onOpenListening,
   onOpenMatching,
   onOpenShooter,
+  onOpenKotoBlade,
   onOpenVocabularyReview,
   onOpenWritingQuiz,
   onOpenReading,
@@ -252,6 +254,16 @@ function LevelSelect({
           locked: false,
           icon: Brain,
           action: onOpenVocabularyReview,
+        },
+        {
+          id: 'kotoblade',
+          step: 13,
+          title: 'KotoBlade RPG (Tebas Monster)',
+          subtitle: 'RPG Timer 5 detik, Fever 2x, SRS Monster Bangkit & Peti Misteri',
+          done: false,
+          locked: false,
+          icon: Sword,
+          action: onOpenKotoBlade,
         },
       ],
     },

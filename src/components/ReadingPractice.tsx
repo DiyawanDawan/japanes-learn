@@ -147,7 +147,7 @@ function ReadingPractice({
   }
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6">
+    <div className="page-container space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"

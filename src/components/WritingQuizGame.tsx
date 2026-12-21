@@ -13,7 +13,12 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { HIRAGANA_CHARS, type HiraganaCharItem, shuffleArray } from '../data/hiraganaData'
-import { evaluateHandwriting, type StrokeData } from '../utils/handwriting'
+import {
+  countMeaningfulStrokes,
+  evaluateHandwriting,
+  resolveStrokeGuides,
+  type StrokeData,
+} from '../utils/handwriting'
 import { playFeedbackWithSpeech, speakJapanese } from '../utils/sound'
 import TimerBar from './TimerBar'
 
@@ -308,15 +313,21 @@ function WritingQuizGame({
       currentStrokeRef.current = []
 
       if (autoCheckTimerRef.current) window.clearTimeout(autoCheckTimerRef.current)
-      autoCheckTimerRef.current = window.setTimeout(() => {
-        handleCheckDrawing(nextStrokes, true)
-      }, 650)
+      const requiredStrokes = currentTarget
+        ? (resolveStrokeGuides(currentTarget.char)?.length ?? 2)
+        : 2
+      if (countMeaningfulStrokes(nextStrokes, 360) >= requiredStrokes) {
+        autoCheckTimerRef.current = window.setTimeout(() => {
+          if (isDrawingRef.current) return
+          handleCheckDrawing(nextStrokes, true)
+        }, 1150)
+      }
     }
   }
 
   if (questions.length === 0) {
     return (
-      <div className="max-w-3xl mx-auto space-y-6">
+      <div className="page-container space-y-6">
         <div className="flex items-center justify-between">
           <button
             type="button"
@@ -379,7 +390,7 @@ function WritingQuizGame({
   if (isFinished) {
     const accuracy = Math.round((correctCount / questions.length) * 100)
     return (
-      <div className="max-w-xl mx-auto">
+      <div className="page-container">
         <div className="rounded-3xl bg-[#fffafb] p-6 sm:p-8 shadow-[0_20px_50px_-15px_rgba(43,23,27,0.14)] text-center space-y-6">
           <div className="w-16 h-16 rounded-2xl bg-[#b83b4a]/15 text-[#b83b4a] flex items-center justify-center mx-auto">
             <PenTool className="w-8 h-8" />
@@ -433,7 +444,7 @@ function WritingQuizGame({
   }
 
   return (
-    <div className="max-w-2xl mx-auto space-y-5">
+    <div className="page-container space-y-5">
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
@@ -493,7 +504,7 @@ function WritingQuizGame({
         </div>
 
         {/* Canvas */}
-        <div className="relative mx-auto w-full max-w-[360px] aspect-square rounded-3xl overflow-hidden shadow-[inset_0_2px_16px_rgba(158,36,49,0.1)] bg-[#fffafb]">
+        <div className="relative mx-auto w-full max-w-[460px] sm:max-w-[500px] aspect-square rounded-3xl overflow-hidden shadow-[inset_0_2px_16px_rgba(158,36,49,0.1)] bg-[#fffafb]">
           <canvas
             ref={canvasRef}
             width={360}
@@ -509,7 +520,7 @@ function WritingQuizGame({
             <div
               className={`absolute inset-x-3 bottom-3 rounded-2xl px-4 py-2.5 text-xs font-semibold flex items-center justify-center gap-2 shadow-lg ${
                 feedback.isCorrect
-                  ? 'bg-[#52b788] text-white'
+                  ? 'bg-[#b83b4a] text-white'
                   : 'bg-[#c83e37] text-white'
               }`}
             >

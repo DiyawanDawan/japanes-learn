@@ -107,14 +107,15 @@ model GameLevel {
 }
 
 model StudyLog {
-  id        String   @id @default(cuid())
-  playerKey String
-  userId    String?
-  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  mode      String
-  score     Int      @default(0)
-  accuracy  Int      @default(100)
-  createdAt DateTime @default(now())
+  id              String   @id @default(cuid())
+  playerKey       String
+  userId          String?
+  user            User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mode            String
+  score           Int      @default(0)
+  accuracy        Int      @default(100)
+  durationSeconds Int      @default(0)
+  createdAt       DateTime @default(now())
 
   @@index([playerKey, createdAt])
   @@index([userId, createdAt])

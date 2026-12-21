@@ -92,6 +92,29 @@ export function playWrongSound() {
   playTone(164.81, now + 0.16, 0.26, 'sawtooth', 0.14)
 }
 
+export function playSlashSound(isFever = false) {
+  const ctx = getAudioContext()
+  if (!ctx) return
+  const now = ctx.currentTime
+  // Crisp sword slash + taiko hit
+  playTone(isFever ? 980 : 740, now, 0.06, 'triangle', 0.22)
+  playTone(isFever ? 1320 : 1046.5, now + 0.04, 0.1, 'sine', 0.24)
+  if (isFever) {
+    playTone(1567.98, now + 0.08, 0.14, 'triangle', 0.2)
+  }
+}
+
+export function playChestSound() {
+  const ctx = getAudioContext()
+  if (!ctx) return
+  const now = ctx.currentTime
+  // Variable reward fanfare (C5 -> E5 -> G5 -> C6)
+  playTone(523.25, now, 0.12, 'triangle', 0.22)
+  playTone(659.25, now + 0.09, 0.12, 'triangle', 0.22)
+  playTone(783.99, now + 0.18, 0.14, 'triangle', 0.24)
+  playTone(1046.5, now + 0.28, 0.34, 'sine', 0.28)
+}
+
 export function getJapaneseVoices() {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return []
   return window.speechSynthesis

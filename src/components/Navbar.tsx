@@ -1,4 +1,4 @@
-import { AlertTriangle, Gamepad2, Heart, Info, LogIn, LogOut, PenTool, Settings2, Trophy, User } from 'lucide-react'
+import { AlertTriangle, BarChart3, Gamepad2, Heart, Info, LogIn, LogOut, PenTool, Settings2, Trophy, User } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import SoundControl from './SoundControl'
 
@@ -6,6 +6,7 @@ function Navbar({
   activeLevel,
   xp,
   weakCount = 0,
+  stopwatchLabel = '',
   authUser,
   onOpenAuth,
   onOpenProfile,
@@ -53,6 +54,12 @@ function Navbar({
       isActive: activeLevel === 'remedial',
     },
     { id: 'leaderboard', label: 'Peringkat', icon: Trophy, isActive: false, onClick: onOpenLeaderboard },
+    {
+      id: 'stats',
+      label: stopwatchLabel ? `Statistik (${stopwatchLabel})` : 'Statistik',
+      icon: BarChart3,
+      isActive: activeLevel === 'stats',
+    },
     { id: 'about', label: 'Tentang', icon: Info, isActive: activeLevel === 'about' },
     { id: 'donation', label: 'Donasi', icon: Heart, isActive: false, onClick: onOpenSupport },
   ]

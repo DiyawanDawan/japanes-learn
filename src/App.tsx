@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import AboutPage from './components/AboutPage'
 import AuthModal from './components/AuthModal'
+import CharacterLessonPage from './components/CharacterLessonPage'
 import Flashcards from './components/Flashcards'
 import GojuonChart from './components/GojuonChart'
 import LeaderboardModal from './components/LeaderboardModal'
@@ -17,6 +18,8 @@ import ProfileModal from './components/ProfileModal'
 import ReadingPractice from './components/ReadingPractice'
 import RemedialPage from './components/RemedialPage'
 import ShooterGame from './components/ShooterGame'
+import KotoBladeGame from './components/KotoBladeGame'
+import StudyStatsPage from './components/StudyStatsPage'
 import SupportDeveloperModal from './components/SupportDeveloperModal'
 import VocabularyReview from './components/VocabularyReview'
 import WritingCanvas from './components/WritingCanvas'
@@ -57,6 +60,7 @@ const PAGE_TITLES = {
   listening: 'Kuis Mendengar Hiragana — AwanJapan',
   matching: 'Cocokkan Bentuk & Bacaan — AwanJapan',
   shooter: 'Pesawat Auto-Lock Hiragana — AwanJapan',
+  kotoblade: 'KotoBlade RPG: Tebas Monster Hiragana — AwanJapan',
   vocabulary: 'Pengulangan Kosakata — AwanJapan',
   'writing-quiz': 'Game Menulis Hiragana — AwanJapan',
   reading: 'Membaca Hiragana — AwanJapan',
@@ -74,6 +78,8 @@ function App() {
   const [authUser, setAuthUser] = useState<{ id: string; name: string; email: string } | null>(null)
   const [showAuthModal, setShowAuthModal] = useState(false)
   const [showLeaderboardModal, setShowLeaderboardModal] = useState(false)
+  const [stopwatchSeconds, setStopwatchSeconds] = useState(0)
+  const [stopwatchRunning, setStopwatchRunning] = useState(false)
   const [showProfileModal, setShowProfileModal] = useState(false)
   const [showSupportModal, setShowSupportModal] = useState(false)
   const [supportModalSource, setSupportModalSource] = useState<'level-complete' | 'navbar'>(
@@ -344,6 +350,19 @@ function App() {
 
   const weakCount = Object.keys(progress.weakChars || {}).length
 
+  useEffect(() => {
+    if (!stopwatchRunning) return
+    const timer = window.setInterval(() => {
+      setStopwatchSeconds((prev) => prev + 1)
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [stopwatchRunning])
+
+  const stopwatchLabel =
+    stopwatchRunning || stopwatchSeconds > 0
+      ? `${String(Math.floor(stopwatchSeconds / 60)).padStart(2, '0')}:${String(stopwatchSeconds % 60).padStart(2, '0')}`
+      : ''
+
   return (
     <div
       className={`bg-washi ${
@@ -355,6 +374,7 @@ function App() {
           activeLevel={activeLevel}
           xp={progress.xp}
           weakCount={weakCount}
+          stopwatchLabel={stopwatchLabel}
           authUser={authUser}
           onOpenAuth={() => setShowAuthModal(true)}
           onOpenProfile={() => setShowProfileModal(true)}
@@ -470,6 +490,7 @@ function App() {
             onOpenListening={() => setActiveLevel('listening')}
             onOpenMatching={() => setActiveLevel('matching')}
             onOpenShooter={() => setActiveLevel('shooter')}
+            onOpenKotoBlade={() => setActiveLevel('kotoblade')}
             onOpenVocabularyReview={() => setActiveLevel('vocabulary')}
             onOpenWritingQuiz={() => setActiveLevel('writing-quiz')}
             onOpenReading={() => setActiveLevel('reading')}
@@ -497,12 +518,24 @@ function App() {
 
         {gameDataState === 'ready' && activeLevel === 'gojuon' && (
           <GojuonChart
+            playerKey={playerKey}
             onCompleteSection={() => handleCompleteSection('gojuon')}
             onBackHome={() => setActiveLevel(null)}
             onPracticeWrite={(char) => {
               setCanvasInitialChar(char)
               setActiveLevel('canvas')
             }}
+            onStartCharacterLesson={() => setActiveLevel('char-lesson')}
+          />
+        )}
+
+        {gameDataState === 'ready' && activeLevel === 'char-lesson' && (
+          <CharacterLessonPage
+            playerKey={playerKey}
+            onCompleteLesson={(score, xpEarned) =>
+              handleAddScore(score + xpEarned)
+            }
+            onBackToChart={() => setActiveLevel('gojuon')}
           />
         )}
 
@@ -532,6 +565,15 @@ function App() {
             onClearMistake={handleClearMistake}
             onAddScore={handleAddScore}
             onBackHome={() => setActiveLevel(null)}
+          />
+        )}
+
+        {gameDataState === 'ready' && activeLevel === 'kotoblade' && (
+          <KotoBladeGame
+            onBack={() => setActiveLevel(null)}
+            onRecordMistake={handleRecordMistake}
+            onReduceMistake={handleClearMistake}
+            onEarnXp={(xpAmount) => handleAddScore(xpAmount)}
           />
         )}
 
@@ -616,6 +658,22 @@ function App() {
           <AboutPage
             onBackHome={() => setActiveLevel(null)}
             onStartPath={() => setActiveLevel('flashcards')}
+          />
+        )}
+
+        {gameDataState === 'ready' && activeLevel === 'stats' && (
+          <StudyStatsPage
+            playerKey={playerKey}
+            weakChars={(progress.weakChars || {}) as Record<string, number>}
+            stopwatchSeconds={stopwatchSeconds}
+            stopwatchRunning={stopwatchRunning}
+            onToggleStopwatch={() => setStopwatchRunning((r) => !r)}
+            onResetStopwatch={() => {
+              setStopwatchRunning(false)
+              setStopwatchSeconds(0)
+            }}
+            onStopwatchSaved={(xpBonus) => handleAddScore(xpBonus)}
+            onBackHome={() => setActiveLevel(null)}
           />
         )}
       </div>
