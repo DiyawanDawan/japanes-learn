@@ -33,7 +33,7 @@ export async function POST(request: Request) {
     }
 
     const latestOtp = await prisma.emailOtp.findFirst({
-      where: { userId: user.id, usedAt: null },
+      where: { userId: user.id, purpose: 'RESET_PASSWORD', usedAt: null },
       orderBy: { createdAt: 'desc' },
     })
 

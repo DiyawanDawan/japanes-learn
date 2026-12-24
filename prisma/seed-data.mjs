@@ -107,6 +107,47 @@ export const HIRAGANA_WORDS = [
   { word: 'こころ', chars: ['こ', 'こ', 'ろ'], romaji: 'kokoro', meaningId: 'Hati / Perasaan', category: 'Umum' },
   { word: 'ともだち', chars: ['と', 'も', 'だ', 'ち'], romaji: 'tomodachi', meaningId: 'Teman', category: 'Orang' },
   { word: 'せんせい', chars: ['せ', 'ん', 'せ', 'い'], romaji: 'sensei', meaningId: 'Guru', category: 'Orang' },
+  // Tambahan Kosakata Sehari-hari (N5 & Dakuten/Handakuten)
+  { word: 'ごはん', chars: ['ご', 'は', 'ん'], romaji: 'gohan', meaningId: 'Nasi / Makanan', category: 'Makanan' },
+  { word: 'さかな', chars: ['さ', 'か', 'な'], romaji: 'sakana', meaningId: 'Ikan', category: 'Makanan' },
+  { word: 'たまご', chars: ['た', 'ま', 'ご'], romaji: 'tamago', meaningId: 'Telur', category: 'Makanan' },
+  { word: 'りんご', chars: ['り', 'ん', 'ご'], romaji: 'ringo', meaningId: 'Apel', category: 'Makanan' },
+  { word: 'ぶどう', chars: ['ぶ', 'ど', 'う'], romaji: 'budou', meaningId: 'Anggur', category: 'Makanan' },
+  { word: 'いちご', chars: ['い', 'ち', 'ご'], romaji: 'ichigo', meaningId: 'Stroberi', category: 'Makanan' },
+  { word: 'おちゃ', chars: ['お', 'ち', 'ゃ'], romaji: 'ocha', meaningId: 'Teh', category: 'Minuman' },
+  { word: 'ぎゅうにゅう', chars: ['ぎ', 'ゅ', 'う', 'に', 'ゅ', 'う'], romaji: 'gyuunyuu', meaningId: 'Susu Sapi', category: 'Minuman' },
+  { word: 'でんわ', chars: ['で', 'ん', 'わ'], romaji: 'denwa', meaningId: 'Telepon', category: 'Benda' },
+  { word: 'かばん', chars: ['か', 'ば', 'ん'], romaji: 'kaban', meaningId: 'Tas', category: 'Benda' },
+  { word: 'えんぴつ', chars: ['え', 'ん', 'ぴ', 'つ'], romaji: 'enpitsu', meaningId: 'Pensil', category: 'Benda' },
+  { word: 'とけい', chars: ['と', 'け', 'い'], romaji: 'tokei', meaningId: 'Jam', category: 'Benda' },
+  { word: 'まど', chars: ['ま', 'ど'], romaji: 'mado', meaningId: 'Jendela', category: 'Benda' },
+  { word: 'かがみ', chars: ['か', 'が', 'み'], romaji: 'kagami', meaningId: 'Cermin', category: 'Benda' },
+  { word: 'めがね', chars: ['め', 'が', 'ね'], romaji: 'megane', meaningId: 'Kacamata', category: 'Benda' },
+  { word: 'ぎんこう', chars: ['ぎ', 'ん', 'こ', 'う'], romaji: 'ginkou', meaningId: 'Bank', category: 'Tempat' },
+  { word: 'びょういん', chars: ['び', 'ょ', 'う', 'い', 'ん'], romaji: 'byouin', meaningId: 'Rumah Sakit', category: 'Tempat' },
+  { word: 'だいがく', chars: ['だ', 'い', 'が', 'く'], romaji: 'daigaku', meaningId: 'Universitas', category: 'Tempat' },
+  { word: 'こうえん', chars: ['こ', 'う', 'え', 'ん'], romaji: 'kouen', meaningId: 'Taman', category: 'Tempat' },
+  { word: 'えき', chars: ['え', 'き'], romaji: 'eki', meaningId: 'Stasiun', category: 'Tempat' },
+  { word: 'まち', chars: ['ま', 'ち'], romaji: 'machi', meaningId: 'Kota', category: 'Tempat' },
+  { word: 'かぞく', chars: ['か', 'ぞ', 'く'], romaji: 'kazoku', meaningId: 'Keluarga', category: 'Keluarga' },
+  { word: 'こども', chars: ['こ', 'ど', 'も'], romaji: 'kodomo', meaningId: 'Anak-anak', category: 'Keluarga' },
+  { word: 'おとうさん', chars: ['お', 'と', 'う', 'さ', 'ん'], romaji: 'otousan', meaningId: 'Ayah', category: 'Keluarga' },
+  { word: 'おかあさん', chars: ['お', 'か', 'あ', 'さ', 'ん'], romaji: 'okaasan', meaningId: 'Ibu', category: 'Keluarga' },
+  { word: 'きょう', chars: ['き', 'ょ', 'う'], romaji: 'kyou', meaningId: 'Hari Ini', category: 'Waktu' },
+  { word: 'あした', chars: ['あ', 'し', 'た'], romaji: 'ashita', meaningId: 'Besok', category: 'Waktu' },
+  { word: 'きのう', chars: ['き', 'の', 'う'], romaji: 'kinou', meaningId: 'Kemarin', category: 'Waktu' },
+  { word: 'ひる', chars: ['ひ', 'る'], romaji: 'hiru', meaningId: 'Siang', category: 'Waktu' },
+  { word: 'あめ', chars: ['あ', 'め'], romaji: 'ame', meaningId: 'Hujan', category: 'Alam' },
+  { word: 'かわ', chars: ['か', 'わ'], romaji: 'kawa', meaningId: 'Sungai', category: 'Alam' },
+  { word: 'とり', chars: ['と', 'り'], romaji: 'tori', meaningId: 'Burung', category: 'Hewan' },
+  { word: 'ぶた', chars: ['ぶ', 'た'], romaji: 'buta', meaningId: 'Babi', category: 'Hewan' },
+  { word: 'げんき', chars: ['げ', 'ん', 'き'], romaji: 'genki', meaningId: 'Sehat / Semangat', category: 'Kata Sifat' },
+  { word: 'しずか', chars: ['し', 'ず', 'か'], romaji: 'shizuka', meaningId: 'Tenang / Sunyi', category: 'Kata Sifat' },
+  { word: 'たのしい', chars: ['た', 'の', 'し', 'い'], romaji: 'tanoshii', meaningId: 'Menyenangkan', category: 'Kata Sifat' },
+  { word: 'でんしゃ', chars: ['で', 'ん', 'し', 'ゃ'], romaji: 'densha', meaningId: 'Kereta Api', category: 'Transportasi' },
+  { word: 'じてんしゃ', chars: ['じ', 'て', 'ん', 'し', 'ゃ'], romaji: 'jitensha', meaningId: 'Sepeda', category: 'Transportasi' },
+  { word: 'さんぽ', chars: ['さ', 'ん', 'ぽ'], romaji: 'sanpo', meaningId: 'Jalan-jalan Santai', category: 'Aktivitas' },
+  { word: 'べんきょう', chars: ['べ', 'ん', 'き', 'ょ', 'う'], romaji: 'benkyou', meaningId: 'Belajar', category: 'Aktivitas' },
 ]
 
 export const LEVEL_CONFIG = {
@@ -480,3 +521,80 @@ export const HIRAGANA_STROKES = {
     [[54, 20], [38, 54], [28, 76], [44, 54], [54, 68], [64, 76], [78, 66]],
   ],
 }
+
+export const DAKUTEN_MNEMONICS = {
+  が: 'Dari "か" (ka) ditambah dua titik dakuten (゛) → bunyi tegas "ga" seperti suara katak "ga-ga!".',
+  ぎ: 'Dari "き" (ki) ditambah dakuten (゛) → bunyi "gi" seperti gigi berkilau dengan dua percikan.',
+  ぐ: 'Dari "く" (ku) ditambah dakuten (゛) → bunyi "gu", paruh burung yang bersuara lebih berat.',
+  げ: 'Dari "け" (ke) ditambah dakuten (゛) → bunyi "ge", seperti dua tetes keringat di samping gerbang.',
+  ご: 'Dari "こ" (ko) ditambah dakuten (゛) → bunyi "go", dua koin bertumpuk siap berangkat "go!".',
+
+  ざ: 'Dari "さ" (sa) ditambah dakuten (゛) → bunyi "za", garis "sa" yang diberi getaran suara.',
+  じ: 'Dari "し" (shi) ditambah dakuten (゛) → bunyi "ji", pancing "shi" yang bergetar saat dapat ikan.',
+  ず: 'Dari "す" (su) ditambah dakuten (゛) → bunyi "zu", putaran pegas yang berdengung "zu-u!".',
+  ぜ: 'Dari "せ" (se) ditambah dakuten (゛) → bunyi "ze", mulut tersenyum sambil berdesis "ze".',
+  ぞ: 'Dari "そ" (so) ditambah dakuten (゛) → bunyi "zo", garis zig-zag seperti huruf "Z" pada "zo".',
+
+  だ: 'Dari "た" (ta) ditambah dakuten (゛) → bunyi "da", dua tanda petik di atas "ta" jadi "da".',
+  ぢ: 'Dari "ち" (chi) ditambah dakuten (゛) → bunyi "ji/di" (dipakai pada kata khusus seperti はなぢ).',
+  づ: 'Dari "つ" (tsu) ditambah dakuten (゛) → bunyi "zu/du" (dipakai pada kata sambung seperti つづく).',
+  で: 'Dari "て" (te) ditambah dakuten (゛) → bunyi "de", partikel penting untuk menunjukkan tempat/alat.',
+  ど: 'Dari "と" (to) ditambah dakuten (゛) → bunyi "do", duri "to" dengan dua titik di kanan atas.',
+
+  ば: 'Dari "は" (ha) ditambah dakuten (゛) → bunyi "ba", tawa "ha" berubah berat menjadi "ba".',
+  び: 'Dari "ひ" (hi) ditambah dakuten (゛) → bunyi "bi", senyum "hi" dengan dua lesung pipi "bi".',
+  ぶ: 'Dari "ふ" (fu) ditambah dakuten (゛) → bunyi "bu", gunung "fu" bergetar mengeluarkan bunyi "bu".',
+  べ: 'Dari "へ" (he) ditambah dakuten (゛) → bunyi "be", puncak bukit "he" diberi dua bendera "be".',
+  ぼ: 'Dari "ほ" (ho) ditambah dakuten (゛) → bunyi "bo", topi "ho" dengan dua kilau menjadi "bo".',
+
+  ぱ: 'Dari "は" (ha) ditambah lingkaran kecil handakuten (゜) → bunyi letupan ringan "pa" seperti balon "pop!".',
+  ぴ: 'Dari "ひ" (hi) ditambah lingkaran handakuten (゜) → bunyi "pi", seperti gelembung kecil di atas "hi".',
+  ぷ: 'Dari "ふ" (fu) ditambah lingkaran handakuten (゜) → bunyi "pu", asap bulat melayang "pu-f!".',
+  ぺ: 'Dari "へ" (he) ditambah lingkaran handakuten (゜) → bunyi "pe", bola kecil melompati bukit "he".',
+  ぽ: 'Dari "ほ" (ho) ditambah lingkaran handakuten (゜) → bunyi "po", seperti lingkaran gelembung "po-p!".',
+}
+
+const DAKUTEN_BASE_MAP = [
+  ['が', 'か', 'd'],
+  ['ぎ', 'き', 'd'],
+  ['ぐ', 'く', 'd'],
+  ['げ', 'け', 'd'],
+  ['ご', 'こ', 'd'],
+  ['ざ', 'さ', 'd'],
+  ['じ', 'し', 'd'],
+  ['ず', 'す', 'd'],
+  ['ぜ', 'せ', 'd'],
+  ['ぞ', 'そ', 'd'],
+  ['だ', 'た', 'd'],
+  ['ぢ', 'ち', 'd'],
+  ['づ', 'つ', 'd'],
+  ['で', 'て', 'd'],
+  ['ど', 'と', 'd'],
+  ['ば', 'は', 'd'],
+  ['び', 'ひ', 'd'],
+  ['ぶ', 'ふ', 'd'],
+  ['べ', 'へ', 'd'],
+  ['ぼ', 'ほ', 'd'],
+  ['ぱ', 'は', 'h'],
+  ['ぴ', 'ひ', 'h'],
+  ['ぷ', 'ふ', 'h'],
+  ['ぺ', 'へ', 'h'],
+  ['ぽ', 'ほ', 'h'],
+]
+
+const TENTEN_STROKES = [
+  [[74, 14], [83, 24]],
+  [[83, 10], [92, 20]],
+]
+
+const HANDAKUTEN_STROKES = [
+  [[83, 10], [77, 16], [83, 22], [89, 16], [83, 10]],
+]
+
+export const DAKUTEN_STROKES = Object.fromEntries(
+  DAKUTEN_BASE_MAP.map(([target, base, mark]) => {
+    const baseStrokes = HIRAGANA_STROKES[base] ?? []
+    const extra = mark === 'h' ? HANDAKUTEN_STROKES : TENTEN_STROKES
+    return [target, [...baseStrokes, ...extra]]
+  }),
+)

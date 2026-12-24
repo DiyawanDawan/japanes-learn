@@ -1,3 +1,5 @@
+import { clearCharMastery, loadCharMastery, saveCharMastery } from './charMastery'
+
 const STORAGE_KEY = 'hiragana_dojo_progress_v1'
 const PLAYER_KEY_STORAGE = 'hiragana_dojo_player_key_v1'
 const GUEST_PLAYER_KEY_STORAGE = 'hiragana_dojo_guest_player_key_v1'
@@ -11,6 +13,7 @@ export const DEFAULT_PROGRESS = {
   stageStreaks: {},
   completedSections: [],
   weakChars: {},
+  charMastery: {},
   bestScores: {
     1: 0,
     2: 0,
@@ -39,6 +42,10 @@ export function normalizeProgress(parsed) {
         : {},
     completedSections: Array.isArray(progress.completedSections) ? progress.completedSections : [],
     weakChars: progress.weakChars && typeof progress.weakChars === 'object' ? progress.weakChars : {},
+    charMastery:
+      progress.charMastery && typeof progress.charMastery === 'object' && !Array.isArray(progress.charMastery)
+        ? progress.charMastery
+        : {},
     bestScores: {
       1: progress.bestScores?.[1] ?? 0,
       2: progress.bestScores?.[2] ?? 0,
@@ -162,11 +169,19 @@ export function restoreGuestProgressSnapshot() {
   }
 }
 
-export async function syncProgressToCloud(progressOverride = null, playerKeyOverride = null) {
+export async function syncProgressToCloud(
+  progressOverride = null,
+  playerKeyOverride = null,
+  options: { forceReset?: boolean } = {},
+) {
   if (typeof window === 'undefined') return { ok: false }
   const playerKey = playerKeyOverride || getOrCreatePlayerKey()
-  const progress = progressOverride || loadProgress()
+  const progress = normalizeProgress(progressOverride || loadProgress())
   const writtenChars = getWrittenChars()
+  const forceReset = options?.forceReset === true
+  const charMastery = forceReset
+    ? {}
+    : { ...loadCharMastery(playerKey), ...(progress.charMastery || {}) }
 
   try {
     const res = await fetch('/api/progress', {
@@ -175,7 +190,9 @@ export async function syncProgressToCloud(progressOverride = null, playerKeyOver
       body: JSON.stringify({
         playerKey,
         ...progress,
+        charMastery,
         writtenChars,
+        ...(forceReset ? { forceReset: true, mergeMode: false } : {}),
       }),
     })
     return await res.json()
@@ -199,6 +216,9 @@ export async function fetchProgressFromCloud(playerKeyOverride = null) {
     saveProgressLocally(mergedProgress)
     if (Array.isArray(remote.writtenChars)) {
       window.localStorage.setItem(WRITTEN_STORAGE_KEY, JSON.stringify(remote.writtenChars))
+    }
+    if (remote.charMastery && typeof remote.charMastery === 'object' && !Array.isArray(remote.charMastery)) {
+      saveCharMastery(playerKey, remote.charMastery)
     }
 
     return { ok: true, data: mergedProgress }
@@ -355,14 +375,15 @@ export function saveLevelResult(level, score, passed) {
   return updated
 }
 
-export function resetProgress() {
+export function resetProgress(playerKeyOverride = null) {
   try {
     window.localStorage.removeItem(STORAGE_KEY)
     window.localStorage.removeItem('hiragana_dojo_written_v1')
+    clearCharMastery(playerKeyOverride || getOrCreatePlayerKey())
   } catch {
     // Ignore storage errors
   }
-  return { ...DEFAULT_PROGRESS, bestScores: { ...DEFAULT_PROGRESS.bestScores } }
+  return { ...DEFAULT_PROGRESS, charMastery: {}, bestScores: { ...DEFAULT_PROGRESS.bestScores } }
 }
 
 export function resetSectionProgress(section) {

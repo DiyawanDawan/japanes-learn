@@ -70,7 +70,7 @@ export async function POST(request: Request) {
       // Update unverified registration & invalidate old OTPs
       const updated = await prisma.$transaction(async (tx) => {
         await tx.emailOtp.updateMany({
-          where: { userId: existing.id, usedAt: null },
+          where: { userId: existing.id, purpose: 'ACTIVATION', usedAt: null },
           data: { usedAt: new Date() },
         })
         const u = await tx.user.update({
@@ -82,6 +82,7 @@ export async function POST(request: Request) {
             userId: u.id,
             email,
             otpHash,
+            purpose: 'ACTIVATION',
             maxAttempts: OTP_MAX_ATTEMPTS,
             expiresAt,
           },
@@ -106,6 +107,7 @@ export async function POST(request: Request) {
             create: {
               email,
               otpHash,
+              purpose: 'ACTIVATION',
               maxAttempts: OTP_MAX_ATTEMPTS,
               expiresAt,
             },

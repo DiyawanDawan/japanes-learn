@@ -41,7 +41,7 @@ export async function POST(request: Request) {
     }
 
     const latestOtp = await prisma.emailOtp.findFirst({
-      where: { userId: user.id, usedAt: null },
+      where: { userId: user.id, purpose: 'ACTIVATION', usedAt: null },
       orderBy: { createdAt: 'desc' },
     })
 
@@ -104,12 +104,13 @@ export async function POST(request: Request) {
       userId: user.id,
       name: user.name,
       email: user.email,
+      role: user.role,
     })
 
     const response = NextResponse.json({
       ok: true,
       token,
-      user: { id: user.id, name: user.name, email: user.email },
+      user: { id: user.id, name: user.name, email: user.email, role: user.role },
       progress: user.progress,
       message: 'Akun berhasil diaktivasi!',
     })

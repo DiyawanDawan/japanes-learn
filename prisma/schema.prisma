@@ -8,11 +8,22 @@ datasource db {
   directUrl = env("DIRECT_URL")
 }
 
+enum UserRole {
+  USER
+  SUPER_ADMIN
+}
+
+enum OtpPurpose {
+  ACTIVATION
+  RESET_PASSWORD
+}
+
 model User {
   id           String          @id @default(cuid())
   name         String
   email        String          @unique
   passwordHash String
+  role         UserRole        @default(USER)
   isVerified   Boolean         @default(false)
   verifiedAt   DateTime?
   progress     PlayerProgress?
@@ -23,20 +34,21 @@ model User {
 }
 
 model EmailOtp {
-  id          String    @id @default(cuid())
+  id          String     @id @default(cuid())
   userId      String
-  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   email       String
   otpHash     String
-  attempts    Int       @default(0)
-  maxAttempts Int       @default(5)
+  purpose     OtpPurpose @default(ACTIVATION)
+  attempts    Int        @default(0)
+  maxAttempts Int        @default(5)
   usedAt      DateTime?
   expiresAt   DateTime
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
 
   @@index([email, expiresAt])
-  @@index([userId])
+  @@index([userId, purpose])
 }
 
 model PlayerProgress {
@@ -51,13 +63,16 @@ model PlayerProgress {
   stageStreaks      Json     @default("{}")
   completedSections String[] @default([])
   weakChars         Json     @default("{}")
+  charMastery       Json     @default("{}")
   bestScores        Json     @default("{\"1\":0,\"2\":0,\"3\":0}")
   completedLevels   Int[]    @default([])
   writtenChars      String[] @default([])
-  totalScore        Int      @default(0)
-  xp                Int      @default(0)
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  totalScore        Int       @default(0)
+  xp                Int       @default(0)
+  lastClientEventId String?
+  lastSyncedAt      DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 }
 
 model HiraganaChar {
@@ -113,10 +128,95 @@ model StudyLog {
   user            User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
   mode            String
   score           Int      @default(0)
+  xpEarned        Int      @default(0)
   accuracy        Int      @default(100)
   durationSeconds Int      @default(0)
+  clientEventId   String?  @unique
   createdAt       DateTime @default(now())
 
   @@index([playerKey, createdAt])
   @@index([userId, createdAt])
+}
+
+model ReadingSentence {
+  id        String   @id @default(cuid())
+  sentence  String   @unique
+  romaji    String
+  meaningId String
+  level     Int      @default(1)
+  order     Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model DonationConfig {
+  id         String   @id @default("default")
+  recipient  String
+  channel    String
+  supportUrl String
+  message    String?
+  isActive   Boolean  @default(true)
+  updatedAt  DateTime @updatedAt
+}
+
+model LearningSection {
+  id            String         @id
+  sectionNumber Int            @unique
+  title         String
+  subtitle      String
+  accentColor   String         @default("#9e2431")
+  isActive      Boolean        @default(true)
+  order         Int            @default(1)
+  units         LearningUnit[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+}
+
+model LearningUnit {
+  id             String             @id
+  sectionId      String?
+  section        LearningSection?   @relation(fields: [sectionId], references: [id], onDelete: SetNull)
+  unitNumber     Int                @unique
+  jpTag          String
+  title          String
+  subtitle       String
+  guidebookText  String?
+  accentColor    String             @default("#9e2431")
+  kind           String             @default("learn")
+  sequentialLock Boolean            @default(true)
+  isActive       Boolean            @default(true)
+  order          Int                @default(1)
+  items          LearningUnitItem[]
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  @@index([sectionId, order])
+}
+
+model LearningUnitItem {
+  id               String       @id @default(cuid())
+  unitId           String
+  unit             LearningUnit @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  sectionKey       String       @unique
+  stepNumber       Int          @default(1)
+  title            String
+  subtitle         String
+  materialNotes    String?
+  contentType      String       @default("chars")
+  contentTypes     String[]     @default([])
+  groups           String[]     @default([])
+  wordCategories   String[]     @default([])
+  wordIds          String[]     @default([])
+  sentenceLevels   Int[]        @default([])
+  sentenceIds      String[]     @default([])
+  iconKey          String       @default("book")
+  minUnlockedLevel Int          @default(1)
+  totalParts       Int          @default(4)
+  partLabels       String[]     @default([])
+  isActive         Boolean      @default(true)
+  order            Int          @default(1)
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  @@index([unitId, order])
 }

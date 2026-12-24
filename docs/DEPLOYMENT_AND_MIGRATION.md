@@ -43,12 +43,24 @@ AUTH_SECRET="<generate-random-64-char-hex-string>"
 NODE_ENV="production"
 
 # 3. Kredensial SMTP Transaksional (Gmail App Password / Resend / Brevo / Mailgun)
+# Catatan: mailer.ts mendukung prefix SMTP_* maupun EMAIL_SMTP_*
 SMTP_HOST="smtp.gmail.com"
 SMTP_PORT="587"
 SMTP_USER="email-pengirim@domain.com"
 SMTP_PASS="app-password-16-karakter"
 SMTP_FROM="ひらがな道場 Hiragana Dojo <email-pengirim@domain.com>"
 ```
+
+### Mengangkat Akun Pertama Menjadi Super Admin
+Setelah user terdaftar dan terverifikasi (`isVerified = true`), jalankan query SQL berikut di Supabase SQL Editor:
+
+```sql
+UPDATE "User"
+SET "role" = 'SUPER_ADMIN'
+WHERE "email" = 'email-admin@domain.com';
+```
+
+Kemudian buka `/admin` untuk mengakses Dashboard Super Admin.
 
 Cara membuat `AUTH_SECRET` yang aman:
 ```bash

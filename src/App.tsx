@@ -91,9 +91,9 @@ function App() {
   const [activeLevel, setActiveLevel] = useState<string | number | null>(null)
   const [canvasInitialChar, setCanvasInitialChar] = useState<string | null>(null)
 
-  const syncNow = useCallback(async (nextProgress) => {
+  const syncNow = useCallback(async (nextProgress, options = {}) => {
     setCloudStatus('syncing')
-    const res = await syncProgressToCloud(nextProgress, playerKey)
+    const res = await syncProgressToCloud(nextProgress, playerKey, options)
     if (res?.ok) {
       setCloudStatus('synced')
     } else if (res?.unconfigured) {
@@ -343,9 +343,9 @@ function App() {
   }
 
   const handleResetProgress = () => {
-    const fresh = resetProgress()
+    const fresh = resetProgress(playerKey)
     setProgress(fresh)
-    syncNow(fresh)
+    syncNow(fresh, { forceReset: true })
   }
 
   const weakCount = Object.keys(progress.weakChars || {}).length
@@ -532,9 +532,19 @@ function App() {
         {gameDataState === 'ready' && activeLevel === 'char-lesson' && (
           <CharacterLessonPage
             playerKey={playerKey}
-            onCompleteLesson={(score, xpEarned) =>
-              handleAddScore(score + xpEarned)
-            }
+            onCompleteLesson={(score, xpEarned, updatedMastery) => {
+              const base = loadProgress()
+              const nextTotal = base.totalScore + score + xpEarned
+              const nextProgress = {
+                ...base,
+                totalScore: nextTotal,
+                xp: base.xp + score + xpEarned,
+                charMastery: { ...(base.charMastery || {}), ...(updatedMastery || {}) },
+              }
+              saveProgressLocally(nextProgress)
+              setProgress(nextProgress)
+              syncNow(nextProgress)
+            }}
             onBackToChart={() => setActiveLevel('gojuon')}
           />
         )}

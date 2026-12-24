@@ -1,14 +1,42 @@
 import crypto from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import { cookies, headers } from 'next/headers'
+import { NextResponse } from 'next/server'
+import prisma from '@/lib/prisma'
 
 export const SESSION_COOKIE_NAME = 'dojo_session'
 export const OTP_EXPIRY_MINUTES = 10
 export const OTP_RESEND_COOLDOWN_SECONDS = 60
 export const OTP_MAX_ATTEMPTS = 5
 
-function getSecret() {
-  return process.env.AUTH_SECRET || 'hiragana-dojo-dev-secret-change-in-prod'
+export type UserRoleType = 'USER' | 'SUPER_ADMIN'
+
+function getSecret(): string {
+  const secret = process.env.AUTH_SECRET?.trim()
+  if (secret && secret.length >= 16) {
+    return secret
+  }
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('AUTH_SECRET wajib disetel (minimal 16 karakter) di environment produksi.')
+  }
+  return 'hiragana-dojo-local-dev-only-secret'
+}
+
+export function hasValidDatabaseUrl(): boolean {
+  const url = process.env.DATABASE_URL || ''
+  return url.length > 0 && !url.includes('[YOUR-PASSWORD]')
+}
+
+export function isReservedUserPlayerKey(playerKey: string): boolean {
+  return playerKey.trim().toLowerCase().startsWith('user-')
+}
+
+export function toPublicPlayerKey(playerKey: string): string {
+  if (!isReservedUserPlayerKey(playerKey)) {
+    return playerKey
+  }
+  const digest = crypto.createHash('sha256').update(playerKey.toLowerCase()).digest('hex')
+  return `usr_${digest.slice(0, 16)}`
 }
 
 export function hashPassword(password: string): string {
@@ -63,12 +91,14 @@ export interface SessionPayload {
   userId: string
   name: string
   email: string
+  role?: UserRoleType
   exp: number
 }
 
 export function signSessionToken(payload: Omit<SessionPayload, 'exp'>): string {
   const fullPayload: SessionPayload = {
     ...payload,
+    role: payload.role ?? 'USER',
     exp: Date.now() + 1000 * 60 * 60 * 24 * 14, // 14 days
   }
   const encoded = Buffer.from(JSON.stringify(fullPayload)).toString('base64url')
@@ -91,7 +121,10 @@ export function verifySessionToken(token: string | undefined): SessionPayload | 
   try {
     const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as SessionPayload
     if (!parsed.userId || parsed.exp < Date.now()) return null
-    return parsed
+    return {
+      ...parsed,
+      role: parsed.role === 'SUPER_ADMIN' ? 'SUPER_ADMIN' : 'USER',
+    }
   } catch {
     return null
   }
@@ -109,4 +142,64 @@ export async function getSessionUser(): Promise<SessionPayload | null> {
   const cookieStore = await cookies()
   const token = cookieStore.get(SESSION_COOKIE_NAME)?.value
   return verifySessionToken(token)
+}
+
+export interface VerifiedAdminUser {
+  id: string
+  name: string
+  email: string
+  role: UserRoleType
+  isVerified: boolean
+}
+
+export interface SuperAdminAuthResult {
+  ok: boolean
+  user?: VerifiedAdminUser
+  response?: NextResponse
+}
+
+export async function requireSuperAdmin(): Promise<SuperAdminAuthResult> {
+  if (!hasValidDatabaseUrl()) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { ok: false, message: 'DATABASE_URL belum dikonfigurasi.' },
+        { status: 503 },
+      ),
+    }
+  }
+
+  const session = await getSessionUser()
+  if (!session) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { ok: false, message: 'Silakan masuk terlebih dahulu.' },
+        { status: 401 },
+      ),
+    }
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { id: session.userId },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      role: true,
+      isVerified: true,
+    },
+  })
+
+  if (!user || !user.isVerified || user.role !== 'SUPER_ADMIN') {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { ok: false, message: 'Akses ditolak. Hanya Super Admin yang diizinkan.' },
+        { status: 403 },
+      ),
+    }
+  }
+
+  return { ok: true, user }
 }

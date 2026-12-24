@@ -1,0 +1,1936 @@
+'use client'
+
+import {
+  ArrowDown,
+  ArrowUp,
+  CheckCircle2,
+  Pencil,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  Shield,
+  ShieldOff,
+  SlidersHorizontal,
+  Trash2,
+  Unlock,
+  XCircle,
+} from 'lucide-react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
+import AdminModal from './AdminModal'
+import AdminPagination from './AdminPagination'
+import type {
+  GameLevelRow,
+  GameStageRow,
+  HiraganaCharRow,
+  HiraganaWordRow,
+  ManagedUser,
+  PlayerProgressAdminRow,
+  ReadingSentenceRow,
+} from './types'
+
+interface ToastProps {
+  onNotify: (msg: string, isError?: boolean) => void
+}
+
+const inputCls =
+  'w-full rounded-xl border border-[#e7cdd2] bg-white px-3 py-2 text-sm text-[#2b171b] outline-none focus:border-[#9e2431] focus:ring-2 focus:ring-[#9e2431]/15'
+const btnPrimary =
+  'inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#9e2431] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#821c27] disabled:opacity-50 cursor-pointer'
+const btnSoft =
+  'inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#f9eaed] px-3 py-1.5 text-xs font-semibold text-[#6f4e56] transition hover:bg-[#f1d5db] hover:text-[#2b171b] cursor-pointer'
+
+function getCharStats(progress: {
+  charMastery?: Record<string, number>
+  writtenChars?: string[]
+  weakChars?: Record<string, number>
+} | null | undefined) {
+  const mastery = progress?.charMastery ?? {}
+  const masteredChars = Object.entries(mastery)
+    .filter(([, score]) => Number(score) >= 100)
+    .map(([ch]) => ch)
+  const learningEntries = Object.entries(mastery).filter(
+    ([, score]) => Number(score) > 0 && Number(score) < 100,
+  )
+  const writtenChars = Array.isArray(progress?.writtenChars) ? progress.writtenChars : []
+  const weakEntries = Object.entries(progress?.weakChars ?? {}).filter(
+    ([, count]) => Number(count) > 0,
+  )
+  return { masteredChars, learningEntries, writtenChars, weakEntries }
+}
+
+function CharSummaryPanel({
+  progress,
+}: {
+  progress: {
+    charMastery?: Record<string, number>
+    writtenChars?: string[]
+    weakChars?: Record<string, number>
+  } | null | undefined
+}) {
+  const { masteredChars, learningEntries, writtenChars, weakEntries } = getCharStats(progress)
+  return (
+    <div className="mt-3 grid grid-cols-1 gap-2 rounded-xl border border-[#f0dce0] bg-white p-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div>
+        <p className="text-[10px] font-bold uppercase tracking-wider text-amber-800">
+          Dikuasai 100% ({masteredChars.length})
+        </p>
+        <p className="mt-1 text-xs text-[#2b171b] break-words">
+          {masteredChars.length ? masteredChars.join(' ') : '—'}
+        </p>
+      </div>
+      <div>
+        <p className="text-[10px] font-bold uppercase tracking-wider text-[#9e2431]">
+          Dipelajari ({learningEntries.length})
+        </p>
+        <p className="mt-1 text-xs text-[#2b171b] break-words">
+          {learningEntries.length
+            ? learningEntries.map(([ch, score]) => `${ch}(${score}%)`).join(' ')
+            : '—'}
+        </p>
+      </div>
+      <div>
+        <p className="text-[10px] font-bold uppercase tracking-wider text-[#005e5a]">
+          Sudah Ditulis ({writtenChars.length})
+        </p>
+        <p className="mt-1 text-xs text-[#2b171b] break-words">
+          {writtenChars.length ? writtenChars.join(' ') : '—'}
+        </p>
+      </div>
+      <div>
+        <p className="text-[10px] font-bold uppercase tracking-wider text-rose-700">
+          Perlu Ulang ({weakEntries.length})
+        </p>
+        <p className="mt-1 text-xs text-[#2b171b] break-words">
+          {weakEntries.length
+            ? weakEntries.map(([ch, count]) => `${ch}(${count}×)`).join(' ')
+            : '—'}
+        </p>
+      </div>
+    </div>
+  )
+}
+
+function CharSummaryBadges({
+  progress,
+}: {
+  progress: {
+    charMastery?: Record<string, number>
+    writtenChars?: string[]
+    weakChars?: Record<string, number>
+  } | null | undefined
+}) {
+  const { masteredChars, writtenChars, weakEntries } = getCharStats(progress)
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-1">
+      <span
+        title="Huruf dikuasai 100%"
+        className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900 tabular-nums"
+      >
+        ★ {masteredChars.length}
+      </span>
+      <span
+        title="Huruf sudah ditulis"
+        className="rounded-full bg-[#005e5a]/10 px-2 py-0.5 text-[10px] font-bold text-[#005e5a] tabular-nums"
+      >
+        ✎ {writtenChars.length}
+      </span>
+      <span
+        title="Huruf perlu ulang"
+        className={`rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums ${
+          weakEntries.length > 0
+            ? 'bg-rose-100 text-rose-800'
+            : 'bg-[#f4e4e7] text-[#6f4e56]'
+        }`}
+      >
+        ! {weakEntries.length}
+      </span>
+    </div>
+  )
+}
+
+export function UsersTab({ currentAdminId, onNotify }: { currentAdminId: string } & ToastProps) {
+  const [subTab, setSubTab] = useState<'users' | 'progress'>('users')
+  const [users, setUsers] = useState<ManagedUser[]>([])
+  const [progressRows, setProgressRows] = useState<PlayerProgressAdminRow[]>([])
+  const [maxBounds, setMaxBounds] = useState({ maxLevel: 3, maxStage: 11 })
+  const [loading, setLoading] = useState(true)
+  const [q, setQ] = useState('')
+  const [roleFilter, setRoleFilter] = useState('')
+  const [userPage, setUserPage] = useState(1)
+  const [userLimit, setUserLimit] = useState(20)
+  const [userTotal, setUserTotal] = useState(0)
+  const [userTotalPages, setUserTotalPages] = useState(1)
+  const [progPage, setProgPage] = useState(1)
+  const [progLimit, setProgLimit] = useState(20)
+  const [progTotal, setProgTotal] = useState(0)
+  const [progTotalPages, setProgTotalPages] = useState(1)
+  const [editingKey, setEditingKey] = useState<string | null>(null)
+  const [progForm, setProgForm] = useState({
+    unlockedLevel: 1,
+    unlockedStage: 1,
+    xp: 0,
+    totalScore: 0,
+  })
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const params = new URLSearchParams({
+        page: String(userPage),
+        limit: String(userLimit),
+      })
+      if (q.trim()) params.set('q', q.trim())
+      if (roleFilter) params.set('role', roleFilter)
+      const progParams = new URLSearchParams({
+        scope: 'all',
+        q: q.trim(),
+        page: String(progPage),
+        limit: String(progLimit),
+      })
+      const [uRes, pRes] = await Promise.all([
+        fetch(`/api/admin/users?${params.toString()}`).then((r) => r.json()),
+        fetch(`/api/admin/progress?${progParams.toString()}`).then((r) => r.json()),
+      ])
+      if (uRes.ok) {
+        setUsers(uRes.data ?? [])
+        setUserTotal(uRes.total ?? (uRes.data?.length ?? 0))
+        setUserTotalPages(uRes.totalPages ?? 1)
+      } else onNotify(uRes.message || 'Gagal memuat user.', true)
+      if (pRes.ok) {
+        setProgressRows(pRes.data ?? [])
+        setProgTotal(pRes.total ?? (pRes.data?.length ?? 0))
+        setProgTotalPages(pRes.totalPages ?? 1)
+        setMaxBounds({ maxLevel: pRes.maxLevel ?? 3, maxStage: pRes.maxStage ?? 11 })
+      }
+    } catch {
+      onNotify('Gagal terhubung ke server.', true)
+    } finally {
+      setLoading(false)
+    }
+  }, [q, roleFilter, userPage, userLimit, progPage, progLimit, onNotify])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const patchUser = async (
+    payload: { id: string; role?: 'USER' | 'SUPER_ADMIN'; isVerified?: boolean },
+    confirmMsg?: string,
+  ) => {
+    if (confirmMsg && !window.confirm(confirmMsg)) return
+    try {
+      const res = await fetch('/api/admin/users', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const json = await res.json()
+      if (res.ok && json.ok) {
+        onNotify('Data pengguna berhasil diperbarui.')
+        load()
+      } else {
+        onNotify(json.message || 'Gagal memperbarui pengguna.', true)
+      }
+    } catch {
+      onNotify('Gagal terhubung ke server.', true)
+    }
+  }
+
+  const deleteUser = async (u: ManagedUser) => {
+    if (!window.confirm(`Hapus akun "${u.name}" (${u.email}) beserta seluruh progres dan log-nya?`)) return
+    const res = await fetch(`/api/admin/users?id=${encodeURIComponent(u.id)}`, { method: 'DELETE' })
+    const json = await res.json()
+    if (json.ok) {
+      onNotify('User berhasil dihapus.')
+      load()
+    } else {
+      onNotify(json.message || 'Gagal menghapus user.', true)
+    }
+  }
+
+  const patchProgress = async (payload: {
+    id?: string
+    userId?: string
+    action?: 'unlock_all' | 'reset'
+    unlockedLevel?: number
+    unlockedStage?: number
+    xp?: number
+    totalScore?: number
+  }, successMsg: string) => {
+    const res = await fetch('/api/admin/progress', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+    const json = await res.json()
+    if (json.ok) {
+      onNotify(successMsg)
+      setEditingKey(null)
+      load()
+    } else {
+      onNotify(json.message || 'Gagal memperbarui level/progres.', true)
+    }
+  }
+
+  const deleteProgress = async (p: PlayerProgressAdminRow) => {
+    if (!window.confirm(`Hapus progres "${p.playerName}" (${p.playerKey})?`)) return
+    const res = await fetch(`/api/admin/progress?id=${encodeURIComponent(p.id)}`, {
+      method: 'DELETE',
+    })
+    const json = await res.json()
+    if (json.ok) {
+      onNotify('Progres dihapus.')
+      load()
+    } else onNotify(json.message || 'Gagal menghapus progres.', true)
+  }
+
+  const openEditor = (key: string, p: { unlockedLevel: number; unlockedStage: number; xp: number; totalScore: number } | null) => {
+    if (editingKey === key) {
+      setEditingKey(null)
+      return
+    }
+    setEditingKey(key)
+    setProgForm({
+      unlockedLevel: p?.unlockedLevel ?? 1,
+      unlockedStage: p?.unlockedStage ?? 1,
+      xp: p?.xp ?? 0,
+      totalScore: p?.totalScore ?? 0,
+    })
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setSubTab('users')}
+          className={`rounded-xl px-3.5 py-2 text-xs font-bold cursor-pointer ${
+            subTab === 'users' ? 'bg-[#9e2431] text-white' : 'bg-[#f9eaed] text-[#6f4e56]'
+          }`}
+        >
+          Akun Terdaftar ({userTotal})
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('progress')}
+          className={`rounded-xl px-3.5 py-2 text-xs font-bold cursor-pointer ${
+            subTab === 'progress' ? 'bg-[#9e2431] text-white' : 'bg-[#f9eaed] text-[#6f4e56]'
+          }`}
+        >
+          Semua Progres &amp; Guest ({progTotal})
+        </button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2.5">
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="w-4 h-4 text-[#9a737c] absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value)
+              setUserPage(1)
+              setProgPage(1)
+            }}
+            placeholder="Cari nama atau email..."
+            className={`${inputCls} pl-9`}
+          />
+        </div>
+        {subTab === 'users' && (
+          <select
+            value={roleFilter}
+            onChange={(e) => {
+              setRoleFilter(e.target.value)
+              setUserPage(1)
+            }}
+            className="rounded-xl border border-[#e7cdd2] bg-white px-3 py-2 text-sm text-[#2b171b]"
+          >
+            <option value="">Semua Role</option>
+            <option value="SUPER_ADMIN">Super Admin</option>
+            <option value="USER">User Biasa</option>
+          </select>
+        )}
+        <button type="button" onClick={load} className={btnSoft}>
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+          <span>Muat Ulang</span>
+        </button>
+      </div>
+
+      {subTab === 'users' ? (
+        <div className="overflow-x-auto rounded-2xl border border-[#f0dce0] bg-white">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-[#f9eaed] text-[#6f4e56] uppercase tracking-wider">
+              <tr>
+                <th className="px-4 py-3">Pengguna</th>
+                <th className="px-4 py-3">Role</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3 text-right">Level / Stage</th>
+                <th className="px-4 py-3 text-right">Progres Huruf</th>
+                <th className="px-4 py-3 text-right">XP / Skor</th>
+                <th className="px-4 py-3 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#f5e6e9]">
+              {loading ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-10 text-center text-[#6f4e56]">
+                    Memuat data pengguna dari Supabase...
+                  </td>
+                </tr>
+              ) : users.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-10 text-center text-[#6f4e56]">
+                    Tidak ada pengguna ditemukan.
+                  </td>
+                </tr>
+              ) : (
+                users.map((u) => {
+                  const isSelf = u.id === currentAdminId
+                  const editorKey = `u:${u.id}`
+                  return (
+                    <Fragment key={u.id}>
+                      <tr className="hover:bg-[#fdf8f9]">
+                        <td className="px-4 py-3">
+                          <p className="font-bold text-[#2b171b]">
+                            {u.name} {isSelf ? <span className="text-[#9e2431]">(Anda)</span> : null}
+                          </p>
+                          <p className="text-[11px] text-[#6f4e56]">{u.email}</p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-bold ${
+                              u.role === 'SUPER_ADMIN'
+                                ? 'bg-[#9e2431] text-white'
+                                : 'bg-[#f4e4e7] text-[#6f4e56]'
+                            }`}
+                          >
+                            {u.role === 'SUPER_ADMIN' ? <Shield className="w-3 h-3" /> : null}
+                            {u.role}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <button
+                            type="button"
+                            onClick={() => patchUser({ id: u.id, isVerified: !u.isVerified })}
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-semibold cursor-pointer ${
+                              u.isVerified
+                                ? 'bg-[#005e5a]/10 text-[#005e5a]'
+                                : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            {u.isVerified ? (
+                              <CheckCircle2 className="w-3 h-3" />
+                            ) : (
+                              <XCircle className="w-3 h-3" />
+                            )}
+                            {u.isVerified ? 'Aktif' : 'Belum Verifikasi'}
+                          </button>
+                        </td>
+                        <td className="px-4 py-3 text-right tabular-nums font-semibold">
+                          <p className="text-[#9e2431]">Lv.{u.progress?.unlockedLevel ?? 1}</p>
+                          <p className="text-[11px] text-[#6f4e56]">
+                            Stage {u.progress?.unlockedStage ?? 1}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <CharSummaryBadges progress={u.progress} />
+                        </td>
+                        <td className="px-4 py-3 text-right tabular-nums">
+                          <p className="font-bold text-[#2b171b]">{u.progress?.xp ?? 0} XP</p>
+                          <p className="text-[11px] text-[#6f4e56]">
+                            {u.progress?.totalScore ?? 0} pts • {u._count.studyLogs} sesi
+                          </p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openEditor(editorKey, u.progress)}
+                              title="Atur Level, Stage & XP"
+                              className={btnSoft}
+                            >
+                              <SlidersHorizontal className="w-3.5 h-3.5" />
+                            </button>
+                            {!isSelf && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const nextRole = u.role === 'SUPER_ADMIN' ? 'USER' : 'SUPER_ADMIN'
+                                  patchUser(
+                                    { id: u.id, role: nextRole },
+                                    nextRole === 'SUPER_ADMIN'
+                                      ? `Angkat "${u.name}" (${u.email}) menjadi Super Admin?`
+                                      : `Turunkan role "${u.name}" (${u.email}) menjadi user biasa?`,
+                                  )
+                                }}
+                                title={u.role === 'SUPER_ADMIN' ? 'Turunkan ke USER' : 'Jadikan SUPER_ADMIN'}
+                                className={btnSoft}
+                              >
+                                {u.role === 'SUPER_ADMIN' ? (
+                                  <ShieldOff className="w-3.5 h-3.5" />
+                                ) : (
+                                  <Shield className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            )}
+                            {!isSelf && (
+                              <button
+                                type="button"
+                                onClick={() => deleteUser(u)}
+                                title="Hapus User"
+                                className="inline-flex items-center justify-center rounded-xl bg-red-50 px-2.5 py-1.5 text-red-700 hover:bg-red-100 cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                      {editingKey === editorKey && (
+                        <tr className="bg-[#fdf4f5]">
+                          <td colSpan={7} className="px-4 py-3">
+                            <div className="flex flex-wrap items-end gap-3">
+                              <div>
+                                <label className="text-[10px] font-bold text-[#6f4e56]">
+                                  Level Terbuka (maks {maxBounds.maxLevel})
+                                </label>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={100}
+                                  value={progForm.unlockedLevel}
+                                  onChange={(e) => setProgForm({ ...progForm, unlockedLevel: Number(e.target.value) })}
+                                  className={`${inputCls} w-28`}
+                                />
+                              </div>
+                              <div>
+                                <label className="text-[10px] font-bold text-[#6f4e56]">
+                                  Stage Terbuka (maks {maxBounds.maxStage})
+                                </label>
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={200}
+                                  value={progForm.unlockedStage}
+                                  onChange={(e) => setProgForm({ ...progForm, unlockedStage: Number(e.target.value) })}
+                                  className={`${inputCls} w-28`}
+                                />
+                              </div>
+                              <div>
+                                <label className="text-[10px] font-bold text-[#6f4e56]">XP</label>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={progForm.xp}
+                                  onChange={(e) => setProgForm({ ...progForm, xp: Number(e.target.value) })}
+                                  className={`${inputCls} w-28`}
+                                />
+                              </div>
+                              <div>
+                                <label className="text-[10px] font-bold text-[#6f4e56]">Total Skor</label>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  value={progForm.totalScore}
+                                  onChange={(e) => setProgForm({ ...progForm, totalScore: Number(e.target.value) })}
+                                  className={`${inputCls} w-28`}
+                                />
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  patchProgress(
+                                    { userId: u.id, ...progForm },
+                                    `Level & XP ${u.name} diperbarui.`,
+                                  )
+                                }
+                                className={btnPrimary}
+                              >
+                                Simpan Level
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  patchProgress(
+                                    { userId: u.id, action: 'unlock_all' },
+                                    `Semua level & stage dibuka untuk ${u.name}.`,
+                                  )
+                                }
+                                className="inline-flex items-center gap-1 rounded-xl bg-[#005e5a] px-3 py-2 text-xs font-bold text-white hover:opacity-90 cursor-pointer"
+                              >
+                                <Unlock className="w-3.5 h-3.5" />
+                                Buka Semua
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (window.confirm(`Reset progres "${u.name}" kembali ke Level 1 / Stage 1 / 0 XP (termasuk penguasaan, tulisan, & huruf perlu ulang)?`)) {
+                                    patchProgress(
+                                      { userId: u.id, action: 'reset' },
+                                      `Progres ${u.name} direset ke awal.`,
+                                    )
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1 rounded-xl bg-amber-100 px-3 py-2 text-xs font-bold text-amber-900 hover:bg-amber-200 cursor-pointer"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" />
+                                Reset Lv.1
+                              </button>
+                            </div>
+                            <CharSummaryPanel progress={u.progress} />
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  )
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="overflow-x-auto rounded-2xl border border-[#f0dce0] bg-white">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-[#f9eaed] text-[#6f4e56] uppercase tracking-wider">
+              <tr>
+                <th className="px-4 py-3">Pemain</th>
+                <th className="px-4 py-3">Tipe</th>
+                <th className="px-4 py-3 text-right">Level / Stage</th>
+                <th className="px-4 py-3 text-right">Progres Huruf</th>
+                <th className="px-4 py-3 text-right">XP / Skor</th>
+                <th className="px-4 py-3 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#f5e6e9]">
+              {progressRows.map((p) => {
+                const editorKey = `p:${p.id}`
+                return (
+                  <Fragment key={p.id}>
+                    <tr className="hover:bg-[#fdf8f9]">
+                      <td className="px-4 py-3">
+                        <p className="font-bold text-[#2b171b]">{p.playerName}</p>
+                        <p className="text-[11px] text-[#6f4e56]">{p.user?.email ?? p.playerKey}</p>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${p.userId ? 'bg-[#005e5a]/10 text-[#005e5a]' : 'bg-[#f4e4e7] text-[#6f4e56]'}`}>
+                          {p.userId ? 'Akun' : 'Guest'}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums">
+                        <span className="font-bold text-[#9e2431]">Lv.{p.unlockedLevel}</span> • Stage {p.unlockedStage}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <CharSummaryBadges progress={p} />
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums">
+                        {p.xp} XP • {p.totalScore} pts
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex justify-end gap-1.5">
+                          <button type="button" onClick={() => openEditor(editorKey, p)} className={btnSoft}>
+                            <SlidersHorizontal className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => patchProgress({ id: p.id, action: 'unlock_all' }, `Semua level dibuka untuk ${p.playerName}.`)}
+                            title="Buka Semua Level"
+                            className="rounded-xl bg-[#005e5a]/10 px-2.5 py-1.5 text-[#005e5a] hover:bg-[#005e5a]/20 cursor-pointer"
+                          >
+                            <Unlock className="w-3.5 h-3.5" />
+                          </button>
+                          {!p.userId && (
+                            <button
+                              type="button"
+                              onClick={() => deleteProgress(p)}
+                              title="Hapus Progres Guest"
+                              className="rounded-xl bg-red-50 px-2.5 py-1.5 text-red-700 hover:bg-red-100 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                    {editingKey === editorKey && (
+                      <tr className="bg-[#fdf4f5]">
+                        <td colSpan={6} className="px-4 py-3">
+                          <div className="flex flex-wrap items-end gap-3">
+                            <div>
+                              <label className="text-[10px] font-bold text-[#6f4e56]">Level</label>
+                              <input type="number" min={1} max={100} value={progForm.unlockedLevel} onChange={(e) => setProgForm({ ...progForm, unlockedLevel: Number(e.target.value) })} className={`${inputCls} w-24`} />
+                            </div>
+                            <div>
+                              <label className="text-[10px] font-bold text-[#6f4e56]">Stage</label>
+                              <input type="number" min={1} max={200} value={progForm.unlockedStage} onChange={(e) => setProgForm({ ...progForm, unlockedStage: Number(e.target.value) })} className={`${inputCls} w-24`} />
+                            </div>
+                            <div>
+                              <label className="text-[10px] font-bold text-[#6f4e56]">XP</label>
+                              <input type="number" min={0} value={progForm.xp} onChange={(e) => setProgForm({ ...progForm, xp: Number(e.target.value) })} className={`${inputCls} w-28`} />
+                            </div>
+                            <div>
+                              <label className="text-[10px] font-bold text-[#6f4e56]">Skor</label>
+                              <input type="number" min={0} value={progForm.totalScore} onChange={(e) => setProgForm({ ...progForm, totalScore: Number(e.target.value) })} className={`${inputCls} w-28`} />
+                            </div>
+                            <button type="button" onClick={() => patchProgress({ id: p.id, ...progForm }, `Progres ${p.playerName} diperbarui.`)} className={btnPrimary}>
+                              Simpan
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (window.confirm(`Reset progres "${p.playerName}" kembali ke Level 1 / Stage 1 / 0 XP (termasuk penguasaan, tulisan, & huruf perlu ulang)?`)) {
+                                  patchProgress({ id: p.id, action: 'reset' }, `Progres ${p.playerName} direset.`)
+                                }
+                              }}
+                              className="inline-flex items-center gap-1 rounded-xl bg-amber-100 px-3 py-2 text-xs font-bold text-amber-900 cursor-pointer"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" /> Reset
+                            </button>
+                          </div>
+                          <CharSummaryPanel progress={p} />
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {subTab === 'users' ? (
+        <AdminPagination
+          page={userPage}
+          totalPages={userTotalPages}
+          total={userTotal}
+          limit={userLimit}
+          loading={loading}
+          onPageChange={setUserPage}
+          onLimitChange={(n) => {
+            setUserLimit(n)
+            setUserPage(1)
+          }}
+        />
+      ) : (
+        <AdminPagination
+          page={progPage}
+          totalPages={progTotalPages}
+          total={progTotal}
+          limit={progLimit}
+          loading={loading}
+          onPageChange={setProgPage}
+          onLimitChange={(n) => {
+            setProgLimit(n)
+            setProgPage(1)
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+export function CharsTab({ onNotify }: ToastProps) {
+  const [rows, setRows] = useState<HiraganaCharRow[]>([])
+  const [loading, setLoading] = useState(true)
+  const [filter, setFilter] = useState<'all' | 'basic' | 'dakuten'>('all')
+  const [q, setQ] = useState('')
+  const [page, setPage] = useState(1)
+  const [limit, setLimit] = useState(20)
+  const [total, setTotal] = useState(0)
+  const [totalPages, setTotalPages] = useState(1)
+  const [modalOpen, setModalOpen] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [form, setForm] = useState({
+    char: '',
+    romaji: '',
+    group: 'a',
+    isDakuten: false,
+    mnemonic: '',
+    order: 1,
+  })
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    const params = new URLSearchParams({
+      page: String(page),
+      limit: String(limit),
+    })
+    if (filter !== 'all') params.set('kind', filter)
+    if (q.trim()) params.set('q', q.trim())
+    const res = await fetch(`/api/admin/hiragana-chars?${params.toString()}`)
+    const json = await res.json()
+    if (json.ok) {
+      setRows(json.data ?? [])
+      setTotal(json.total ?? (json.data?.length ?? 0))
+      setTotalPages(json.totalPages ?? 1)
+    } else onNotify(json.message || 'Gagal memuat karakter.', true)
+    setLoading(false)
+  }, [page, limit, filter, q, onNotify])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const resetForm = () => {
+    setEditingId(null)
+    setModalOpen(false)
+    setForm({ char: '', romaji: '', group: 'a', isDakuten: false, mnemonic: '', order: total + 1 })
+  }
+
+  const openCreateModal = () => {
+    setEditingId(null)
+    setForm({ char: '', romaji: '', group: 'a', isDakuten: false, mnemonic: '', order: total + 1 })
+    setModalOpen(true)
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const method = editingId ? 'PATCH' : 'POST'
+    const res = await fetch('/api/admin/hiragana-chars', {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(editingId ? { id: editingId, ...form } : form),
+    })
+    const json = await res.json()
+    if (json.ok) {
+      onNotify(editingId ? 'Karakter diperbarui.' : 'Karakter ditambahkan.')
+      resetForm()
+      load()
+    } else {
+      onNotify(json.message || 'Gagal menyimpan karakter.', true)
+    }
+  }
+
+  const handleDelete = async (row: HiraganaCharRow) => {
+    if (!window.confirm(`Hapus huruf "${row.char}" (${row.romaji})?`)) return
+    const res = await fetch(`/api/admin/hiragana-chars?id=${encodeURIComponent(row.id)}`, {
+      method: 'DELETE',
+    })
+    const json = await res.json()
+    if (json.ok) {
+      onNotify('Karakter dihapus.')
+      load()
+    } else {
+      onNotify(json.message || 'Gagal menghapus.', true)
+    }
+  }
+
+  const filtered = rows
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="w-4 h-4 text-[#9a737c] absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value)
+              setPage(1)
+            }}
+            placeholder="Cari huruf, romaji, grup, atau mnemonic..."
+            className={`${inputCls} pl-9`}
+          />
+        </div>
+        <div className="flex items-center gap-1.5">
+          {(['all', 'basic', 'dakuten'] as const).map((f) => (
+            <button
+              key={f}
+              type="button"
+              onClick={() => {
+                setFilter(f)
+                setPage(1)
+              }}
+              className={`rounded-xl px-3 py-2 text-xs font-bold cursor-pointer ${
+                filter === f ? 'bg-[#9e2431] text-white' : 'bg-[#f9eaed] text-[#6f4e56]'
+              }`}
+            >
+              {f === 'all' ? `Semua (${total})` : f === 'basic' ? 'Dasar' : 'Dakuten'}
+            </button>
+          ))}
+        </div>
+        <button type="button" onClick={openCreateModal} className={btnPrimary}>
+          <Plus className="w-3.5 h-3.5" />
+          Tambah Huruf
+        </button>
+      </div>
+
+      <AdminModal
+        open={modalOpen}
+        title={editingId ? `Edit Huruf "${form.char}"` : 'Tambah Huruf Hiragana'}
+        subtitle="Simpan perubahan huruf, grup, urutan, atau mnemonic langsung ke Supabase."
+        onClose={resetForm}
+      >
+        <form onSubmit={handleSubmit} className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
+          <div>
+            <label className="text-[11px] font-semibold text-[#6f4e56]">Huruf</label>
+            <input
+              required
+              value={form.char}
+              onChange={(e) => setForm({ ...form, char: e.target.value })}
+              placeholder="あ"
+              className={`${inputCls} font-jp-serif text-base`}
+            />
+          </div>
+          <div>
+            <label className="text-[11px] font-semibold text-[#6f4e56]">Romaji</label>
+            <input
+              required
+              value={form.romaji}
+              onChange={(e) => setForm({ ...form, romaji: e.target.value })}
+              placeholder="a"
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className="text-[11px] font-semibold text-[#6f4e56]">Grup</label>
+            <input
+              required
+              value={form.group}
+              onChange={(e) => setForm({ ...form, group: e.target.value })}
+              placeholder="Vokal"
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className="text-[11px] font-semibold text-[#6f4e56]">Urutan</label>
+            <input
+              type="number"
+              min={1}
+              value={form.order}
+              onChange={(e) => setForm({ ...form, order: Number(e.target.value) })}
+              className={inputCls}
+            />
+          </div>
+          <div className="col-span-2 sm:col-span-4">
+            <label className="text-[11px] font-semibold text-[#6f4e56]">Mnemonic / Tips Hafalan</label>
+            <textarea
+              rows={2}
+              value={form.mnemonic}
+              onChange={(e) => setForm({ ...form, mnemonic: e.target.value })}
+              placeholder="Jembatan keledai bahasa Indonesia (opsional)"
+              className={inputCls}
+            />
+          </div>
+          <div className="col-span-2 sm:col-span-4 flex items-center justify-between pt-1">
+            <label className="flex items-center gap-2 text-xs font-semibold text-[#2b171b] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.isDakuten}
+                onChange={(e) => setForm({ ...form, isDakuten: e.target.checked })}
+              />
+              Termasuk Dakuten / Handakuten
+            </label>
+            <div className="flex gap-2">
+              <button type="button" onClick={resetForm} className={btnSoft}>
+                Batal
+              </button>
+              <button type="submit" className={btnPrimary}>
+                {editingId ? 'Simpan Perubahan' : 'Tambahkan Huruf'}
+              </button>
+            </div>
+          </div>
+        </form>
+      </AdminModal>
+
+      <div className="overflow-x-auto rounded-2xl border border-[#f0dce0] bg-white">
+        <table className="w-full text-left text-xs">
+          <thead className="bg-[#f9eaed] text-[#6f4e56] uppercase tracking-wider">
+            <tr>
+              <th className="px-4 py-3">#</th>
+              <th className="px-4 py-3">Huruf</th>
+              <th className="px-4 py-3">Romaji</th>
+              <th className="px-4 py-3">Grup</th>
+              <th className="px-4 py-3">Mnemonic</th>
+              <th className="px-4 py-3 text-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[#f5e6e9]">
+            {loading ? (
+              <tr>
+                <td colSpan={6} className="px-4 py-8 text-center text-[#6f4e56]">
+                  Memuat...
+                </td>
+              </tr>
+            ) : (
+              filtered.map((r) => (
+                <tr key={r.id} className="hover:bg-[#fdf8f9]">
+                  <td className="px-4 py-2.5 tabular-nums text-[#6f4e56]">{r.order}</td>
+                  <td className="px-4 py-2.5 font-jp-serif text-lg font-bold text-[#9e2431]">
+                    {r.char}
+                  </td>
+                  <td className="px-4 py-2.5 font-semibold">{r.romaji}</td>
+                  <td className="px-4 py-2.5">
+                    <span className="rounded-full bg-[#f4e4e7] px-2 py-0.5 text-[11px] font-semibold">
+                      {r.group}
+                      {r.isDakuten ? ' • dakuten' : ''}
+                    </span>
+                  </td>
+                  <td className="px-4 py-2.5 max-w-xs truncate text-[#6f4e56]">
+                    {r.mnemonic || '—'}
+                  </td>
+                  <td className="px-4 py-2.5">
+                    <div className="flex justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingId(r.id)
+                          setForm({
+                            char: r.char,
+                            romaji: r.romaji,
+                            group: r.group,
+                            isDakuten: r.isDakuten,
+                            mnemonic: r.mnemonic ?? '',
+                            order: r.order,
+                          })
+                          setModalOpen(true)
+                        }}
+                        className={btnSoft}
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(r)}
+                        className="rounded-xl bg-red-50 px-2.5 py-1.5 text-red-700 hover:bg-red-100 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+      <AdminPagination
+        page={page}
+        totalPages={totalPages}
+        total={total}
+        limit={limit}
+        loading={loading}
+        onPageChange={setPage}
+        onLimitChange={(n) => {
+          setLimit(n)
+          setPage(1)
+        }}
+      />
+    </div>
+  )
+}
+
+export function WordsTab({ onNotify }: ToastProps) {
+  const [rows, setRows] = useState<HiraganaWordRow[]>([])
+  const [categories, setCategories] = useState<string[]>([])
+  const [q, setQ] = useState('')
+  const [categoryFilter, setCategoryFilter] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [page, setPage] = useState(1)
+  const [limit, setLimit] = useState(20)
+  const [total, setTotal] = useState(0)
+  const [totalPages, setTotalPages] = useState(1)
+  const [modalOpen, setModalOpen] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [form, setForm] = useState({
+    word: '',
+    chars: '',
+    romaji: '',
+    meaningId: '',
+    category: 'umum',
+    order: 1,
+  })
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    const params = new URLSearchParams({ page: String(page), limit: String(limit) })
+    if (q.trim()) params.set('q', q.trim())
+    if (categoryFilter) params.set('category', categoryFilter)
+    const res = await fetch(`/api/admin/hiragana-words?${params.toString()}`)
+    const json = await res.json()
+    if (json.ok) {
+      setRows(json.data ?? [])
+      setCategories(json.categories ?? [])
+      setTotal(json.total ?? (json.data?.length ?? 0))
+      setTotalPages(json.totalPages ?? 1)
+    } else onNotify(json.message || 'Gagal memuat kosakata.', true)
+    setLoading(false)
+  }, [page, limit, q, categoryFilter, onNotify])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const resetForm = () => {
+    setEditingId(null)
+    setModalOpen(false)
+    setForm({ word: '', chars: '', romaji: '', meaningId: '', category: 'Umum', order: total + 1 })
+  }
+
+  const openCreateModal = () => {
+    setEditingId(null)
+    setForm({ word: '', chars: '', romaji: '', meaningId: '', category: 'Umum', order: total + 1 })
+    setModalOpen(true)
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const payload = {
+      ...(editingId ? { id: editingId } : {}),
+      ...form,
+      chars: form.chars.trim() ? form.chars.split(',').map((s) => s.trim()).filter(Boolean) : undefined,
+    }
+    const res = await fetch('/api/admin/hiragana-words', {
+      method: editingId ? 'PATCH' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+    const json = await res.json()
+    if (json.ok) {
+      onNotify(editingId ? 'Kosakata diperbarui.' : 'Kosakata ditambahkan.')
+      resetForm()
+      load()
+    } else {
+      onNotify(json.message || 'Gagal menyimpan kosakata.', true)
+    }
+  }
+
+  const handleDelete = async (row: HiraganaWordRow) => {
+    if (!window.confirm(`Hapus kata "${row.word}"?`)) return
+    const res = await fetch(`/api/admin/hiragana-words?id=${encodeURIComponent(row.id)}`, {
+      method: 'DELETE',
+    })
+    const json = await res.json()
+    if (json.ok) {
+      onNotify('Kosakata dihapus.')
+      load()
+    } else {
+      onNotify(json.message || 'Gagal menghapus.', true)
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="w-4 h-4 text-[#9a737c] absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value)
+              setPage(1)
+            }}
+            placeholder="Cari kata, romaji, arti, atau kategori..."
+            className={`${inputCls} pl-9`}
+          />
+        </div>
+        <select
+          value={categoryFilter}
+          onChange={(e) => {
+            setCategoryFilter(e.target.value)
+            setPage(1)
+          }}
+          className="rounded-xl border border-[#e7cdd2] bg-white px-3 py-2 text-sm text-[#2b171b]"
+        >
+          <option value="">Semua Kategori</option>
+          {categories.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+        <button type="button" onClick={openCreateModal} className={btnPrimary}>
+          <Plus className="w-3.5 h-3.5" />
+          Tambah Kosakata
+        </button>
+      </div>
+
+      <AdminModal
+        open={modalOpen}
+        title={editingId ? `Edit Kosakata "${form.word}"` : 'Tambah Kosakata Baru'}
+        subtitle="Isi kata Hiragana, romaji, arti Indonesia, dan kategori."
+        onClose={resetForm}
+      >
+        <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label className="text-[11px] font-semibold text-[#6f4e56]">Kata (Hiragana)</label>
+            <input
+              required
+              value={form.word}
+              onChange={(e) => setForm({ ...form, word: e.target.value })}
+              placeholder="さくら"
+              className={`${inputCls} font-jp-serif`}
+            />
+          </div>
+          <div>
+            <label className="text-[11px] font-semibold text-[#6f4e56]">Romaji</label>
+            <input
+              required
+              value={form.romaji}
+              onChange={(e) => setForm({ ...form, romaji: e.target.value })}
+              placeholder="sakura"
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className="text-[11px] font-semibold text-[#6f4e56]">Arti Indonesia</label>
+            <input
+              required
+              value={form.meaningId}
+              onChange={(e) => setForm({ ...form, meaningId: e.target.value })}
+              placeholder="Bunga sakura"
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className="text-[11px] font-semibold text-[#6f4e56]">Kategori</label>
+            <input
+              list="word-cat-modal"
+              value={form.category}
+              onChange={(e) => setForm({ ...form, category: e.target.value })}
+              placeholder="Alam"
+              className={inputCls}
+            />
+            <datalist id="word-cat-modal">
+              {categories.map((c) => (
+                <option key={c} value={c} />
+              ))}
+            </datalist>
+          </div>
+          <div>
+            <label className="text-[11px] font-semibold text-[#6f4e56]">Pecahan (opsional, pisah koma)</label>
+            <input
+              value={form.chars}
+              onChange={(e) => setForm({ ...form, chars: e.target.value })}
+              placeholder="さ,く,ら"
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className="text-[11px] font-semibold text-[#6f4e56]">Urutan</label>
+            <input
+              type="number"
+              min={1}
+              value={form.order}
+              onChange={(e) => setForm({ ...form, order: Number(e.target.value) })}
+              className={inputCls}
+            />
+          </div>
+          <div className="sm:col-span-2 flex justify-end gap-2 pt-2">
+            <button type="button" onClick={resetForm} className={btnSoft}>
+              Batal
+            </button>
+            <button type="submit" className={btnPrimary}>
+              {editingId ? 'Simpan Perubahan' : 'Tambahkan Kosakata'}
+            </button>
+          </div>
+        </form>
+      </AdminModal>
+
+      <div className="overflow-x-auto rounded-2xl border border-[#f0dce0] bg-white">
+        <table className="w-full text-left text-xs">
+          <thead className="bg-[#f9eaed] text-[#6f4e56] uppercase tracking-wider">
+            <tr>
+              <th className="px-4 py-3">#</th>
+              <th className="px-4 py-3">Kata</th>
+              <th className="px-4 py-3">Romaji</th>
+              <th className="px-4 py-3">Arti</th>
+              <th className="px-4 py-3">Kategori</th>
+              <th className="px-4 py-3 text-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[#f5e6e9]">
+            {loading ? (
+              <tr>
+                <td colSpan={6} className="px-4 py-8 text-center text-[#6f4e56]">
+                  Memuat...
+                </td>
+              </tr>
+            ) : (
+              rows.map((r) => (
+                <tr key={r.id} className="hover:bg-[#fdf8f9]">
+                  <td className="px-4 py-2.5 tabular-nums text-[#6f4e56]">{r.order}</td>
+                  <td className="px-4 py-2.5 font-jp-serif text-base font-bold text-[#9e2431]">
+                    {r.word}
+                  </td>
+                  <td className="px-4 py-2.5 font-semibold">{r.romaji}</td>
+                  <td className="px-4 py-2.5 text-[#2b171b]">{r.meaningId}</td>
+                  <td className="px-4 py-2.5">
+                    <span className="rounded-full bg-[#f4e4e7] px-2 py-0.5 text-[11px] font-semibold">
+                      {r.category}
+                    </span>
+                  </td>
+                  <td className="px-4 py-2.5">
+                    <div className="flex justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingId(r.id)
+                          setForm({
+                            word: r.word,
+                            chars: r.chars.join(', '),
+                            romaji: r.romaji,
+                            meaningId: r.meaningId,
+                            category: r.category,
+                            order: r.order,
+                          })
+                          setModalOpen(true)
+                        }}
+                        className={btnSoft}
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(r)}
+                        className="rounded-xl bg-red-50 px-2.5 py-1.5 text-red-700 hover:bg-red-100 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+      <AdminPagination
+        page={page}
+        totalPages={totalPages}
+        total={total}
+        limit={limit}
+        loading={loading}
+        onPageChange={setPage}
+        onLimitChange={(n) => {
+          setLimit(n)
+          setPage(1)
+        }}
+      />
+    </div>
+  )
+}
+
+export function LevelsAndStagesTab({ onNotify }: ToastProps) {
+  const [stages, setStages] = useState<GameStageRow[]>([])
+  const [levels, setLevels] = useState<GameLevelRow[]>([])
+  const [availableGroups, setAvailableGroups] = useState<string[]>([])
+  const [loading, setLoading] = useState(true)
+  const [editingStageId, setEditingStageId] = useState<number | null>(null)
+  const [stageForm, setStageForm] = useState({
+    id: 1,
+    type: 'learn',
+    title: '',
+    subtitle: '',
+    groups: [] as string[],
+    questionCount: 5,
+    order: 1,
+  })
+  const [editingLevelNo, setEditingLevelNo] = useState<number | null>(null)
+  const [levelForm, setLevelForm] = useState({
+    level: 1,
+    jpTitle: '',
+    title: '',
+    subtitle: '',
+    questionCount: 10,
+    timePerQuestion: 15,
+    minScore: 500,
+    requireZeroMistakes: false,
+  })
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    const [sRes, lRes] = await Promise.all([
+      fetch('/api/admin/stages').then((r) => r.json()),
+      fetch('/api/admin/levels').then((r) => r.json()),
+    ])
+    if (sRes.ok) {
+      const nextStages: GameStageRow[] = sRes.data ?? []
+      setStages(nextStages)
+      setAvailableGroups(sRes.availableGroups ?? [])
+      const nextStageId = nextStages.reduce((m, s) => Math.max(m, s.id), 0) + 1
+      const nextOrder = nextStages.reduce((m, s) => Math.max(m, s.order), 0) + 1
+      setStageForm((prev) =>
+        editingStageId === null ? { ...prev, id: nextStageId, order: nextOrder } : prev,
+      )
+    }
+    if (lRes.ok) {
+      const nextLevels: GameLevelRow[] = lRes.data ?? []
+      setLevels(nextLevels)
+      const nextLvl = nextLevels.reduce((m, l) => Math.max(m, l.level), 0) + 1
+      setLevelForm((prev) => (editingLevelNo === null ? { ...prev, level: nextLvl } : prev))
+    }
+    setLoading(false)
+  }, [editingStageId, editingLevelNo])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const toggleGroup = (g: string) => {
+    setStageForm((prev) => ({
+      ...prev,
+      groups: prev.groups.includes(g) ? prev.groups.filter((x) => x !== g) : [...prev.groups, g],
+    }))
+  }
+
+  const saveStage = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (stageForm.groups.length === 0) {
+      onNotify('Pilih minimal 1 grup huruf Hiragana untuk stage ini.', true)
+      return
+    }
+    const res = await fetch('/api/admin/stages', {
+      method: editingStageId ? 'PATCH' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(stageForm),
+    })
+    const json = await res.json()
+    if (json.ok) {
+      onNotify(editingStageId ? 'Stage diperbarui.' : 'Stage ditambahkan.')
+      setEditingStageId(null)
+      setStageForm({ id: stages.length + 2, type: 'learn', title: '', subtitle: '', groups: [], questionCount: 5, order: stages.length + 2 })
+      load()
+    } else onNotify(json.message || 'Gagal menyimpan stage.', true)
+  }
+
+  const deleteStage = async (s: GameStageRow) => {
+    if (!window.confirm(`Hapus Stage #${s.id} "${s.title}"?`)) return
+    const res = await fetch(`/api/admin/stages?id=${encodeURIComponent(String(s.id))}`, {
+      method: 'DELETE',
+    })
+    const json = await res.json()
+    if (json.ok) {
+      onNotify(`Stage #${s.id} dihapus.`)
+      if (editingStageId === s.id) setEditingStageId(null)
+      load()
+    } else onNotify(json.message || 'Gagal menghapus stage.', true)
+  }
+
+  const moveStage = async (index: number, direction: -1 | 1) => {
+    const targetIdx = index + direction
+    if (targetIdx < 0 || targetIdx >= stages.length) return
+    const a = stages[index]
+    const b = stages[targetIdx]
+    const resA = await fetch('/api/admin/stages', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: a.id, order: b.order === a.order ? targetIdx + 1 : b.order }),
+    })
+    const resB = await fetch('/api/admin/stages', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: b.id, order: a.order === b.order ? index + 1 : a.order }),
+    })
+    if (resA.ok && resB.ok) {
+      onNotify('Urutan stage diperbarui.')
+      load()
+    } else onNotify('Gagal mengubah urutan stage.', true)
+  }
+
+  const saveLevel = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const res = await fetch('/api/admin/levels', {
+      method: editingLevelNo ? 'PATCH' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(levelForm),
+    })
+    const json = await res.json()
+    if (json.ok) {
+      onNotify(editingLevelNo ? 'Level diperbarui.' : 'Level ditambahkan.')
+      setEditingLevelNo(null)
+      setLevelForm({ level: levels.length + 2, jpTitle: '', title: '', subtitle: '', questionCount: 10, timePerQuestion: 15, minScore: 500, requireZeroMistakes: false })
+      load()
+    } else onNotify(json.message || 'Gagal menyimpan level.', true)
+  }
+
+  const deleteLevel = async (l: GameLevelRow) => {
+    if (!window.confirm(`Hapus Level ${l.level} "${l.title}"?`)) return
+    const res = await fetch(`/api/admin/levels?level=${encodeURIComponent(String(l.level))}`, {
+      method: 'DELETE',
+    })
+    const json = await res.json()
+    if (json.ok) {
+      onNotify(`Level ${l.level} dihapus.`)
+      if (editingLevelNo === l.level) setEditingLevelNo(null)
+      load()
+    } else onNotify(json.message || 'Gagal menghapus level.', true)
+  }
+
+  if (loading) return <p className="py-10 text-center text-xs text-[#6f4e56]">Memuat stage &amp; level...</p>
+
+  const groupSet = new Set(availableGroups)
+
+  return (
+    <div className="space-y-8">
+      <section className="space-y-3">
+        <div>
+          <h3 className="text-base font-bold text-[#2b171b]">Konfigurasi Level Utama ({levels.length})</h3>
+          <p className="text-xs text-[#6f4e56]">
+            Atur jumlah soal, waktu per soal, skor minimal, dan syarat 0 salah — langsung aktif di web &amp; aplikasi mobile.
+          </p>
+        </div>
+        <form onSubmit={saveLevel} className="rounded-2xl border border-[#f0dce0] bg-white p-4 grid grid-cols-2 sm:grid-cols-6 gap-3 items-end">
+          <div>
+            <label className="text-[10px] font-bold text-[#6f4e56]">No. Level</label>
+            <input type="number" min={1} required disabled={editingLevelNo !== null} value={levelForm.level} onChange={(e) => setLevelForm({ ...levelForm, level: Number(e.target.value) })} className={inputCls} />
+          </div>
+          <div>
+            <label className="text-[10px] font-bold text-[#6f4e56]">Judul JP</label>
+            <input value={levelForm.jpTitle} onChange={(e) => setLevelForm({ ...levelForm, jpTitle: e.target.value })} placeholder="第一幕・文字" className={`${inputCls} font-jp-serif`} />
+          </div>
+          <div className="col-span-2 sm:col-span-2">
+            <label className="text-[10px] font-bold text-[#6f4e56]">Judul Level</label>
+            <input required value={levelForm.title} onChange={(e) => setLevelForm({ ...levelForm, title: e.target.value })} placeholder="Level 4: Tantangan Dakuten" className={inputCls} />
+          </div>
+          <div>
+            <label className="text-[10px] font-bold text-[#6f4e56]">Jumlah Soal</label>
+            <input type="number" min={1} value={levelForm.questionCount} onChange={(e) => setLevelForm({ ...levelForm, questionCount: Number(e.target.value) })} className={inputCls} />
+          </div>
+          <div>
+            <label className="text-[10px] font-bold text-[#6f4e56]">Detik / Soal</label>
+            <input type="number" min={5} value={levelForm.timePerQuestion} onChange={(e) => setLevelForm({ ...levelForm, timePerQuestion: Number(e.target.value) })} className={inputCls} />
+          </div>
+          <div className="col-span-2 sm:col-span-3">
+            <label className="text-[10px] font-bold text-[#6f4e56]">Subjudul / Deskripsi</label>
+            <input value={levelForm.subtitle} onChange={(e) => setLevelForm({ ...levelForm, subtitle: e.target.value })} placeholder="Deskripsi singkat aturan level..." className={inputCls} />
+          </div>
+          <div>
+            <label className="text-[10px] font-bold text-[#6f4e56]">Skor Minimal</label>
+            <input type="number" min={0} value={levelForm.minScore} onChange={(e) => setLevelForm({ ...levelForm, minScore: Number(e.target.value) })} className={inputCls} />
+          </div>
+          <label className="flex items-center gap-1.5 text-xs font-semibold text-[#6f4e56] pb-2 cursor-pointer">
+            <input type="checkbox" checked={levelForm.requireZeroMistakes} onChange={(e) => setLevelForm({ ...levelForm, requireZeroMistakes: e.target.checked })} />
+            Wajib 0 Salah
+          </label>
+          <div className="col-span-2 sm:col-span-1 flex gap-1.5">
+            <button type="submit" className={`${btnPrimary} flex-1`}>
+              {editingLevelNo ? 'Simpan' : 'Tambah'}
+            </button>
+            {editingLevelNo && (
+              <button type="button" onClick={() => { setEditingLevelNo(null); setLevelForm({ level: levels.reduce((m, l) => Math.max(m, l.level), 0) + 1, jpTitle: '', title: '', subtitle: '', questionCount: 10, timePerQuestion: 15, minScore: 500, requireZeroMistakes: false }) }} className={btnSoft}>
+                Batal
+              </button>
+            )}
+          </div>
+        </form>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {levels.map((l) => (
+            <div key={l.level} className="rounded-2xl border border-[#f0dce0] bg-white p-4 flex flex-col justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-bold uppercase text-[#9e2431]">Level {l.level} • {l.jpTitle}</p>
+                <p className="font-bold text-[#2b171b]">{l.title}</p>
+                <p className="text-xs text-[#6f4e56]">{l.subtitle}</p>
+                <p className="mt-2 text-[11px] text-[#6f4e56] tabular-nums">
+                  {l.questionCount} soal • {l.timePerQuestion}s • Min {l.minScore} {l.requireZeroMistakes ? '• 0 salah' : ''}
+                </p>
+              </div>
+              <div className="flex justify-end gap-1.5">
+                <button type="button" onClick={() => { setEditingLevelNo(l.level); setLevelForm({ ...l }) }} className={btnSoft}>
+                  <Pencil className="w-3.5 h-3.5" /> Edit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => deleteLevel(l)}
+                  title="Hapus Level"
+                  className="inline-flex items-center justify-center rounded-xl bg-red-50 px-2.5 py-1.5 text-red-700 hover:bg-red-100 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="space-y-3">
+        <div>
+          <h3 className="text-base font-bold text-[#2b171b]">Stage Level 1 &amp; KotoBlade ({stages.length})</h3>
+          <p className="text-xs text-[#6f4e56]">
+            Dipakai secara dinamis oleh Level 1 (Tebak Huruf Bertahap) dan stage KotoBlade RPG.
+          </p>
+        </div>
+        <form onSubmit={saveStage} className="rounded-2xl border border-[#f0dce0] bg-white p-4 space-y-3">
+          <div className="grid grid-cols-2 sm:grid-cols-6 gap-3 items-end">
+            <div>
+              <label className="text-[10px] font-bold text-[#6f4e56]">ID Stage</label>
+              <input type="number" min={1} required disabled={editingStageId !== null} value={stageForm.id} onChange={(e) => setStageForm({ ...stageForm, id: Number(e.target.value) })} className={inputCls} />
+            </div>
+            <div>
+              <label className="text-[10px] font-bold text-[#6f4e56]">Urutan</label>
+              <input type="number" min={1} required value={stageForm.order} onChange={(e) => setStageForm({ ...stageForm, order: Number(e.target.value) })} className={inputCls} />
+            </div>
+            <div>
+              <label className="text-[10px] font-bold text-[#6f4e56]">Tipe</label>
+              <select value={stageForm.type} onChange={(e) => setStageForm({ ...stageForm, type: e.target.value })} className={inputCls}>
+                <option value="learn">learn (Belajar)</option>
+                <option value="review">review (Mengingat)</option>
+                <option value="boss">boss (Ujian)</option>
+              </select>
+            </div>
+            <div className="col-span-2">
+              <label className="text-[10px] font-bold text-[#6f4e56]">Judul Stage</label>
+              <input required value={stageForm.title} onChange={(e) => setStageForm({ ...stageForm, title: e.target.value })} placeholder="Bagian 7: Dakuten G" className={inputCls} />
+            </div>
+            <div>
+              <label className="text-[10px] font-bold text-[#6f4e56]">Jumlah Soal</label>
+              <input type="number" min={1} value={stageForm.questionCount} onChange={(e) => setStageForm({ ...stageForm, questionCount: Number(e.target.value) })} className={inputCls} />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-6 gap-3 items-end">
+            <div className="sm:col-span-4">
+              <label className="text-[10px] font-bold text-[#6f4e56]">Subjudul</label>
+              <input value={stageForm.subtitle} onChange={(e) => setStageForm({ ...stageForm, subtitle: e.target.value })} placeholder="Fokus huruf yang diujikan..." className={inputCls} />
+            </div>
+            <div className="sm:col-span-2 flex gap-2">
+              <button type="submit" className={`${btnPrimary} flex-1`}>
+                <Plus className="w-3.5 h-3.5" />
+                {editingStageId ? 'Simpan Stage' : 'Tambah Stage'}
+              </button>
+              {editingStageId && (
+                <button type="button" onClick={() => { setEditingStageId(null); setStageForm({ id: stages.reduce((m, s) => Math.max(m, s.id), 0) + 1, type: 'learn', title: '', subtitle: '', groups: [], questionCount: 5, order: stages.reduce((m, s) => Math.max(m, s.order), 0) + 1 }) }} className={btnSoft}>
+                  Batal
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-[#6f4e56]">
+              Pilih Grup Huruf Hiragana ({stageForm.groups.length} dipilih)
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {availableGroups.map((g) => {
+                const selected = stageForm.groups.includes(g)
+                return (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => toggleGroup(g)}
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
+                      selected
+                        ? 'bg-[#9e2431] text-white'
+                        : 'bg-[#f9eaed] text-[#6f4e56] hover:bg-[#f0d3d9]'
+                    }`}
+                  >
+                    {g}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </form>
+
+        <div className="overflow-x-auto rounded-2xl border border-[#f0dce0] bg-white">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-[#f9eaed] text-[#6f4e56] uppercase tracking-wider">
+              <tr>
+                <th className="px-4 py-3">Urut / ID</th>
+                <th className="px-4 py-3">Judul</th>
+                <th className="px-4 py-3">Tipe</th>
+                <th className="px-4 py-3">Grup</th>
+                <th className="px-4 py-3 text-right">Soal</th>
+                <th className="px-4 py-3 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#f5e6e9]">
+              {stages.map((s, idx) => {
+                const invalidGroups = s.groups.filter((g) => groupSet.size > 0 && !groupSet.has(g))
+                return (
+                  <tr key={s.id} className="hover:bg-[#fdf8f9]">
+                    <td className="px-4 py-2.5 font-bold tabular-nums whitespace-nowrap">
+                      <span className="text-[#9e2431]">#{s.order}</span>{' '}
+                      <span className="text-[11px] text-[#6f4e56]">(id {s.id})</span>
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <p className="font-bold text-[#2b171b]">{s.title}</p>
+                      <p className="text-[11px] text-[#6f4e56]">{s.subtitle}</p>
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <span className="rounded-full bg-[#f4e4e7] px-2 py-0.5 text-[11px] font-semibold">
+                        {s.type}
+                      </span>
+                    </td>
+                    <td className="px-4 py-2.5 text-[#6f4e56]">
+                      {s.groups.join(', ')}
+                      {invalidGroups.length > 0 && (
+                        <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
+                          Grup tak cocok: {invalidGroups.join(',')}
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-2.5 text-right tabular-nums">{s.questionCount}</td>
+                    <td className="px-4 py-2.5">
+                      <div className="flex justify-end gap-1">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => moveStage(idx, -1)}
+                          title="Geser Naik"
+                          className={`${btnSoft} disabled:opacity-30`}
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === stages.length - 1}
+                          onClick={() => moveStage(idx, 1)}
+                          title="Geser Turun"
+                          className={`${btnSoft} disabled:opacity-30`}
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingStageId(s.id)
+                            setStageForm({ ...s, groups: [...s.groups] })
+                          }}
+                          className={btnSoft}
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteStage(s)}
+                          title="Hapus Stage"
+                          className="rounded-xl bg-red-50 px-2.5 py-1.5 text-red-700 hover:bg-red-100 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  )
+}
+
+export function SentencesTab({ onNotify }: ToastProps) {
+  const [rows, setRows] = useState<ReadingSentenceRow[]>([])
+  const [q, setQ] = useState('')
+  const [levelFilter, setLevelFilter] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [page, setPage] = useState(1)
+  const [limit, setLimit] = useState(20)
+  const [total, setTotal] = useState(0)
+  const [totalPages, setTotalPages] = useState(1)
+  const [modalOpen, setModalOpen] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [form, setForm] = useState({ sentence: '', romaji: '', meaningId: '', level: 1, order: 1 })
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    const params = new URLSearchParams({ page: String(page), limit: String(limit) })
+    if (q.trim()) params.set('q', q.trim())
+    if (levelFilter) params.set('level', levelFilter)
+    const res = await fetch(`/api/admin/sentences?${params.toString()}`)
+    const json = await res.json()
+    if (json.ok) {
+      setRows(json.data ?? [])
+      setTotal(json.total ?? (json.data?.length ?? 0))
+      setTotalPages(json.totalPages ?? 1)
+    } else onNotify(json.message || 'Gagal memuat kalimat.', true)
+    setLoading(false)
+  }, [page, limit, q, levelFilter, onNotify])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const closeModal = () => {
+    setModalOpen(false)
+    setEditingId(null)
+    setForm({ sentence: '', romaji: '', meaningId: '', level: 1, order: total + 1 })
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const res = await fetch('/api/admin/sentences', {
+      method: editingId ? 'PATCH' : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(editingId ? { id: editingId, ...form } : form),
+    })
+    const json = await res.json()
+    if (json.ok) {
+      onNotify(editingId ? 'Kalimat diperbarui.' : 'Kalimat ditambahkan.')
+      closeModal()
+      load()
+    } else onNotify(json.message || 'Gagal menyimpan kalimat.', true)
+  }
+
+  const handleDelete = async (r: ReadingSentenceRow) => {
+    if (!window.confirm(`Hapus kalimat "${r.sentence}"?`)) return
+    const res = await fetch(`/api/admin/sentences?id=${encodeURIComponent(r.id)}`, { method: 'DELETE' })
+    const json = await res.json()
+    if (json.ok) {
+      onNotify('Kalimat dihapus.')
+      load()
+    } else onNotify(json.message || 'Gagal menghapus.', true)
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="w-4 h-4 text-[#9a737c] absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value)
+              setPage(1)
+            }}
+            placeholder="Cari kalimat, romaji, atau arti..."
+            className={`${inputCls} pl-9`}
+          />
+        </div>
+        <select
+          value={levelFilter}
+          onChange={(e) => {
+            setLevelFilter(e.target.value)
+            setPage(1)
+          }}
+          className="rounded-xl border border-[#e7cdd2] bg-white px-3 py-2 text-sm text-[#2b171b]"
+        >
+          <option value="">Semua Level</option>
+          <option value="1">Level 1</option>
+          <option value="2">Level 2</option>
+          <option value="3">Level 3</option>
+          <option value="4">Level 4</option>
+        </select>
+        <button
+          type="button"
+          onClick={() => {
+            setEditingId(null)
+            setForm({ sentence: '', romaji: '', meaningId: '', level: 1, order: total + 1 })
+            setModalOpen(true)
+          }}
+          className={btnPrimary}
+        >
+          <Plus className="w-3.5 h-3.5" />
+          Tambah Kalimat
+        </button>
+      </div>
+
+      <AdminModal
+        open={modalOpen}
+        title={editingId ? 'Edit Kalimat Baca' : 'Tambah Kalimat Baca Baru'}
+        subtitle="Pisahkan tiap kata dengan spasi agar otomatis bisa dipakai di game Susun Kalimat."
+        onClose={closeModal}
+      >
+        <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="sm:col-span-2">
+            <label className="text-[11px] font-semibold text-[#6f4e56]">Kalimat Hiragana (pisahkan spasi)</label>
+            <input
+              required
+              value={form.sentence}
+              onChange={(e) => setForm({ ...form, sentence: e.target.value })}
+              placeholder="わたし は がくせい です"
+              className={`${inputCls} font-jp-serif`}
+            />
+          </div>
+          <div>
+            <label className="text-[11px] font-semibold text-[#6f4e56]">Romaji</label>
+            <input
+              required
+              value={form.romaji}
+              onChange={(e) => setForm({ ...form, romaji: e.target.value })}
+              placeholder="watashi wa gakusei desu"
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className="text-[11px] font-semibold text-[#6f4e56]">Arti Indonesia</label>
+            <input
+              required
+              value={form.meaningId}
+              onChange={(e) => setForm({ ...form, meaningId: e.target.value })}
+              placeholder="Saya adalah pelajar"
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className="text-[11px] font-semibold text-[#6f4e56]">Level</label>
+            <input
+              type="number"
+              min={1}
+              max={4}
+              value={form.level}
+              onChange={(e) => setForm({ ...form, level: Number(e.target.value) })}
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className="text-[11px] font-semibold text-[#6f4e56]">Urutan</label>
+            <input
+              type="number"
+              min={1}
+              value={form.order}
+              onChange={(e) => setForm({ ...form, order: Number(e.target.value) })}
+              className={inputCls}
+            />
+          </div>
+          <div className="sm:col-span-2 flex justify-end gap-2 pt-2">
+            <button type="button" onClick={closeModal} className={btnSoft}>
+              Batal
+            </button>
+            <button type="submit" className={btnPrimary}>
+              {editingId ? 'Simpan Perubahan' : 'Tambahkan Kalimat'}
+            </button>
+          </div>
+        </form>
+      </AdminModal>
+
+      <div className="overflow-x-auto rounded-2xl border border-[#f0dce0] bg-white">
+        <table className="w-full text-left text-xs">
+          <thead className="bg-[#f9eaed] text-[#6f4e56] uppercase tracking-wider">
+            <tr>
+              <th className="px-4 py-3">Lv</th>
+              <th className="px-4 py-3">Kalimat</th>
+              <th className="px-4 py-3">Romaji</th>
+              <th className="px-4 py-3">Arti</th>
+              <th className="px-4 py-3 text-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[#f5e6e9]">
+            {loading ? (
+              <tr><td colSpan={5} className="px-4 py-8 text-center text-[#6f4e56]">Memuat...</td></tr>
+            ) : (
+              rows.map((r) => (
+                <tr key={r.id} className="hover:bg-[#fdf8f9]">
+                  <td className="px-4 py-2.5 font-bold tabular-nums text-[#9e2431]">Lv.{r.level}</td>
+                  <td className="px-4 py-2.5 font-jp-serif text-sm font-bold">{r.sentence}</td>
+                  <td className="px-4 py-2.5 text-[#6f4e56]">{r.romaji}</td>
+                  <td className="px-4 py-2.5">{r.meaningId}</td>
+                  <td className="px-4 py-2.5">
+                    <div className="flex justify-end gap-1.5">
+                      <button type="button" onClick={() => { setEditingId(r.id); setForm({ sentence: r.sentence, romaji: r.romaji, meaningId: r.meaningId, level: r.level, order: r.order }); setModalOpen(true) }} className={btnSoft}><Pencil className="w-3.5 h-3.5" /></button>
+                      <button type="button" onClick={() => handleDelete(r)} className="rounded-xl bg-red-50 px-2.5 py-1.5 text-red-700 hover:bg-red-100 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
+                    </div>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+      <AdminPagination
+        page={page}
+        totalPages={totalPages}
+        total={total}
+        limit={limit}
+        loading={loading}
+        onPageChange={setPage}
+        onLimitChange={(n) => {
+          setLimit(n)
+          setPage(1)
+        }}
+      />
+    </div>
+  )
+}

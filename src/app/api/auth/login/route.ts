@@ -64,12 +64,13 @@ export async function POST(request: Request) {
       userId: user.id,
       name: user.name,
       email: user.email,
+      role: user.role,
     })
 
     const response = NextResponse.json({
       ok: true,
       token,
-      user: { id: user.id, name: user.name, email: user.email },
+      user: { id: user.id, name: user.name, email: user.email, role: user.role },
       progress: user.progress,
     })
 

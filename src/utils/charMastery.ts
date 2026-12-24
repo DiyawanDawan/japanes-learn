@@ -23,6 +23,22 @@ export function loadCharMastery(playerKey: string): CharMasteryMap {
   }
 }
 
+export function saveCharMastery(playerKey: string, map: CharMasteryMap): void {
+  if (typeof window === 'undefined') return
+  const clean: CharMasteryMap = {}
+  for (const [k, v] of Object.entries(map || {})) {
+    if (typeof v === 'number' && Number.isFinite(v)) {
+      clean[k] = Math.max(0, Math.min(100, Math.round(v)))
+    }
+  }
+  window.localStorage.setItem(getCharMasteryStorageKey(playerKey), JSON.stringify(clean))
+}
+
+export function clearCharMastery(playerKey: string): void {
+  if (typeof window === 'undefined') return
+  window.localStorage.removeItem(getCharMasteryStorageKey(playerKey))
+}
+
 export function incrementCharMastery(
   playerKey: string,
   chars: string[],
@@ -33,11 +49,6 @@ export function incrementCharMastery(
     if (!ch) continue
     current[ch] = Math.max(0, Math.min(100, (current[ch] ?? 0) + delta))
   }
-  if (typeof window !== 'undefined') {
-    window.localStorage.setItem(
-      getCharMasteryStorageKey(playerKey),
-      JSON.stringify(current),
-    )
-  }
+  saveCharMastery(playerKey, current)
   return current
 }

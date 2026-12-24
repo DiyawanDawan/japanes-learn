@@ -20,7 +20,12 @@ import {
   Sword,
 } from 'lucide-react'
 import { useState } from 'react'
-import { HIRAGANA_CHARS, LEVEL1_STAGES, LEVEL_CONFIG } from '../data/hiraganaData'
+import {
+  HIRAGANA_CHARS,
+  LEARNING_UNITS,
+  LEVEL1_STAGES,
+  LEVEL_CONFIG,
+} from '../data/hiraganaData'
 import { getWrittenCharsCount } from '../utils/storage'
 
 const LAYOUT_STORAGE_KEY = 'hiragana_dojo_layout_v1'
@@ -90,7 +95,7 @@ function LevelSelect({
   const isWritingQuizDone = completedSections.includes('writing-quiz')
   const isReadingDone = completedSections.includes('reading')
 
-  const learningUnits = [
+  const fallbackUnits = [
     {
       id: 'unit-1',
       unitNumber: 1,
@@ -269,9 +274,61 @@ function LevelSelect({
     },
   ]
 
+  const defaultLessonsByKey = new Map(
+    fallbackUnits.flatMap((u) => u.lessons.map((l) => [l.id === 'vocabulary' ? 'vocab-review' : l.id, l])),
+  )
+  const iconByKey: Record<string, typeof BookOpen> = {
+    grid: Grid,
+    style: BookOpen,
+    book: BookOpen,
+    pen: PenTool,
+    edit: PenTool,
+    headphones: Headphones,
+    gamepad: Play,
+    layers: Layers,
+    keyboard: PenTool,
+    extension: Layers,
+    rocket: Crosshair,
+    schedule: Brain,
+    sword: Sword,
+  }
+  const learningUnits =
+    LEARNING_UNITS.length > 0
+      ? LEARNING_UNITS.map((unit) => ({
+          id: unit.id,
+          unitNumber: unit.unitNumber,
+          jpTag: unit.sectionNumber
+            ? `BAGIAN ${unit.sectionNumber}, UNIT ${unit.unitNumber} • ${unit.jpTag}`
+            : unit.jpTag,
+          title: unit.title,
+          subtitle: unit.guidebookText ? `${unit.subtitle} — ${unit.guidebookText}` : unit.subtitle,
+          accentBg: 'bg-[#9e2431]',
+          lessons: unit.items
+            .map((item) => {
+              const base = defaultLessonsByKey.get(item.sectionKey)
+              if (!base) return null
+              const isLockedByLevel = progress.unlockedLevel < (item.minUnlockedLevel || 1)
+              const partSuffix =
+                item.totalParts && item.totalParts > 1 ? ` • ${item.totalParts} bagian` : ''
+              return {
+                ...base,
+                id: item.sectionKey,
+                step: item.stepNumber,
+                title: item.title || base.title,
+                subtitle: isLockedByLevel
+                  ? `Terkunci — Minimal Level ${item.minUnlockedLevel}`
+                  : `${item.subtitle || base.subtitle}${partSuffix}`,
+                locked: isLockedByLevel,
+                icon: iconByKey[item.iconKey] || base.icon,
+              }
+            })
+            .filter(Boolean) as typeof fallbackUnits[number]['lessons'],
+        })).filter((u) => u.lessons.length > 0)
+      : fallbackUnits
+
   const allLessons = learningUnits.flatMap((u) => u.lessons)
   const completedRoadmapCount = allLessons.filter((l) => l.done).length
-  const roadmapPercent = Math.round((completedRoadmapCount / allLessons.length) * 100)
+  const roadmapPercent = allLessons.length > 0 ? Math.round((completedRoadmapCount / allLessons.length) * 100) : 0
   const currentLessonId =
     allLessons.find((l) => !l.done && !l.locked)?.id ?? allLessons[0]?.id ?? null
 

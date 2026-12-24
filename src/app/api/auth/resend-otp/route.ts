@@ -35,7 +35,7 @@ export async function POST(request: Request) {
     }
 
     const latestOtp = await prisma.emailOtp.findFirst({
-      where: { userId: user.id },
+      where: { userId: user.id, purpose: 'ACTIVATION' },
       orderBy: { createdAt: 'desc' },
     })
 
@@ -60,7 +60,7 @@ export async function POST(request: Request) {
 
     await prisma.$transaction([
       prisma.emailOtp.updateMany({
-        where: { userId: user.id, usedAt: null },
+        where: { userId: user.id, purpose: 'ACTIVATION', usedAt: null },
         data: { usedAt: new Date() },
       }),
       prisma.emailOtp.create({
@@ -68,6 +68,7 @@ export async function POST(request: Request) {
           userId: user.id,
           email,
           otpHash,
+          purpose: 'ACTIVATION',
           maxAttempts: OTP_MAX_ATTEMPTS,
           expiresAt,
         },

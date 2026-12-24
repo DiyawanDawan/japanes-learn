@@ -1,0 +1,962 @@
+'use client'
+
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  Clock,
+  Lock,
+  LogOut,
+  RefreshCw,
+  Trash2,
+  X,
+} from 'lucide-react'
+import Link from 'next/link'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  CharsTab,
+  LevelsAndStagesTab,
+  SentencesTab,
+  UsersTab,
+  WordsTab,
+} from './AdminContentTabs'
+import AdminPagination from './AdminPagination'
+import AdminUnitsTab from './AdminUnitsTab'
+import JapanLoading from './JapanLoading'
+import { isValidAdminTab, TAB_ITEMS } from './adminNav'
+import AdminShell from './AdminShell'
+import type {
+  AdminTab,
+  AdminUser,
+  DonationConfigRow,
+  EmailOtpAdminRow,
+  OverviewData,
+  StudyLogAdminRow,
+} from './types'
+
+function WeeklyActivityChart({
+  data,
+}: {
+  data: Array<{ date: string; sessions: number; minutes: number }>
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null)
+
+  useEffect(() => {
+    let active = true
+    let chartInstance: { destroy: () => void } | null = null
+
+    import('chart.js/auto').then(({ default: Chart }) => {
+      if (!active || !canvasRef.current) return
+      chartInstance = new Chart(canvasRef.current, {
+        type: 'bar',
+        data: {
+          labels: data.map((d) =>
+            new Date(`${d.date}T00:00:00Z`).toLocaleDateString('id-ID', {
+              weekday: 'short',
+              day: 'numeric',
+            }),
+          ),
+          datasets: [
+            {
+              label: 'Sesi Belajar',
+              data: data.map((d) => d.sessions),
+              backgroundColor: '#9e2431',
+              borderRadius: 8,
+            },
+            {
+              label: 'Menit Belajar',
+              data: data.map((d) => d.minutes),
+              backgroundColor: '#005e5a',
+              borderRadius: 8,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: 'bottom' },
+          },
+          scales: {
+            y: { beginAtZero: true, ticks: { precision: 0 } },
+          },
+        },
+      })
+    })
+
+    return () => {
+      active = false
+      chartInstance?.destroy()
+    }
+  }, [data])
+
+  return (
+    <div className="h-64 w-full">
+      <canvas ref={canvasRef} />
+    </div>
+  )
+}
+
+function DonationTab({ onNotify }: { onNotify: (msg: string, isError?: boolean) => void }) {
+  const [form, setForm] = useState<DonationConfigRow>({
+    id: 'default',
+    recipient: '',
+    channel: '',
+    supportUrl: '',
+    message: '',
+    isActive: true,
+  })
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [loadError, setLoadError] = useState('')
+
+  useEffect(() => {
+    fetch('/api/admin/donation-config')
+      .then((r) => r.json())
+      .then((json) => {
+        if (!json.ok) {
+          setLoadError(json.message || 'Gagal memuat konfigurasi donasi.')
+          return
+        }
+        if (json.data) {
+          setForm({
+            id: 'default',
+            recipient: json.data.recipient ?? '',
+            channel: json.data.channel ?? '',
+            supportUrl: json.data.supportUrl ?? '',
+            message: json.data.message ?? '',
+            isActive: Boolean(json.data.isActive),
+          })
+        }
+      })
+      .catch(() => setLoadError('Gagal terhubung ke server saat memuat donasi.'))
+      .finally(() => setLoading(false))
+  }, [])
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setSaving(true)
+    try {
+      const res = await fetch('/api/admin/donation-config', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(form),
+      })
+      const json = await res.json()
+      if (res.ok && json.ok) onNotify('Pengaturan donasi tersimpan.')
+      else onNotify(json.message || 'Gagal menyimpan pengaturan donasi.', true)
+    } catch {
+      onNotify('Gagal terhubung ke server.', true)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (loading) return <p className="py-10 text-center text-xs text-[#6f4e56]">Memuat pengaturan donasi...</p>
+  if (loadError) {
+    return (
+      <div className="max-w-xl rounded-2xl border border-red-200 bg-red-50 p-5 text-xs text-red-800">
+        {loadError}
+      </div>
+    )
+  }
+
+  return (
+    <form
+      onSubmit={handleSave}
+      className="max-w-xl rounded-2xl border border-[#f0dce0] bg-white p-6 space-y-4"
+    >
+      <div>
+        <label className="text-xs font-bold text-[#6f4e56]">Nama Penerima</label>
+        <input
+          required
+          value={form.recipient}
+          onChange={(e) => setForm({ ...form, recipient: e.target.value })}
+          className="mt-1 w-full rounded-xl border border-[#e7cdd2] px-3 py-2 text-sm"
+        />
+      </div>
+      <div>
+        <label className="text-xs font-bold text-[#6f4e56]">Kanal Pembayaran</label>
+        <input
+          required
+          value={form.channel}
+          onChange={(e) => setForm({ ...form, channel: e.target.value })}
+          className="mt-1 w-full rounded-xl border border-[#e7cdd2] px-3 py-2 text-sm"
+        />
+      </div>
+      <div>
+        <label className="text-xs font-bold text-[#6f4e56]">URL Dukungan Resmi</label>
+        <input
+          required
+          type="url"
+          value={form.supportUrl}
+          onChange={(e) => setForm({ ...form, supportUrl: e.target.value })}
+          className="mt-1 w-full rounded-xl border border-[#e7cdd2] px-3 py-2 text-sm"
+        />
+      </div>
+      <div>
+        <label className="text-xs font-bold text-[#6f4e56]">Pesan Pendukung</label>
+        <textarea
+          rows={3}
+          value={form.message ?? ''}
+          onChange={(e) => setForm({ ...form, message: e.target.value })}
+          className="mt-1 w-full rounded-xl border border-[#e7cdd2] px-3 py-2 text-sm"
+        />
+      </div>
+      <label className="flex items-center gap-2 text-xs font-semibold text-[#2b171b] cursor-pointer">
+        <input
+          type="checkbox"
+          checked={form.isActive}
+          onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
+        />
+        Tampilkan dukungan aktif di aplikasi
+      </label>
+      <button
+        type="submit"
+        disabled={saving}
+        className="rounded-xl bg-[#9e2431] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#821c27] disabled:opacity-50 cursor-pointer"
+      >
+        {saving ? 'Menyimpan...' : 'Simpan Konfigurasi'}
+      </button>
+    </form>
+  )
+}
+
+function LogsAndOtpTab({ onNotify }: { onNotify: (msg: string, isError?: boolean) => void }) {
+  const [logs, setLogs] = useState<StudyLogAdminRow[]>([])
+  const [modes, setModes] = useState<string[]>([])
+  const [modeFilter, setModeFilter] = useState('')
+  const [logQ, setLogQ] = useState('')
+  const [logPage, setLogPage] = useState(1)
+  const [logLimit, setLogLimit] = useState(20)
+  const [logTotal, setLogTotal] = useState(0)
+  const [logTotalPages, setLogTotalPages] = useState(1)
+  const [otps, setOtps] = useState<EmailOtpAdminRow[]>([])
+  const [otpQ, setOtpQ] = useState('')
+  const [otpPage, setOtpPage] = useState(1)
+  const [otpLimit, setOtpLimit] = useState(20)
+  const [otpTotal, setOtpTotal] = useState(0)
+  const [otpTotalPages, setOtpTotalPages] = useState(1)
+  const [renderedAtMs, setRenderedAtMs] = useState(0)
+  const [loading, setLoading] = useState(true)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    const logParams = new URLSearchParams({
+      page: String(logPage),
+      limit: String(logLimit),
+    })
+    if (modeFilter) logParams.set('mode', modeFilter)
+    if (logQ.trim()) logParams.set('q', logQ.trim())
+    const otpParams = new URLSearchParams({
+      page: String(otpPage),
+      limit: String(otpLimit),
+    })
+    if (otpQ.trim()) otpParams.set('q', otpQ.trim())
+    try {
+      const [lRes, oRes] = await Promise.all([
+        fetch(`/api/admin/study-logs?${logParams.toString()}`).then((r) => r.json()),
+        fetch(`/api/admin/otps?${otpParams.toString()}`).then((r) => r.json()),
+      ])
+      if (lRes.ok) {
+        setLogs(lRes.data ?? [])
+        setModes(lRes.modes ?? [])
+        setLogTotal(lRes.total ?? (lRes.data?.length ?? 0))
+        setLogTotalPages(lRes.totalPages ?? 1)
+      }
+      if (oRes.ok) {
+        setOtps(oRes.data ?? [])
+        setOtpTotal(oRes.total ?? (oRes.data?.length ?? 0))
+        setOtpTotalPages(oRes.totalPages ?? 1)
+      }
+      setRenderedAtMs(Date.now())
+    } catch {
+      onNotify('Gagal memuat riwayat belajar / OTP.', true)
+    } finally {
+      setLoading(false)
+    }
+  }, [modeFilter, logQ, logPage, logLimit, otpQ, otpPage, otpLimit, onNotify])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const cleanupOtps = async () => {
+    if (!window.confirm('Hapus semua OTP email yang sudah terpakai atau kedaluwarsa?')) return
+    try {
+      const res = await fetch('/api/admin/otps', { method: 'DELETE' })
+      const json = await res.json()
+      if (res.ok && json.ok) {
+        onNotify(`${json.deletedCount} OTP lama berhasil dibersihkan.`)
+        load()
+      } else onNotify(json.message || 'Gagal membersihkan OTP.', true)
+    } catch {
+      onNotify('Gagal terhubung ke server.', true)
+    }
+  }
+
+  const deleteLog = async (id: string, label: string) => {
+    if (!window.confirm(`Hapus riwayat belajar "${label}"?`)) return
+    try {
+      const res = await fetch(`/api/admin/study-logs?id=${encodeURIComponent(id)}`, { method: 'DELETE' })
+      const json = await res.json()
+      if (res.ok && json.ok) {
+        onNotify('Riwayat belajar dihapus.')
+        load()
+      } else onNotify(json.message || 'Gagal menghapus log.', true)
+    } catch {
+      onNotify('Gagal terhubung ke server.', true)
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-base font-bold text-[#2b171b]">Riwayat Belajar Terbaru</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              value={logQ}
+              onChange={(e) => {
+                setLogQ(e.target.value)
+                setLogPage(1)
+              }}
+              placeholder="Cari pemain / email / mode..."
+              className="rounded-xl border border-[#e7cdd2] bg-white px-3 py-1.5 text-xs outline-none focus:border-[#9e2431]"
+            />
+            <select
+              value={modeFilter}
+              onChange={(e) => {
+                setModeFilter(e.target.value)
+                setLogPage(1)
+              }}
+              className="rounded-xl border border-[#e7cdd2] bg-white px-3 py-1.5 text-xs"
+            >
+              <option value="">Semua Mode</option>
+              {modes.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+            {(logQ.trim() || modeFilter) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setLogQ('')
+                  setModeFilter('')
+                  setLogPage(1)
+                }}
+                className="rounded-xl bg-[#f4e4e7] px-2.5 py-1.5 text-xs font-semibold text-[#9e2431] hover:bg-[#ecd3d8] cursor-pointer"
+              >
+                Reset
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={load}
+              className="inline-flex items-center gap-1 rounded-xl bg-[#f9eaed] px-3 py-1.5 text-xs font-semibold text-[#6f4e56] cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Refresh
+            </button>
+          </div>
+        </div>
+        <div className="overflow-x-auto rounded-2xl border border-[#f0dce0] bg-white">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-[#f9eaed] text-[#6f4e56] uppercase tracking-wider">
+              <tr>
+                <th className="px-4 py-3">Pemain</th>
+                <th className="px-4 py-3">Mode</th>
+                <th className="px-4 py-3 text-right">Skor / XP</th>
+                <th className="px-4 py-3 text-right">Akurasi</th>
+                <th className="px-4 py-3 text-right">Durasi</th>
+                <th className="px-4 py-3 text-right">Waktu</th>
+                <th className="px-4 py-3 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#f5e6e9]">
+              {loading ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-10 text-center text-[#6f4e56]">
+                    Memuat riwayat belajar...
+                  </td>
+                </tr>
+              ) : logs.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="px-4 py-10 text-center text-[#6f4e56]">
+                    Belum ada riwayat belajar yang cocok dengan filter.
+                  </td>
+                </tr>
+              ) : (
+                logs.map((l) => (
+                <tr key={l.id} className="hover:bg-[#fdf8f9]">
+                  <td className="px-4 py-2.5">
+                    <p className="font-bold text-[#2b171b]">{l.user?.name ?? l.playerKey}</p>
+                    {l.user?.email ? (
+                      <p className="text-[11px] text-[#6f4e56]">{l.user.email}</p>
+                    ) : null}
+                  </td>
+                  <td className="px-4 py-2.5">{l.mode}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums">
+                    {l.score} pts • {l.xpEarned} XP
+                  </td>
+                  <td className="px-4 py-2.5 text-right tabular-nums font-semibold text-[#005e5a]">
+                    {l.accuracy}%
+                  </td>
+                  <td className="px-4 py-2.5 text-right tabular-nums">{l.durationSeconds}s</td>
+                  <td className="px-4 py-2.5 text-right text-[#6f4e56]">
+                    {new Date(l.createdAt).toLocaleString('id-ID', {
+                      dateStyle: 'short',
+                      timeStyle: 'short',
+                    })}
+                  </td>
+                  <td className="px-4 py-2.5 text-right">
+                    <button
+                      type="button"
+                      onClick={() => deleteLog(l.id, `${l.mode} (${l.user?.name ?? l.playerKey})`)}
+                      title="Hapus Riwayat"
+                      className="rounded-xl bg-red-50 px-2.5 py-1.5 text-red-700 hover:bg-red-100 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </td>
+                </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+        <AdminPagination
+          page={logPage}
+          totalPages={logTotalPages}
+          total={logTotal}
+          limit={logLimit}
+          loading={loading}
+          onPageChange={setLogPage}
+          onLimitChange={(n) => {
+            setLogLimit(n)
+            setLogPage(1)
+          }}
+        />
+      </section>
+
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-base font-bold text-[#2b171b]">Audit OTP Email (tanpa hash)</h3>
+            <p className="text-xs text-[#6f4e56]">Menampilkan metadata verifikasi tanpa membocorkan kode atau hash OTP.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              value={otpQ}
+              onChange={(e) => {
+                setOtpQ(e.target.value)
+                setOtpPage(1)
+              }}
+              placeholder="Cari email / tujuan..."
+              className="rounded-xl border border-[#e7cdd2] bg-white px-3 py-1.5 text-xs outline-none focus:border-[#9e2431]"
+            />
+            <button
+            type="button"
+            onClick={cleanupOtps}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#9e2431] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#821c27] cursor-pointer"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            Bersihkan OTP Kedaluwarsa
+          </button>
+          </div>
+        </div>
+        <div className="overflow-x-auto rounded-2xl border border-[#f0dce0] bg-white">
+          <table className="w-full text-left text-xs">
+            <thead className="bg-[#f9eaed] text-[#6f4e56] uppercase tracking-wider">
+              <tr>
+                <th className="px-4 py-3">Email</th>
+                <th className="px-4 py-3">Tujuan</th>
+                <th className="px-4 py-3 text-right">Percobaan</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3 text-right">Kedaluwarsa</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#f5e6e9]">
+              {loading ? (
+                <tr>
+                  <td colSpan={5} className="px-4 py-10 text-center text-[#6f4e56]">
+                    Memuat data OTP...
+                  </td>
+                </tr>
+              ) : otps.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="px-4 py-10 text-center text-[#6f4e56]">
+                    Tidak ada catatan OTP.
+                  </td>
+                </tr>
+              ) : (
+                otps.map((o) => {
+                const expired = renderedAtMs > 0 && new Date(o.expiresAt).getTime() < renderedAtMs
+                return (
+                  <tr key={o.id}>
+                    <td className="px-4 py-2.5 font-semibold">{o.email}</td>
+                    <td className="px-4 py-2.5">{o.purpose === 'RESET_PASSWORD' ? 'Reset Password' : 'Aktivasi Akun'}</td>
+                    <td className="px-4 py-2.5 text-right tabular-nums">
+                      {o.attempts}/{o.maxAttempts}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                          o.usedAt
+                            ? 'bg-[#005e5a]/10 text-[#005e5a]'
+                            : expired
+                              ? 'bg-gray-100 text-gray-600'
+                              : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {o.usedAt ? 'Terpakai' : expired ? 'Kedaluwarsa' : 'Aktif'}
+                      </span>
+                    </td>
+                    <td className="px-4 py-2.5 text-right text-[#6f4e56]">
+                      {new Date(o.expiresAt).toLocaleString('id-ID', {
+                        dateStyle: 'short',
+                        timeStyle: 'short',
+                      })}
+                    </td>
+                  </tr>
+                )
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+        <AdminPagination
+          page={otpPage}
+          totalPages={otpTotalPages}
+          total={otpTotal}
+          limit={otpLimit}
+          loading={loading}
+          onPageChange={setOtpPage}
+          onLimitChange={(n) => {
+            setOtpLimit(n)
+            setOtpPage(1)
+          }}
+        />
+      </section>
+    </div>
+  )
+}
+
+export default function AdminDashboard() {
+  const [authLoading, setAuthLoading] = useState(true)
+  const [adminUser, setAdminUser] = useState<AdminUser | null>(null)
+  const [deniedMessage, setDeniedMessage] = useState('')
+  const [tab, setTab] = useState<AdminTab>(() => {
+    if (typeof window === 'undefined') return 'overview'
+    const qp = new URLSearchParams(window.location.search).get('tab')
+    return isValidAdminTab(qp) ? qp : 'overview'
+  })
+  const [overview, setOverview] = useState<OverviewData | null>(null)
+  const [overviewLoading, setOverviewLoading] = useState(false)
+  const [overviewError, setOverviewError] = useState('')
+  const [toast, setToast] = useState<{ msg: string; isError?: boolean } | null>(null)
+  const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+
+  const [loginEmail, setLoginEmail] = useState('')
+  const [loginPassword, setLoginPassword] = useState('')
+  const [loginLoading, setLoginLoading] = useState(false)
+  const [loginError, setLoginError] = useState('')
+
+  const notify = useCallback((msg: string, isError = false) => {
+    setToast({ msg, isError })
+    window.setTimeout(() => {
+      setToast((prev) => (prev?.msg === msg ? null : prev))
+    }, isError ? 5000 : 3200)
+  }, [])
+
+  const handleSelectTab = useCallback((nextTab: AdminTab) => {
+    setTab(nextTab)
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href)
+      url.searchParams.set('tab', nextTab)
+      window.history.replaceState({}, '', url.toString())
+    }
+  }, [])
+
+  const loadOverview = useCallback(async () => {
+    setOverviewLoading(true)
+    setOverviewError('')
+    try {
+      const res = await fetch('/api/admin/overview')
+      const json = await res.json()
+      if (json.ok) {
+        setOverview(json)
+        setDeniedMessage('')
+      } else if (res.status === 403 || res.status === 401) {
+        setDeniedMessage(json.message || 'Akses ditolak.')
+      } else {
+        setOverviewError(json.message || 'Gagal memuat ringkasan dashboard.')
+      }
+    } catch {
+      setOverviewError('Gagal terhubung ke server. Periksa koneksi Anda.')
+    } finally {
+      setOverviewLoading(false)
+    }
+  }, [])
+
+  const checkSession = useCallback(async () => {
+    setAuthLoading(true)
+    try {
+      const res = await fetch('/api/auth/me')
+      const json = await res.json()
+      if (json.ok && json.user) {
+        setAdminUser(json.user)
+        if (json.user.role === 'SUPER_ADMIN') {
+          setDeniedMessage('')
+          await loadOverview()
+        } else {
+          setDeniedMessage('Akun Anda bukan Super Admin.')
+        }
+      } else {
+        setAdminUser(null)
+      }
+    } finally {
+      setAuthLoading(false)
+    }
+  }, [loadOverview])
+
+  useEffect(() => {
+    checkSession()
+  }, [checkSession])
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setLoginError('')
+    setLoginLoading(true)
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: loginEmail, password: loginPassword }),
+      })
+      const json = await res.json()
+      if (!res.ok || !json.ok) {
+        setLoginError(json.message || 'Gagal masuk.')
+      } else {
+        await checkSession()
+      }
+    } catch {
+      setLoginError('Gagal terhubung ke server.')
+    } finally {
+      setLoginLoading(false)
+    }
+  }
+
+  const handleLogout = async () => {
+    await fetch('/api/auth/logout', { method: 'POST' })
+    setAdminUser(null)
+    setOverview(null)
+    setDeniedMessage('')
+  }
+
+  if (authLoading) {
+    return (
+      <JapanLoading
+        variant="fullscreen"
+        message="Memverifikasi sesi Super Admin..."
+        submessage="読み込み中 • ひらがな道場"
+      />
+    )
+  }
+
+  if (!adminUser || adminUser.role !== 'SUPER_ADMIN' || deniedMessage) {
+    return (
+      <div className="min-h-screen bg-washi flex items-center justify-center p-4">
+        <div className="w-full max-w-md rounded-3xl bg-[#fffafb] p-7 shadow-[0_24px_60px_-20px_rgba(74,18,25,0.28)] border border-[#f0dce0] space-y-5">
+          <div className="flex items-center gap-3">
+            <span className="w-11 h-11 rounded-2xl bg-[#9e2431] text-white flex items-center justify-center">
+              <Lock className="w-5 h-5" />
+            </span>
+            <div>
+              <p className="text-[11px] font-bold uppercase tracking-widest text-[#9e2431]">
+                ひらがな道場 • Panel Kontrol
+              </p>
+              <h1 className="text-xl font-bold text-[#2b171b]">Dashboard Super Admin</h1>
+            </div>
+          </div>
+
+          {adminUser && adminUser.role !== 'SUPER_ADMIN' ? (
+            <div className="space-y-4">
+              <div className="rounded-2xl bg-red-50 border border-red-200 p-4 text-xs text-red-800 space-y-1">
+                <p className="font-bold">Akses Ditolak (403)</p>
+                <p>
+                  Anda masuk sebagai <strong>{adminUser.email}</strong> dengan role{' '}
+                  <strong>{adminUser.role}</strong>. Hanya akun <strong>SUPER_ADMIN</strong> yang
+                  dapat mengakses dashboard ini.
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#9e2431] px-4 py-2.5 text-xs font-bold text-white cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  Keluar &amp; Ganti Akun
+                </button>
+                <Link
+                  href="/"
+                  className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#f9eaed] px-4 py-2.5 text-xs font-bold text-[#6f4e56]"
+                >
+                  Beranda
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={handleLogin} className="space-y-3.5">
+              {loginError ? (
+                <p className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
+                  {loginError}
+                </p>
+              ) : null}
+              <div>
+                <label className="text-xs font-bold text-[#6f4e56]">Email Super Admin</label>
+                <input
+                  type="email"
+                  required
+                  value={loginEmail}
+                  onChange={(e) => setLoginEmail(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-[#e7cdd2] bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#9e2431]"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-[#6f4e56]">Password</label>
+                <input
+                  type="password"
+                  required
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-[#e7cdd2] bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#9e2431]"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={loginLoading}
+                className="w-full rounded-xl bg-[#9e2431] py-2.5 text-sm font-bold text-white hover:bg-[#821c27] disabled:opacity-50 cursor-pointer"
+              >
+                {loginLoading ? 'Memproses...' : 'Masuk ke Super Admin'}
+              </button>
+              <Link
+                href="/"
+                className="flex items-center justify-center gap-1.5 text-xs font-semibold text-[#6f4e56] hover:text-[#9e2431]"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Kembali ke AwanJapan
+              </Link>
+            </form>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  const m = overview?.metrics
+  const activeTabInfo = TAB_ITEMS.find((t) => t.id === tab)
+
+  return (
+    <>
+      {toast ? (
+        <div
+          role={toast.isError ? 'alert' : 'status'}
+          className={`fixed bottom-5 right-5 z-50 flex items-center gap-2.5 max-w-sm rounded-2xl px-4 py-3 text-xs font-bold shadow-lg ${
+            toast.isError ? 'bg-red-700 text-white' : 'bg-[#005e5a] text-white'
+          }`}
+        >
+          {toast.isError ? (
+            <AlertCircle className="w-4 h-4 shrink-0" />
+          ) : (
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+          )}
+          <span className="flex-1">{toast.msg}</span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            aria-label="Tutup notifikasi"
+            className="opacity-80 hover:opacity-100 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      ) : null}
+
+      <AdminShell
+        activeTab={tab}
+        title={activeTabInfo?.label ?? 'Ringkasan'}
+        subtitle={activeTabInfo?.hint}
+        adminEmail={adminUser.email}
+        onSelectTab={handleSelectTab}
+        onLogout={handleLogout}
+        headerActions={
+          tab === 'overview' ? (
+            <button
+              type="button"
+              onClick={loadOverview}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-[#e7cdd2] px-3.5 py-2 text-xs font-bold text-[#6f4e56] cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${overviewLoading ? 'animate-spin' : ''}`} />
+              Muat Ulang
+            </button>
+          ) : undefined
+        }
+      >
+
+          {tab === 'overview' && overviewError && (
+            <div className="rounded-2xl border border-red-200 bg-red-50 p-5 flex items-center justify-between gap-3 text-xs text-red-800">
+              <span>{overviewError}</span>
+              <button
+                type="button"
+                onClick={loadOverview}
+                className="rounded-xl bg-white px-3 py-1.5 font-bold text-red-800 border border-red-200 cursor-pointer"
+              >
+                Coba Lagi
+              </button>
+            </div>
+          )}
+
+          {tab === 'overview' && overview && m ? (
+            <div className="space-y-5">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+                {[
+                  {
+                    label: 'Total Pengguna',
+                    value: m.totalUsers,
+                    sub: `${m.verifiedUsers} aktif • ${m.superAdmins} admin`,
+                  },
+                  {
+                    label: 'Sesi Belajar',
+                    value: m.totalStudySessions,
+                    sub: `${m.totalStudyMinutes} menit • ${m.avgAccuracy}% akurasi`,
+                  },
+                  {
+                    label: 'Total XP Global',
+                    value: m.totalXp.toLocaleString('id-ID'),
+                    sub: `${m.totalProgress} profil (${m.guestProgress} guest)`,
+                  },
+                  {
+                    label: 'Isi Materi',
+                    value: `${m.totalChars} Huruf`,
+                    sub: `${m.totalWords} kata • ${m.totalSentences} kalimat • ${m.totalLevels} Lv`,
+                  },
+                ].map((card) => (
+                  <div
+                    key={card.label}
+                    className="rounded-3xl bg-[#fffafb] border border-[#f0dce0] p-4 shadow-sm"
+                  >
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#6f4e56]">
+                      {card.label}
+                    </p>
+                    <p className="mt-1 text-2xl font-extrabold text-[#2b171b] tabular-nums">
+                      {card.value}
+                    </p>
+                    <p className="mt-1 text-[11px] text-[#6f4e56]">{card.sub}</p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+                <div className="xl:col-span-2 rounded-3xl bg-[#fffafb] border border-[#f0dce0] p-5 shadow-sm space-y-3">
+                  <h2 className="text-sm font-bold text-[#2b171b]">Aktivitas 7 Hari Terakhir</h2>
+                  <WeeklyActivityChart data={overview.dailyTrend} />
+                </div>
+                <div className="rounded-3xl bg-[#fffafb] border border-[#f0dce0] p-5 shadow-sm space-y-3">
+                  <h2 className="text-sm font-bold text-[#2b171b]">Mode Terpopuler</h2>
+                  <div className="space-y-2.5">
+                    {overview.topModes.length === 0 ? (
+                      <p className="text-xs text-[#6f4e56]">Belum ada sesi tercatat.</p>
+                    ) : (
+                      overview.topModes.map((mode) => (
+                        <div
+                          key={mode.mode}
+                          className="rounded-2xl bg-[#f9eaed] px-3.5 py-2.5 flex items-center justify-between text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-bold text-[#2b171b] truncate">{mode.mode}</p>
+                            <p className="text-[11px] text-[#6f4e56]">{mode.minutes} menit</p>
+                          </div>
+                          <div className="text-right tabular-nums shrink-0">
+                            <p className="font-bold text-[#9e2431]">{mode.sessions} sesi</p>
+                            <p className="text-[11px] text-[#005e5a]">{mode.avgAccuracy}%</p>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                <div className="rounded-3xl bg-[#fffafb] border border-[#f0dce0] p-5 shadow-sm space-y-3">
+                  <h2 className="text-sm font-bold text-[#2b171b]">Pengguna Terbaru</h2>
+                  <div className="space-y-2">
+                    {overview.recentUsers.length === 0 ? (
+                      <p className="text-xs text-[#6f4e56]">Belum ada pengguna terdaftar.</p>
+                    ) : (
+                      overview.recentUsers.map((u) => (
+                        <div
+                          key={u.id}
+                          className="rounded-2xl bg-[#fdf4f5] px-3.5 py-2.5 flex items-center justify-between text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-bold text-[#2b171b] truncate">{u.name}</p>
+                            <p className="text-[11px] text-[#6f4e56] truncate">{u.email}</p>
+                          </div>
+                          <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#9e2431] tabular-nums">
+                            {u.progress?.xp ?? 0} XP
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+
+                <div className="rounded-3xl bg-[#fffafb] border border-[#f0dce0] p-5 shadow-sm space-y-3">
+                  <h2 className="text-sm font-bold text-[#2b171b]">Aktivitas Sesi Terbaru</h2>
+                  <div className="space-y-2">
+                    {overview.recentLogs.length === 0 ? (
+                      <p className="text-xs text-[#6f4e56]">Belum ada sesi belajar tercatat.</p>
+                    ) : (
+                      overview.recentLogs.map((l) => (
+                        <div
+                          key={l.id}
+                          className="rounded-2xl bg-[#fdf4f5] px-3.5 py-2.5 flex items-center justify-between text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-bold text-[#2b171b] truncate">{l.mode}</p>
+                            <p className="text-[11px] text-[#6f4e56] truncate flex items-center gap-1">
+                              <Clock className="w-3 h-3" />
+                              {l.playerLabel} • {l.durationSeconds}s
+                            </p>
+                          </div>
+                          <span className="font-bold text-[#005e5a] tabular-nums shrink-0">
+                            {l.accuracy}% • {l.score} pts
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {tab === 'units' && <AdminUnitsTab key="learn" mode="learn" onNotify={notify} />}
+          {tab === 'games' && <AdminUnitsTab key="game" mode="game" onNotify={notify} />}
+          {tab === 'users' && <UsersTab currentAdminId={adminUser.id} onNotify={notify} />}
+          {tab === 'chars' && <CharsTab onNotify={notify} />}
+          {tab === 'words' && <WordsTab onNotify={notify} />}
+          {tab === 'levels' && <LevelsAndStagesTab onNotify={notify} />}
+          {tab === 'sentences' && <SentencesTab onNotify={notify} />}
+          {tab === 'donation' && <DonationTab onNotify={notify} />}
+          {tab === 'logs' && <LogsAndOtpTab onNotify={notify} />}
+      </AdminShell>
+    </>
+  )
+}

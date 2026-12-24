@@ -65,6 +65,53 @@
   }
 }
 
+@keyframes ensoRotate {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes sakuraDrift {
+  0% {
+    opacity: 0;
+    transform: translate(-10px, -18px) rotate(0deg) scale(0.9);
+  }
+  20% {
+    opacity: 0.75;
+  }
+  80% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(22px, 56px) rotate(130deg) scale(0.7);
+  }
+}
+
+@keyframes brushSlide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+.animate-enso-rotate {
+  animation: ensoRotate 2.8s linear infinite;
+}
+
+.animate-sakura-drift {
+  animation: sakuraDrift 4.4s ease-in-out infinite;
+}
+
+.animate-brush-slide {
+  animation: brushSlide 1.5s ease-in-out infinite;
+}
+
 .animate-pop-shrink-fade {
   animation: popShrinkFade 2.5s cubic-bezier(0.25, 0.8, 0.25, 1) forwards;
 }

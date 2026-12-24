@@ -32,12 +32,57 @@ export interface GameStageItem {
   questionCount: number
 }
 
+export interface LearningUnitItemConfig {
+  id: string
+  sectionKey: string
+  stepNumber: number
+  title: string
+  subtitle: string
+  materialNotes: string | null
+  contentType?: string
+  contentTypes?: string[]
+  groups: string[]
+  iconKey: string
+  minUnlockedLevel: number
+  totalParts: number
+  partLabels: string[]
+  order: number
+}
+
+export interface LearningSectionConfig {
+  id: string
+  sectionNumber: number
+  title: string
+  subtitle: string
+  accentColor: string
+  order: number
+}
+
+export interface LearningUnitConfig {
+  id: string
+  sectionId: string | null
+  sectionNumber: number | null
+  sectionTitle: string | null
+  unitNumber: number
+  jpTag: string
+  title: string
+  subtitle: string
+  guidebookText: string | null
+  accentColor: string
+  kind?: string
+  sequentialLock?: boolean
+  order: number
+  items: LearningUnitItemConfig[]
+}
+
 // All game data is loaded dynamically from the server (/api/game-data -> Supabase PostgreSQL)
 export const HIRAGANA_CHARS: HiraganaCharItem[] = []
 export const DAKUTEN_CHARS: HiraganaCharItem[] = []
 export const HIRAGANA_WORDS: HiraganaWordItem[] = []
 export const LEVEL_CONFIG: Record<number, LevelConfigItem> = {}
 export const LEVEL1_STAGES: GameStageItem[] = []
+export const LEARNING_SECTIONS: LearningSectionConfig[] = []
+export const LEARNING_UNITS: LearningUnitConfig[] = []
 export const ROMAJI_MAP: Record<string, string> = {}
 
 /**
@@ -107,6 +152,8 @@ export function applyRemoteGameData(remote: {
   hiraganaWords?: HiraganaWordItem[]
   level1Stages?: GameStageItem[]
   levelConfig?: Record<number, LevelConfigItem>
+  learningSections?: LearningSectionConfig[]
+  learningUnits?: LearningUnitConfig[]
   romajiMap?: Record<string, string>
 }) {
   if (Array.isArray(remote.hiraganaChars)) {
@@ -120,6 +167,12 @@ export function applyRemoteGameData(remote: {
   }
   if (Array.isArray(remote.level1Stages)) {
     LEVEL1_STAGES.splice(0, LEVEL1_STAGES.length, ...remote.level1Stages)
+  }
+  if (Array.isArray(remote.learningSections)) {
+    LEARNING_SECTIONS.splice(0, LEARNING_SECTIONS.length, ...remote.learningSections)
+  }
+  if (Array.isArray(remote.learningUnits)) {
+    LEARNING_UNITS.splice(0, LEARNING_UNITS.length, ...remote.learningUnits)
   }
   if (remote.levelConfig && Object.keys(remote.levelConfig).length > 0) {
     Object.assign(LEVEL_CONFIG, remote.levelConfig)

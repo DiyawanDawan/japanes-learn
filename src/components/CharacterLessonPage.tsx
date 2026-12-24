@@ -2,7 +2,7 @@
 
 import { ArrowLeft, Trash2, Volume2, Zap } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { HIRAGANA_CHARS } from '../data/hiraganaData'
+import { DAKUTEN_CHARS, HIRAGANA_CHARS } from '../data/hiraganaData'
 import { HIRAGANA_STROKES } from '../data/hiraganaStrokes'
 import { incrementCharMastery, loadCharMastery } from '../utils/charMastery'
 import {
@@ -30,16 +30,25 @@ interface LessonStep {
 
 interface CharacterLessonPageProps {
   playerKey: string
-  onCompleteLesson: (score: number, xpEarned: number) => void
+  useDakuten?: boolean
+  onCompleteLesson: (
+    score: number,
+    xpEarned: number,
+    updatedMastery?: Record<string, number>,
+  ) => void
   onBackToChart: () => void
 }
 
-function buildLessonSteps(playerKey: string): {
+function buildLessonSteps(
+  playerKey: string,
+  useDakuten = false,
+): {
   steps: LessonStep[]
   practicedChars: string[]
 } {
   const mastery = loadCharMastery(playerKey)
-  const pool = [...HIRAGANA_CHARS].sort(
+  const sourceChars = useDakuten && DAKUTEN_CHARS.length > 0 ? DAKUTEN_CHARS : HIRAGANA_CHARS
+  const pool = [...sourceChars].sort(
     (a, b) => (mastery[a.char] ?? 0) - (mastery[b.char] ?? 0),
   )
   const focus = pool.slice(0, 8).sort(() => Math.random() - 0.5).slice(0, 5)
@@ -47,7 +56,8 @@ function buildLessonSteps(playerKey: string): {
   const steps: LessonStep[] = []
 
   focus.forEach((target, i) => {
-    const others = HIRAGANA_CHARS.filter((c) => c.char !== target.char)
+    const others = sourceChars
+      .filter((c) => c.char !== target.char)
       .sort(() => Math.random() - 0.5)
       .slice(0, 3)
     steps.push({
@@ -72,10 +82,12 @@ function buildLessonSteps(playerKey: string): {
 
 function CharacterLessonPage({
   playerKey,
+  useDakuten = false,
   onCompleteLesson,
   onBackToChart,
 }: CharacterLessonPageProps) {
-  const [lesson] = useState(() => buildLessonSteps(playerKey))
+  const [dakutenMode, setDakutenMode] = useState(useDakuten)
+  const [lesson, setLesson] = useState(() => buildLessonSteps(playerKey, useDakuten))
   const [idx, setIdx] = useState(0)
   const [combo, setCombo] = useState(0)
   const [score, setScore] = useState(0)
@@ -297,9 +309,9 @@ function CharacterLessonPage({
   const handleNext = async () => {
     const nextIdx = idx + 1
     if (nextIdx >= lesson.steps.length) {
-      incrementCharMastery(playerKey, lesson.practicedChars, 35)
+      const updatedMastery = incrementCharMastery(playerKey, lesson.practicedChars, 35)
       const xpEarned = 30
-      onCompleteLesson(score, xpEarned)
+      onCompleteLesson(score, xpEarned, updatedMastery)
       try {
         await fetch('/api/study-logs', {
           method: 'POST',
@@ -382,6 +394,50 @@ function CharacterLessonPage({
           {combo}
         </span>
       </div>
+
+      {/* Mode Switch: Gojūon vs Dakuten */}
+      {DAKUTEN_CHARS.length > 0 && (
+        <div className="flex items-center justify-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              if (!dakutenMode) return
+              setDakutenMode(false)
+              setLesson(buildLessonSteps(playerKey, false))
+              setIdx(0)
+              setCombo(0)
+              setScore(0)
+              setChecked(false)
+            }}
+            className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
+              !dakutenMode
+                ? 'bg-[#9e2431] text-white'
+                : 'bg-[#f9eaed] text-[#6f4e56] hover:bg-[#f2d6dc]'
+            }`}
+          >
+            Gojūon ({HIRAGANA_CHARS.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (dakutenMode) return
+              setDakutenMode(true)
+              setLesson(buildLessonSteps(playerKey, true))
+              setIdx(0)
+              setCombo(0)
+              setScore(0)
+              setChecked(false)
+            }}
+            className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition cursor-pointer ${
+              dakutenMode
+                ? 'bg-[#9e2431] text-white'
+                : 'bg-[#f9eaed] text-[#6f4e56] hover:bg-[#f2d6dc]'
+            }`}
+          >
+            Dakuten ({DAKUTEN_CHARS.length})
+          </button>
+        </div>
+      )}
 
       {/* Exercise Card */}
       <div className="bg-[#fffafb] rounded-3xl p-6 sm:p-8 shadow-[0_20px_50px_-15px_rgba(158,36,49,0.16)] space-y-6">

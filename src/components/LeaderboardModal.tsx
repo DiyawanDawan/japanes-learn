@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react'
 interface LeaderItem {
   rank: number
   playerKey: string
+  isCurrentUser?: boolean
   playerName: string
   totalScore: number
   xp: number
@@ -38,7 +39,7 @@ function LeaderboardModal({ playerKey, onClose }: LeaderboardModalProps) {
     setLoading(true)
     try {
       const [lbRes, logRes] = await Promise.all([
-        fetch('/api/leaderboard').then((r) => r.json()),
+        fetch(`/api/leaderboard?playerKey=${encodeURIComponent(playerKey)}`).then((r) => r.json()),
         fetch(`/api/study-logs?playerKey=${encodeURIComponent(playerKey)}`).then((r) => r.json()),
       ])
 
@@ -130,7 +131,7 @@ function LeaderboardModal({ playerKey, onClose }: LeaderboardModalProps) {
               </p>
             ) : (
               leaders.map((item) => {
-                const isMe = item.playerKey === playerKey
+                const isMe = Boolean(item.isCurrentUser || item.playerKey === playerKey)
                 return (
                   <div
                     key={item.playerKey}

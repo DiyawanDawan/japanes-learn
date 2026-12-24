@@ -27,15 +27,18 @@ export async function POST(request: Request) {
 
     const user = await prisma.user.findUnique({ where: { email } })
     if (!user) {
-      return NextResponse.json(
-        { ok: false, message: 'Email tidak terdaftar.' },
-        { status: 404 },
-      )
+      // Return generic success response to prevent email enumeration
+      return NextResponse.json({
+        ok: true,
+        email,
+        cooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS,
+        message: 'Jika email terdaftar, kode OTP reset password telah dikirim.',
+      })
     }
 
     // Cooldown check (60s) to prevent spam on both initial & resend requests
     const latestOtp = await prisma.emailOtp.findFirst({
-      where: { userId: user.id },
+      where: { userId: user.id, purpose: 'RESET_PASSWORD' },
       orderBy: { createdAt: 'desc' },
     })
 
@@ -60,7 +63,7 @@ export async function POST(request: Request) {
 
     await prisma.$transaction([
       prisma.emailOtp.updateMany({
-        where: { userId: user.id, usedAt: null },
+        where: { userId: user.id, purpose: 'RESET_PASSWORD', usedAt: null },
         data: { usedAt: new Date() },
       }),
       prisma.emailOtp.create({
@@ -68,6 +71,7 @@ export async function POST(request: Request) {
           userId: user.id,
           email,
           otpHash,
+          purpose: 'RESET_PASSWORD',
           maxAttempts: OTP_MAX_ATTEMPTS,
           expiresAt,
         },

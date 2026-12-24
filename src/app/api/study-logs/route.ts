@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { getSessionUser, verifySameOrigin } from '@/lib/auth'
+import { getSessionUser, isReservedUserPlayerKey, verifySameOrigin } from '@/lib/auth'
 import prisma from '@/lib/prisma'
 
 function computeDailyStreak(dates: Date[]): number {
@@ -36,6 +36,13 @@ export async function GET(request: Request) {
 
     if (!playerKey) {
       return NextResponse.json({ ok: false, message: 'playerKey wajib diisi.' }, { status: 400 })
+    }
+
+    if (!session && isReservedUserPlayerKey(playerKey)) {
+      return NextResponse.json(
+        { ok: false, message: 'Silakan masuk untuk melihat riwayat akun ini.' },
+        { status: 403 },
+      )
     }
 
     const whereClause = session
@@ -84,11 +91,62 @@ export async function GET(request: Request) {
         stat.sessions > 0 ? Math.round(stat.accuracySum / stat.sessions) : 0,
     }))
 
+    // Build 28-day activity heatmap (oldest -> today) & 4-week accuracy trend
+    const map28 = new Map<string, number>()
+    for (let i = 27; i >= 0; i -= 1) {
+      const key = new Date(Date.now() - i * 86400000).toISOString().slice(0, 10)
+      map28.set(key, 0)
+    }
+    const weekBuckets = [
+      { sum: 0, count: 0 },
+      { sum: 0, count: 0 },
+      { sum: 0, count: 0 },
+      { sum: 0, count: 0 },
+    ]
+    const nowMs = Date.now()
+    for (const log of logs) {
+      const key = new Date(log.createdAt).toISOString().slice(0, 10)
+      if (map28.has(key)) {
+        map28.set(key, (map28.get(key) ?? 0) + 1)
+      }
+      const daysAgo = Math.floor((nowMs - new Date(log.createdAt).getTime()) / 86400000)
+      if (daysAgo >= 0 && daysAgo < 28) {
+        const weekIdx = 3 - Math.floor(daysAgo / 7)
+        weekBuckets[weekIdx].sum += log.accuracy
+        weekBuckets[weekIdx].count += 1
+      }
+    }
+    const heatmap28 = Array.from(map28.values())
+    const weeklyTrend = weekBuckets.map((b) =>
+      b.count > 0 ? Math.round(b.sum / b.count) : 0,
+    )
+
+    const modeMap = new Map<string, { sessions: number; accuracySum: number; bestScore: number }>()
+    for (const log of logs) {
+      const cur = modeMap.get(log.mode) ?? { sessions: 0, accuracySum: 0, bestScore: 0 }
+      cur.sessions += 1
+      cur.accuracySum += log.accuracy
+      if (log.score > cur.bestScore) cur.bestScore = log.score
+      modeMap.set(log.mode, cur)
+    }
+    const modeStats = Array.from(modeMap.entries())
+      .map(([mode, stat]) => ({
+        mode,
+        sessions: stat.sessions,
+        avgAccuracy: Math.round(stat.accuracySum / stat.sessions),
+        bestScore: stat.bestScore,
+      }))
+      .sort((a, b) => b.sessions - a.sessions)
+      .slice(0, 6)
+
     return NextResponse.json({
       ok: true,
       streakDays,
       totalDurationSeconds,
       dailyStats,
+      heatmap28,
+      weeklyTrend,
+      modeStats,
       logs: logs.slice(0, 10),
     })
   } catch (error: unknown) {
@@ -107,19 +165,49 @@ export async function POST(request: Request) {
     const body = await request.json()
     const playerKey = session
       ? `user-${session.email}`
-      : String(body.playerKey || '').trim()
+      : String(body.playerKey || '').trim().slice(0, 80)
 
     if (!playerKey) {
       return NextResponse.json({ ok: false, message: 'playerKey wajib diisi.' }, { status: 400 })
     }
 
+    if (!session && isReservedUserPlayerKey(playerKey)) {
+      return NextResponse.json(
+        { ok: false, message: 'Silakan masuk untuk menyimpan riwayat akun ini.' },
+        { status: 403 },
+      )
+    }
+
     const mode = String(body.mode || 'Latihan').trim().slice(0, 60)
-    const score = Math.max(0, Math.round(Number(body.score) || 0))
+    const score = Math.max(0, Math.min(100000, Math.round(Number(body.score) || 0)))
+    const xpEarned = Math.max(0, Math.min(5000, Math.round(Number(body.xpEarned) || 0)))
     const accuracy = Math.max(0, Math.min(100, Math.round(Number(body.accuracy ?? 100))))
     const durationSeconds = Math.max(
       0,
       Math.min(86400, Math.round(Number(body.durationSeconds) || 0)),
     )
+
+    const clientEventId =
+      typeof body.clientEventId === 'string' && body.clientEventId.trim()
+        ? body.clientEventId.trim().slice(0, 100)
+        : null
+
+    if (clientEventId) {
+      const existing = await prisma.studyLog.findUnique({
+        where: { clientEventId },
+      })
+      if (existing) {
+        return NextResponse.json({ ok: true, deduplicated: true, data: existing })
+      }
+    }
+
+    let createdAt: Date | undefined
+    if (typeof body.createdAt === 'string' && body.createdAt.trim()) {
+      const parsed = new Date(body.createdAt)
+      if (!Number.isNaN(parsed.getTime()) && parsed.getTime() <= Date.now() + 5 * 60 * 1000) {
+        createdAt = parsed
+      }
+    }
 
     const created = await prisma.studyLog.create({
       data: {
@@ -127,8 +215,11 @@ export async function POST(request: Request) {
         userId: session ? session.userId : null,
         mode,
         score,
+        xpEarned,
         accuracy,
         durationSeconds,
+        ...(clientEventId ? { clientEventId } : {}),
+        ...(createdAt ? { createdAt } : {}),
       },
     })
 

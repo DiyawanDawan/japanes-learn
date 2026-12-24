@@ -1,6 +1,6 @@
-import { ArrowLeft, PenTool, Play, Volume2 } from 'lucide-react'
+import { ArrowLeft, PenTool, Play, Volume2, Zap } from 'lucide-react'
 import { useState } from 'react'
-import { DAKUTEN_CHARS, HIRAGANA_CHARS } from '../data/hiraganaData'
+import { DAKUTEN_CHARS, HIRAGANA_CHARS, HIRAGANA_WORDS } from '../data/hiraganaData'
 import { HIRAGANA_MNEMONICS } from '../data/hiraganaMnemonics'
 import { loadCharMastery } from '../utils/charMastery'
 import { speakJapanese } from '../utils/sound'
@@ -52,11 +52,10 @@ function GojuonChart({
               setActiveTab('basic')
               setSelectedItem(HIRAGANA_CHARS[0])
             }}
-            className={`px-3 sm:px-4 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-              activeTab === 'basic'
+            className={`px-3 sm:px-4 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${activeTab === 'basic'
                 ? 'bg-[#9e2431] text-white'
                 : 'text-[#6f4e56] hover:bg-[#f9eaed]'
-            }`}
+              }`}
           >
             46 Huruf Dasar
           </button>
@@ -66,11 +65,10 @@ function GojuonChart({
               setActiveTab('dakuten')
               setSelectedItem(DAKUTEN_CHARS[0])
             }}
-            className={`px-3 sm:px-4 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-              activeTab === 'dakuten'
+            className={`px-3 sm:px-4 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${activeTab === 'dakuten'
                 ? 'bg-[#c83e37] text-white'
                 : 'text-[#6f4e56] hover:bg-[#f9eaed]'
-            }`}
+              }`}
           >
             Dakuten (が〜ぽ)
           </button>
@@ -101,6 +99,34 @@ function GojuonChart({
           )}
 
           <div className="flex flex-col gap-2.5 pt-1">
+            {(() => {
+              const examples = HIRAGANA_WORDS.filter(
+                (w) =>
+                  w.word.includes(selectedItem.char) ||
+                  (Array.isArray(w.chars) && w.chars.includes(selectedItem.char)),
+              ).slice(0, 3)
+              if (examples.length === 0) return null
+              return (
+                <div className="text-left bg-[#f9eaed] rounded-2xl p-3 space-y-1.5">
+                  <p className="text-[11px] font-bold text-[#9e2431]">
+                    Contoh Kata dengan {selectedItem.char}
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {examples.map((w) => (
+                      <button
+                        key={w.word}
+                        type="button"
+                        onClick={() => speakJapanese(w.word)}
+                        className="px-2.5 py-1 rounded-full bg-white text-[11px] font-semibold text-[#2b171b] hover:bg-[#f2d6dc] transition cursor-pointer"
+                      >
+                        {w.word} ({w.romaji}) • {w.meaningId}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )
+            })()}
+
             <button
               type="button"
               onClick={() => speakJapanese(selectedItem.char)}
@@ -110,14 +136,23 @@ function GojuonChart({
               <span>Dengar Suara</span>
             </button>
 
-            {activeTab === 'basic' && (
+            <button
+              type="button"
+              onClick={() => onPracticeWrite(selectedItem.char)}
+              className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-[#f9eaed] hover:bg-[#f2d6dc] text-[#2b171b] text-sm font-semibold transition cursor-pointer"
+            >
+              <PenTool className="w-4 h-4" />
+              <span>Latih Menulis</span>
+            </button>
+
+            {onStartCharacterLesson && (
               <button
                 type="button"
-                onClick={() => onPracticeWrite(selectedItem.char)}
+                onClick={onStartCharacterLesson}
                 className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-[#9e2431] hover:bg-[#821c27] text-white text-sm font-semibold shadow-sm transition cursor-pointer"
               >
-                <PenTool className="w-4 h-4" />
-                <span>Latih Menulis</span>
+                <Zap className="w-4 h-4" />
+                <span>Challenge Huruf {selectedItem.char}</span>
               </button>
             )}
           </div>
@@ -125,11 +160,11 @@ function GojuonChart({
 
         {/* Character Grid */}
         <div className="lg:col-span-8 bg-[#fffafb] rounded-3xl p-5 sm:p-6 shadow-[0_20px_50px_-15px_rgba(158,36,49,0.16)] space-y-4">
-          {activeTab === 'basic' && onStartCharacterLesson && (
+          {onStartCharacterLesson && (
             <div className="rounded-2xl bg-[#f9eaed] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h2 className="text-lg sm:text-xl font-extrabold text-[#2b171b]">
-                  Yuk, belajar Hiragana!
+                  {activeTab === 'dakuten' ? 'Yuk, belajar Dakuten!' : 'Yuk, belajar Hiragana!'}
                 </h2>
                 <p className="text-xs text-[#6f4e56]">
                   Pelajari sistem penulisan utama dalam bahasa Jepang •{' '}
@@ -173,41 +208,37 @@ function GojuonChart({
                   key={item.char}
                   type="button"
                   onClick={() => handleSelect(item)}
-                  className={`py-2.5 sm:py-3 px-2 rounded-2xl flex flex-col items-center justify-center transition cursor-pointer ${
-                    isSelected
+                  className={`py-2.5 sm:py-3 px-2 rounded-2xl flex flex-col items-center justify-center transition cursor-pointer ${isSelected
                       ? 'bg-[#c83e37] text-white shadow-md scale-[1.03]'
                       : isGold
                         ? 'bg-amber-50 text-amber-700 ring-2 ring-amber-400'
                         : 'bg-[#f9eaed] hover:bg-[#f2d6dc] text-[#2b171b]'
-                  }`}
+                    }`}
                 >
                   <span className="font-jp-serif text-xl sm:text-2xl font-bold leading-none">
                     {item.char}
                   </span>
                   <span
-                    className={`text-[10px] sm:text-xs mt-1 font-medium ${
-                      isSelected
+                    className={`text-[10px] sm:text-xs mt-1 font-medium ${isSelected
                         ? 'text-white/90'
                         : isGold
                           ? 'text-amber-700'
                           : 'text-[#6f4e56]'
-                    }`}
+                      }`}
                   >
                     {item.romaji}
                   </span>
                   <div
-                    className={`w-full h-1.5 rounded-full mt-2 overflow-hidden ${
-                      isSelected ? 'bg-white/30' : 'bg-black/10'
-                    }`}
+                    className={`w-full h-1.5 rounded-full mt-2 overflow-hidden ${isSelected ? 'bg-white/30' : 'bg-black/10'
+                      }`}
                   >
                     <div
-                      className={`h-full rounded-full transition-all ${
-                        isSelected
+                      className={`h-full rounded-full transition-all ${isSelected
                           ? 'bg-white'
                           : isGold
                             ? 'bg-amber-500'
                             : 'bg-amber-400'
-                      }`}
+                        }`}
                       style={{ width: `${mastery}%` }}
                     />
                   </div>
