@@ -20,7 +20,11 @@ import {
   UsersTab,
   WordsTab,
 } from './AdminContentTabs'
+import AdminChallengeTab from './AdminChallengeTab'
+import { useAdminConfirm } from './AdminConfirmDialog'
+import AdminLanguagesTab from './AdminLanguagesTab'
 import AdminPagination from './AdminPagination'
+import AdminQuestsTab from './AdminQuestsTab'
 import AdminUnitsTab from './AdminUnitsTab'
 import JapanLoading from './JapanLoading'
 import { isValidAdminTab, TAB_ITEMS } from './adminNav'
@@ -30,6 +34,7 @@ import type {
   AdminUser,
   DonationConfigRow,
   EmailOtpAdminRow,
+  LanguageRow,
   OverviewData,
   StudyLogAdminRow,
 } from './types'
@@ -110,28 +115,36 @@ function DonationTab({ onNotify }: { onNotify: (msg: string, isError?: boolean) 
   const [saving, setSaving] = useState(false)
   const [loadError, setLoadError] = useState('')
 
-  useEffect(() => {
-    fetch('/api/admin/donation-config')
-      .then((r) => r.json())
-      .then((json) => {
-        if (!json.ok) {
-          setLoadError(json.message || 'Gagal memuat konfigurasi donasi.')
-          return
-        }
-        if (json.data) {
-          setForm({
-            id: 'default',
-            recipient: json.data.recipient ?? '',
-            channel: json.data.channel ?? '',
-            supportUrl: json.data.supportUrl ?? '',
-            message: json.data.message ?? '',
-            isActive: Boolean(json.data.isActive),
-          })
-        }
-      })
-      .catch(() => setLoadError('Gagal terhubung ke server saat memuat donasi.'))
-      .finally(() => setLoading(false))
+  const loadDonation = useCallback(async () => {
+    setLoading(true)
+    setLoadError('')
+    try {
+      const r = await fetch('/api/admin/donation-config')
+      const json = await r.json()
+      if (!r.ok || !json.ok) {
+        setLoadError(json.message || 'Gagal memuat konfigurasi donasi.')
+        return
+      }
+      if (json.data) {
+        setForm({
+          id: 'default',
+          recipient: json.data.recipient ?? '',
+          channel: json.data.channel ?? '',
+          supportUrl: json.data.supportUrl ?? '',
+          message: json.data.message ?? '',
+          isActive: Boolean(json.data.isActive),
+        })
+      }
+    } catch {
+      setLoadError('Gagal terhubung ke server saat memuat donasi.')
+    } finally {
+      setLoading(false)
+    }
   }, [])
+
+  useEffect(() => {
+    loadDonation()
+  }, [loadDonation])
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -152,11 +165,24 @@ function DonationTab({ onNotify }: { onNotify: (msg: string, isError?: boolean) 
     }
   }
 
-  if (loading) return <p className="py-10 text-center text-xs text-[#6f4e56]">Memuat pengaturan donasi...</p>
+  if (loading) {
+    return (
+      <div className="rounded-3xl border border-[#f0dce0] bg-white p-6">
+        <JapanLoading message="Memuat pengaturan donasi..." />
+      </div>
+    )
+  }
   if (loadError) {
     return (
-      <div className="max-w-xl rounded-2xl border border-red-200 bg-red-50 p-5 text-xs text-red-800">
-        {loadError}
+      <div className="max-w-xl rounded-2xl border border-red-200 bg-red-50 p-5 flex items-center justify-between gap-3 text-xs text-red-800">
+        <span>{loadError}</span>
+        <button
+          type="button"
+          onClick={loadDonation}
+          className="rounded-xl bg-white px-3 py-1.5 font-bold text-red-800 border border-red-200 hover:bg-red-100/50 cursor-pointer shrink-0"
+        >
+          Coba Lagi
+        </button>
       </div>
     )
   }
@@ -222,10 +248,18 @@ function DonationTab({ onNotify }: { onNotify: (msg: string, isError?: boolean) 
   )
 }
 
-function LogsAndOtpTab({ onNotify }: { onNotify: (msg: string, isError?: boolean) => void }) {
+function LogsAndOtpTab({
+  onNotify,
+  languages = [],
+}: {
+  onNotify: (msg: string, isError?: boolean) => void
+  languages?: LanguageRow[]
+}) {
+  const confirm = useAdminConfirm()
   const [logs, setLogs] = useState<StudyLogAdminRow[]>([])
   const [modes, setModes] = useState<string[]>([])
   const [modeFilter, setModeFilter] = useState('')
+  const [langFilter, setLangFilter] = useState('')
   const [logQ, setLogQ] = useState('')
   const [logPage, setLogPage] = useState(1)
   const [logLimit, setLogLimit] = useState(20)
@@ -239,14 +273,19 @@ function LogsAndOtpTab({ onNotify }: { onNotify: (msg: string, isError?: boolean
   const [otpTotalPages, setOtpTotalPages] = useState(1)
   const [renderedAtMs, setRenderedAtMs] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [cleaningOtps, setCleaningOtps] = useState(false)
+  const [busyLogId, setBusyLogId] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
+    setLoadError('')
     const logParams = new URLSearchParams({
       page: String(logPage),
       limit: String(logLimit),
     })
     if (modeFilter) logParams.set('mode', modeFilter)
+    if (langFilter) logParams.set('lang', langFilter)
     if (logQ.trim()) logParams.set('q', logQ.trim())
     const otpParams = new URLSearchParams({
       page: String(otpPage),
@@ -254,24 +293,33 @@ function LogsAndOtpTab({ onNotify }: { onNotify: (msg: string, isError?: boolean
     })
     if (otpQ.trim()) otpParams.set('q', otpQ.trim())
     try {
-      const [lRes, oRes] = await Promise.all([
-        fetch(`/api/admin/study-logs?${logParams.toString()}`).then((r) => r.json()),
-        fetch(`/api/admin/otps?${otpParams.toString()}`).then((r) => r.json()),
+      const [lHttp, oHttp] = await Promise.all([
+        fetch(`/api/admin/study-logs?${logParams.toString()}`),
+        fetch(`/api/admin/otps?${otpParams.toString()}`),
       ])
-      if (lRes.ok) {
+      const [lRes, oRes] = await Promise.all([lHttp.json(), oHttp.json()])
+      const errors: string[] = []
+      if (lHttp.ok && lRes.ok) {
         setLogs(lRes.data ?? [])
         setModes(lRes.modes ?? [])
         setLogTotal(lRes.total ?? (lRes.data?.length ?? 0))
         setLogTotalPages(lRes.totalPages ?? 1)
+      } else {
+        errors.push(lRes.message || 'Gagal memuat riwayat belajar.')
       }
-      if (oRes.ok) {
+      if (oHttp.ok && oRes.ok) {
         setOtps(oRes.data ?? [])
         setOtpTotal(oRes.total ?? (oRes.data?.length ?? 0))
         setOtpTotalPages(oRes.totalPages ?? 1)
+      } else {
+        errors.push(oRes.message || 'Gagal memuat audit OTP.')
       }
+      if (errors.length > 0) setLoadError(errors.join(' • '))
       setRenderedAtMs(Date.now())
     } catch {
-      onNotify('Gagal memuat riwayat belajar / OTP.', true)
+      const msg = 'Gagal terhubung ke server saat memuat riwayat belajar / OTP.'
+      setLoadError(msg)
+      onNotify(msg, true)
     } finally {
       setLoading(false)
     }
@@ -282,7 +330,16 @@ function LogsAndOtpTab({ onNotify }: { onNotify: (msg: string, isError?: boolean
   }, [load])
 
   const cleanupOtps = async () => {
-    if (!window.confirm('Hapus semua OTP email yang sudah terpakai atau kedaluwarsa?')) return
+    if (cleaningOtps) return
+    const ok = await confirm({
+      title: 'Bersihkan OTP Kedaluwarsa',
+      message: 'Hapus semua OTP email yang sudah terpakai atau kedaluwarsa dari database?',
+      confirmLabel: 'Ya, Bersihkan',
+      tone: 'danger',
+      jpTag: '確認 • 整理',
+    })
+    if (!ok) return
+    setCleaningOtps(true)
     try {
       const res = await fetch('/api/admin/otps', { method: 'DELETE' })
       const json = await res.json()
@@ -292,11 +349,21 @@ function LogsAndOtpTab({ onNotify }: { onNotify: (msg: string, isError?: boolean
       } else onNotify(json.message || 'Gagal membersihkan OTP.', true)
     } catch {
       onNotify('Gagal terhubung ke server.', true)
+    } finally {
+      setCleaningOtps(false)
     }
   }
 
   const deleteLog = async (id: string, label: string) => {
-    if (!window.confirm(`Hapus riwayat belajar "${label}"?`)) return
+    if (busyLogId) return
+    const ok = await confirm({
+      title: 'Hapus Riwayat Belajar',
+      message: `Hapus riwayat belajar "${label}"?\nTindakan ini tidak dapat dibatalkan.`,
+      confirmLabel: 'Ya, Hapus',
+      tone: 'danger',
+    })
+    if (!ok) return
+    setBusyLogId(id)
     try {
       const res = await fetch(`/api/admin/study-logs?id=${encodeURIComponent(id)}`, { method: 'DELETE' })
       const json = await res.json()
@@ -306,11 +373,25 @@ function LogsAndOtpTab({ onNotify }: { onNotify: (msg: string, isError?: boolean
       } else onNotify(json.message || 'Gagal menghapus log.', true)
     } catch {
       onNotify('Gagal terhubung ke server.', true)
+    } finally {
+      setBusyLogId(null)
     }
   }
 
   return (
     <div className="space-y-6">
+      {loadError && (
+        <div className="rounded-2xl border border-red-200 bg-red-50 p-4 flex items-center justify-between gap-3 text-xs text-red-800">
+          <span>{loadError}</span>
+          <button
+            type="button"
+            onClick={load}
+            className="rounded-xl bg-white px-3 py-1.5 font-bold text-red-800 border border-red-200 hover:bg-red-100/50 cursor-pointer shrink-0"
+          >
+            Coba Lagi
+          </button>
+        </div>
+      )}
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-base font-bold text-[#2b171b]">Riwayat Belajar Terbaru</h3>
@@ -339,12 +420,30 @@ function LogsAndOtpTab({ onNotify }: { onNotify: (msg: string, isError?: boolean
                 </option>
               ))}
             </select>
-            {(logQ.trim() || modeFilter) && (
+            {languages.length > 0 && (
+              <select
+                value={langFilter}
+                onChange={(e) => {
+                  setLangFilter(e.target.value)
+                  setLogPage(1)
+                }}
+                className="rounded-xl border border-[#e7cdd2] bg-white px-3 py-1.5 text-xs"
+              >
+                <option value="">Semua Bahasa</option>
+                {languages.map((lang) => (
+                  <option key={lang.id} value={lang.code}>
+                    {lang.flagEmoji} {lang.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            {(logQ.trim() || modeFilter || langFilter) && (
               <button
                 type="button"
                 onClick={() => {
                   setLogQ('')
                   setModeFilter('')
+                  setLangFilter('')
                   setLogPage(1)
                 }}
                 className="rounded-xl bg-[#f4e4e7] px-2.5 py-1.5 text-xs font-semibold text-[#9e2431] hover:bg-[#ecd3d8] cursor-pointer"
@@ -367,6 +466,7 @@ function LogsAndOtpTab({ onNotify }: { onNotify: (msg: string, isError?: boolean
             <thead className="bg-[#f9eaed] text-[#6f4e56] uppercase tracking-wider">
               <tr>
                 <th className="px-4 py-3">Pemain</th>
+                <th className="px-4 py-3">Bahasa</th>
                 <th className="px-4 py-3">Mode</th>
                 <th className="px-4 py-3 text-right">Skor / XP</th>
                 <th className="px-4 py-3 text-right">Akurasi</th>
@@ -378,13 +478,13 @@ function LogsAndOtpTab({ onNotify }: { onNotify: (msg: string, isError?: boolean
             <tbody className="divide-y divide-[#f5e6e9]">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-[#6f4e56]">
-                    Memuat riwayat belajar...
+                  <td colSpan={8} className="px-4 py-4">
+                    <JapanLoading message="Memuat riwayat belajar..." />
                   </td>
                 </tr>
               ) : logs.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-[#6f4e56]">
+                  <td colSpan={8} className="px-4 py-10 text-center text-[#6f4e56]">
                     Belum ada riwayat belajar yang cocok dengan filter.
                   </td>
                 </tr>
@@ -396,6 +496,15 @@ function LogsAndOtpTab({ onNotify }: { onNotify: (msg: string, isError?: boolean
                     {l.user?.email ? (
                       <p className="text-[11px] text-[#6f4e56]">{l.user.email}</p>
                     ) : null}
+                  </td>
+                  <td className="px-4 py-2.5">
+                    {l.language ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#f9eaed] px-2 py-0.5 text-[10px] font-bold text-[#9e2431]">
+                        {l.language.flagEmoji} {l.language.code.toUpperCase()}
+                      </span>
+                    ) : (
+                      <span className="text-[#6f4e56]">—</span>
+                    )}
                   </td>
                   <td className="px-4 py-2.5">{l.mode}</td>
                   <td className="px-4 py-2.5 text-right tabular-nums">
@@ -414,9 +523,10 @@ function LogsAndOtpTab({ onNotify }: { onNotify: (msg: string, isError?: boolean
                   <td className="px-4 py-2.5 text-right">
                     <button
                       type="button"
+                      disabled={busyLogId === l.id}
                       onClick={() => deleteLog(l.id, `${l.mode} (${l.user?.name ?? l.playerKey})`)}
                       title="Hapus Riwayat"
-                      className="rounded-xl bg-red-50 px-2.5 py-1.5 text-red-700 hover:bg-red-100 cursor-pointer"
+                      className="rounded-xl bg-red-50 px-2.5 py-1.5 text-red-700 hover:bg-red-100 disabled:opacity-50 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -457,14 +567,27 @@ function LogsAndOtpTab({ onNotify }: { onNotify: (msg: string, isError?: boolean
               placeholder="Cari email / tujuan..."
               className="rounded-xl border border-[#e7cdd2] bg-white px-3 py-1.5 text-xs outline-none focus:border-[#9e2431]"
             />
+            {otpQ.trim() && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOtpQ('')
+                  setOtpPage(1)
+                }}
+                className="rounded-xl bg-[#f4e4e7] px-2.5 py-1.5 text-xs font-semibold text-[#9e2431] hover:bg-[#ecd3d8] cursor-pointer"
+              >
+                Reset
+              </button>
+            )}
             <button
-            type="button"
-            onClick={cleanupOtps}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#9e2431] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#821c27] cursor-pointer"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            Bersihkan OTP Kedaluwarsa
-          </button>
+              type="button"
+              disabled={cleaningOtps}
+              onClick={cleanupOtps}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#9e2431] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#821c27] disabled:opacity-50 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              {cleaningOtps ? 'Membersihkan...' : 'Bersihkan OTP Kedaluwarsa'}
+            </button>
           </div>
         </div>
         <div className="overflow-x-auto rounded-2xl border border-[#f0dce0] bg-white">
@@ -481,8 +604,8 @@ function LogsAndOtpTab({ onNotify }: { onNotify: (msg: string, isError?: boolean
             <tbody className="divide-y divide-[#f5e6e9]">
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-10 text-center text-[#6f4e56]">
-                    Memuat data OTP...
+                  <td colSpan={5} className="px-4 py-4">
+                    <JapanLoading message="Memuat data OTP..." />
                   </td>
                 </tr>
               ) : otps.length === 0 ? (
@@ -556,6 +679,8 @@ export default function AdminDashboard() {
   const [overview, setOverview] = useState<OverviewData | null>(null)
   const [overviewLoading, setOverviewLoading] = useState(false)
   const [overviewError, setOverviewError] = useState('')
+  const [languages, setLanguages] = useState<LanguageRow[]>([])
+  const [selectedLang, setSelectedLang] = useState('ja')
   const [toast, setToast] = useState<{ msg: string; isError?: boolean } | null>(null)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
@@ -581,11 +706,23 @@ export default function AdminDashboard() {
     }
   }, [])
 
+  const loadLanguages = useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin/languages')
+      const json = await res.json()
+      if (json.ok && Array.isArray(json.data)) {
+        setLanguages(json.data)
+      }
+    } catch {
+      // keep existing list
+    }
+  }, [])
+
   const loadOverview = useCallback(async () => {
     setOverviewLoading(true)
     setOverviewError('')
     try {
-      const res = await fetch('/api/admin/overview')
+      const [res] = await Promise.all([fetch('/api/admin/overview'), loadLanguages()])
       const json = await res.json()
       if (json.ok) {
         setOverview(json)
@@ -600,7 +737,7 @@ export default function AdminDashboard() {
     } finally {
       setOverviewLoading(false)
     }
-  }, [])
+  }, [loadLanguages])
 
   const checkSession = useCallback(async () => {
     setAuthLoading(true)
@@ -749,7 +886,7 @@ export default function AdminDashboard() {
                 className="flex items-center justify-center gap-1.5 text-xs font-semibold text-[#6f4e56] hover:text-[#9e2431]"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
-                Kembali ke AwanJapan
+                Kembali ke AwanNippon
               </Link>
             </form>
           )}
@@ -791,6 +928,7 @@ export default function AdminDashboard() {
         activeTab={tab}
         title={activeTabInfo?.label ?? 'Ringkasan'}
         subtitle={activeTabInfo?.hint}
+        hidePageHeader={tab === 'units' || tab === 'games'}
         adminEmail={adminUser.email}
         onSelectTab={handleSelectTab}
         onLogout={handleLogout}
@@ -843,7 +981,7 @@ export default function AdminDashboard() {
                   {
                     label: 'Isi Materi',
                     value: `${m.totalChars} Huruf`,
-                    sub: `${m.totalWords} kata • ${m.totalSentences} kalimat • ${m.totalLevels} Lv`,
+                    sub: `${m.totalWords} kata • ${m.totalSentences} kalimat • ${m.totalLanguages ?? 1} bahasa`,
                   },
                 ].map((card) => (
                   <div
@@ -860,6 +998,47 @@ export default function AdminDashboard() {
                   </div>
                 ))}
               </div>
+
+              {overview.languageSummaries && overview.languageSummaries.length > 0 && (
+                <div className="rounded-3xl bg-[#fffafb] border border-[#f0dce0] p-5 shadow-sm space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-sm font-bold text-[#2b171b]">Ringkasan per Bahasa</h2>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectTab('languages')}
+                      className="text-xs font-bold text-[#9e2431] hover:underline cursor-pointer"
+                    >
+                      Kelola Bahasa →
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {overview.languageSummaries.map((ls) => (
+                      <div
+                        key={ls.id}
+                        className="rounded-2xl border border-[#f0dce0] bg-[#fdf4f5] p-3.5 space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-extrabold text-[#2b171b]">
+                            {ls.flagEmoji} {ls.name} ({ls.code.toUpperCase()})
+                          </span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              ls.isActive
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-slate-200 text-slate-700'
+                            }`}
+                          >
+                            {ls.isActive ? 'Aktif' : 'Nonaktif'}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#6f4e56] tabular-nums">
+                          {ls.units} unit • {ls.words} kata • {ls.sentences} kalimat • {ls.learners} pelajar
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
                 <div className="xl:col-span-2 rounded-3xl bg-[#fffafb] border border-[#f0dce0] p-5 shadow-sm space-y-3">
@@ -947,15 +1126,80 @@ export default function AdminDashboard() {
             </div>
           ) : null}
 
-          {tab === 'units' && <AdminUnitsTab key="learn" mode="learn" onNotify={notify} />}
-          {tab === 'games' && <AdminUnitsTab key="game" mode="game" onNotify={notify} />}
+          {tab === 'languages' && (
+            <AdminLanguagesTab
+              onNotify={notify}
+              onLanguagesChanged={loadLanguages}
+              onSelectLanguage={(code) => {
+                setSelectedLang(code)
+                handleSelectTab('units')
+              }}
+            />
+          )}
+          {tab === 'units' && (
+            <AdminUnitsTab
+              key={`learn-${selectedLang}`}
+              mode="learn"
+              languages={languages}
+              selectedLang={selectedLang}
+              onSelectLang={setSelectedLang}
+              onNotify={notify}
+            />
+          )}
+          {tab === 'games' && (
+            <AdminUnitsTab
+              key={`game-${selectedLang}`}
+              mode="game"
+              languages={languages}
+              selectedLang={selectedLang}
+              onSelectLang={setSelectedLang}
+              onNotify={notify}
+            />
+          )}
+          {tab === 'quests' && <AdminQuestsTab languages={languages} onNotify={notify} />}
           {tab === 'users' && <UsersTab currentAdminId={adminUser.id} onNotify={notify} />}
-          {tab === 'chars' && <CharsTab onNotify={notify} />}
-          {tab === 'words' && <WordsTab onNotify={notify} />}
-          {tab === 'levels' && <LevelsAndStagesTab onNotify={notify} />}
-          {tab === 'sentences' && <SentencesTab onNotify={notify} />}
+          {tab === 'chars' && (
+            <CharsTab
+              languages={languages}
+              selectedLang={selectedLang}
+              onSelectLang={setSelectedLang}
+              onNotify={notify}
+            />
+          )}
+          {tab === 'words' && (
+            <WordsTab
+              languages={languages}
+              selectedLang={selectedLang}
+              onSelectLang={setSelectedLang}
+              onNotify={notify}
+            />
+          )}
+          {tab === 'levels' && (
+            <LevelsAndStagesTab
+              languages={languages}
+              selectedLang={selectedLang}
+              onSelectLang={setSelectedLang}
+              onNotify={notify}
+            />
+          )}
+          {tab === 'challenge' && (
+            <AdminChallengeTab
+              languages={languages}
+              selectedLang={selectedLang}
+              onSelectLang={setSelectedLang}
+              onNotify={notify}
+            />
+          )}
+          {tab === 'sentences' && (
+            <SentencesTab
+              languages={languages}
+              selectedLang={selectedLang}
+              onSelectLang={setSelectedLang}
+              onNotify={notify}
+            />
+          )}
           {tab === 'donation' && <DonationTab onNotify={notify} />}
-          {tab === 'logs' && <LogsAndOtpTab onNotify={notify} />}
+          {tab === 'logs' && <LogsAndOtpTab onNotify={notify} languages={languages} />}
       </AdminShell>
     </>
   )

@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server'
 import { requireSuperAdmin, verifySameOrigin } from '@/lib/auth'
+import { extractLanguageParam, resolveLanguage } from '@/lib/language'
+import { isJapaneseScript, normalizeScript } from '@/lib/japaneseScript'
 import prisma from '@/lib/prisma'
 
 function parseChars(value: unknown, fallbackWord: string): string[] {
@@ -20,20 +22,25 @@ export async function GET(request: Request) {
   if (!auth.ok) return auth.response
 
   try {
+    const language = await resolveLanguage(extractLanguageParam(request), { allowInactive: true })
     const { searchParams } = new URL(request.url)
     const q = searchParams.get('q')?.trim() || ''
     const category = searchParams.get('category')?.trim() || ''
+    const script = searchParams.get('script')?.trim().toLowerCase() || ''
     const limit = Math.min(100, Math.max(5, Math.round(Number(searchParams.get('limit')) || 20)))
     const page = Math.max(1, Math.round(Number(searchParams.get('page')) || 1))
     const skip = (page - 1) * limit
 
     const where = {
+      languageId: language.id,
       ...(category ? { category } : {}),
+      ...(isJapaneseScript(script) ? { script } : {}),
       ...(q
         ? {
             OR: [
               { word: { contains: q, mode: 'insensitive' as const } },
               { romaji: { contains: q, mode: 'insensitive' as const } },
+              { phonetic: { contains: q, mode: 'insensitive' as const } },
               { meaningId: { contains: q, mode: 'insensitive' as const } },
               { category: { contains: q, mode: 'insensitive' as const } },
             ],
@@ -50,6 +57,7 @@ export async function GET(request: Request) {
         take: limit,
       }),
       prisma.hiraganaWord.findMany({
+        where: { languageId: language.id },
         distinct: ['category'],
         select: { category: true },
         orderBy: { category: 'asc' },
@@ -57,6 +65,7 @@ export async function GET(request: Request) {
     ])
     return NextResponse.json({
       ok: true,
+      language,
       categories: categoryRows.map((c) => c.category),
       page,
       limit,
@@ -78,23 +87,41 @@ export async function POST(request: Request) {
   if (!auth.ok) return auth.response
 
   try {
-    const body = await request.json()
+    const body = (await request.json()) as Record<string, unknown>
+    const language = await resolveLanguage(extractLanguageParam(request, body), { allowInactive: true })
     const word = String(body.word || '').trim()
     const romaji = String(body.romaji || '').trim().toLowerCase()
+    const phonetic =
+      typeof body.phonetic === 'string' && body.phonetic.trim() ? body.phonetic.trim() : null
+    const wordType =
+      typeof body.wordType === 'string' && body.wordType.trim() ? body.wordType.trim() : null
     const meaningId = String(body.meaningId || '').trim()
-    const category = String(body.category || 'umum').trim()
+    const category = String(body.category || 'Umum').trim()
+    const script =
+      language.code === 'ja' ? normalizeScript(body.script, word) : String(body.script || 'latin').trim()
     const order = Math.max(1, Math.round(Number(body.order) || 1))
     const chars = parseChars(body.chars, word)
 
-    if (!word || !romaji || !meaningId) {
+    if (!word || !meaningId) {
       return NextResponse.json(
-        { ok: false, message: 'Kata, romaji, dan arti wajib diisi.' },
+        { ok: false, message: 'Kata dan arti wajib diisi.' },
         { status: 400 },
       )
     }
 
     const created = await prisma.hiraganaWord.create({
-      data: { word, chars, romaji, meaningId, category, order },
+      data: {
+        languageId: language.id,
+        word,
+        chars,
+        romaji: romaji || word.toLowerCase(),
+        phonetic,
+        wordType,
+        meaningId,
+        category,
+        script,
+        order,
+      },
     })
     return NextResponse.json({ ok: true, data: created }, { status: 201 })
   } catch (error: unknown) {
@@ -112,11 +139,16 @@ export async function PATCH(request: Request) {
   if (!auth.ok) return auth.response
 
   try {
-    const body = await request.json()
+    const body = (await request.json()) as Record<string, unknown>
     const id = String(body.id || '').trim()
     if (!id) {
       return NextResponse.json({ ok: false, message: 'ID kosakata wajib diisi.' }, { status: 400 })
     }
+    const current = await prisma.hiraganaWord.findUnique({
+      where: { id },
+      select: { language: { select: { code: true } } },
+    })
+    const isJa = !current || current.language.code === 'ja'
 
     const nextWord = typeof body.word === 'string' && body.word.trim() ? body.word.trim() : undefined
     const updated = await prisma.hiraganaWord.update({
@@ -127,11 +159,34 @@ export async function PATCH(request: Request) {
         ...(typeof body.romaji === 'string' && body.romaji.trim()
           ? { romaji: body.romaji.trim().toLowerCase() }
           : {}),
+        ...(body.phonetic !== undefined
+          ? {
+              phonetic:
+                typeof body.phonetic === 'string' && body.phonetic.trim()
+                  ? body.phonetic.trim()
+                  : null,
+            }
+          : {}),
+        ...(body.wordType !== undefined
+          ? {
+              wordType:
+                typeof body.wordType === 'string' && body.wordType.trim()
+                  ? body.wordType.trim()
+                  : null,
+            }
+          : {}),
         ...(typeof body.meaningId === 'string' && body.meaningId.trim()
           ? { meaningId: body.meaningId.trim() }
           : {}),
         ...(typeof body.category === 'string' && body.category.trim()
           ? { category: body.category.trim() }
+          : {}),
+        ...(body.script !== undefined
+          ? {
+              script: isJa
+                ? normalizeScript(body.script, nextWord)
+                : String(body.script || 'latin').trim(),
+            }
           : {}),
         ...(body.order !== undefined ? { order: Math.max(1, Math.round(Number(body.order) || 1)) } : {}),
       },

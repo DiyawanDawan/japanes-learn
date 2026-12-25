@@ -30,6 +30,7 @@ export async function GET() {
       weeklyLogs,
       topModes,
       donationConfig,
+      languageRows,
     ] = await Promise.all([
       prisma.user.count(),
       prisma.user.count({ where: { isVerified: true } }),
@@ -95,6 +96,21 @@ export async function GET() {
         take: 6,
       }),
       prisma.donationConfig.findUnique({ where: { id: 'default' } }),
+      prisma.language.findMany({
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+        include: {
+          _count: {
+            select: {
+              units: true,
+              chars: true,
+              words: true,
+              sentences: true,
+              stages: true,
+              userProgress: true,
+            },
+          },
+        },
+      }),
     ])
 
     const dailyMap = new Map<
@@ -147,7 +163,21 @@ export async function GET() {
         totalSentences,
         activeOtps,
         donationActive: donationConfig?.isActive ?? false,
+        totalLanguages: languageRows.filter((l) => l.isActive).length,
       },
+      languageSummaries: languageRows.map((l) => ({
+        id: l.id,
+        code: l.code,
+        name: l.name,
+        flagEmoji: l.flagEmoji,
+        isActive: l.isActive,
+        units: l._count.units,
+        chars: l._count.chars,
+        words: l._count.words,
+        sentences: l._count.sentences,
+        stages: l._count.stages,
+        learners: l._count.userProgress,
+      })),
       dailyTrend,
       topModes: topModes.map((m) => ({
         mode: m.mode,

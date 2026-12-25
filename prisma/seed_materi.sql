@@ -1,5 +1,5 @@
 -- ============================================================================
--- Seed Idempotent Materi Baru — AwanJapan (Supabase PostgreSQL)
+-- Seed Idempotent Materi Baru — AwanNippon (Supabase PostgreSQL)
 -- Aman dijalankan berulang kali (menggunakan ON CONFLICT ... DO UPDATE).
 -- Isi: 25 Dakuten/Handakuten (mnemonic + strokes), 58 Kosakata (18 lama + 40 baru),
 --      18 Kalimat Baca N5 baru, dan Unit 5 (Dakuten & Handakuten).

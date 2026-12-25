@@ -1,6 +1,7 @@
 'use client'
 
-import { Award, Mail, Trophy, X } from 'lucide-react'
+import { Award, Mail, RefreshCw, Trophy, X } from 'lucide-react'
+import type { PublicLanguageOption } from './LanguagePickerModal'
 
 interface ProfileModalProps {
   user: {
@@ -12,10 +13,18 @@ interface ProfileModalProps {
     unlockedLevel: number
     completedLevels: number[]
   }
+  activeLanguage?: PublicLanguageOption | null
+  onOpenLanguagePicker?: () => void
   onClose: () => void
 }
 
-function ProfileModal({ user, progress, onClose }: ProfileModalProps) {
+function ProfileModal({
+  user,
+  progress,
+  activeLanguage,
+  onOpenLanguagePicker,
+  onClose,
+}: ProfileModalProps) {
   return (
     <div
       role="dialog"
@@ -71,6 +80,35 @@ function ProfileModal({ user, progress, onClose }: ProfileModalProps) {
           {progress.completedLevels.length} level selesai. XP bertambah saat kamu mendapatkan skor
           dari latihan dan permainan.
         </p>
+
+        {activeLanguage && (
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#e7cdd2] bg-[#fdf4f5] p-3.5">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="text-xl">{activeLanguage.flagEmoji}</span>
+              <div className="min-w-0">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#6f4e56]">
+                  Bahasa Belajar Aktif
+                </p>
+                <p className="text-xs font-bold text-[#2b171b] truncate">
+                  {activeLanguage.name} ({activeLanguage.nativeName})
+                </p>
+              </div>
+            </div>
+            {onOpenLanguagePicker && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose()
+                  onOpenLanguagePicker()
+                }}
+                className="inline-flex items-center gap-1 rounded-xl bg-white border border-[#e7cdd2] px-3 py-1.5 text-xs font-bold text-[#9e2431] hover:bg-[#f9eaed] cursor-pointer shrink-0"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Ganti
+              </button>
+            )}
+          </div>
+        )}
       </section>
     </div>
   )

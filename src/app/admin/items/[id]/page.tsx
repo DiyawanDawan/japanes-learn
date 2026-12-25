@@ -1,55 +1,25 @@
 'use client'
 
-import { ArrowLeft, BookOpen, Check, Gamepad2, Lock, RefreshCw, Save, Search, Trash2 } from 'lucide-react'
+import { ArrowLeft, Check, Save, Search, Trash2 } from 'lucide-react'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
+import { useAdminConfirm } from '@/components/admin/AdminConfirmDialog'
 import AdminShell from '@/components/admin/AdminShell'
+import JapanLoading from '@/components/admin/JapanLoading'
+import { SCRIPT_META, type JapaneseScript } from '@/lib/japaneseScript'
 
 type ContentTypeKey = 'chars' | 'words' | 'sentences' | 'meaning' | 'arrange'
 
 const CONTENT_TYPE_OPTIONS: Array<{
   key: ContentTypeKey
   label: string
-  hint: string
-  badgeCls: string
-  activeCls: string
 }> = [
-  {
-    key: 'chars',
-    label: 'Huruf (Kana)',
-    hint: 'Pilih grup huruf Hiragana',
-    badgeCls: 'bg-[#9e2431]/10 text-[#9e2431]',
-    activeCls: 'bg-[#9e2431] text-white border-[#9e2431]',
-  },
-  {
-    key: 'words',
-    label: 'Kosakata (Kata)',
-    hint: 'Latih baca & hafal kata',
-    badgeCls: 'bg-[#005e5a]/10 text-[#005e5a]',
-    activeCls: 'bg-[#005e5a] text-white border-[#005e5a]',
-  },
-  {
-    key: 'meaning',
-    label: 'Cari Arti Kata',
-    hint: 'Tebak arti dari kosakata',
-    badgeCls: 'bg-amber-100 text-amber-800',
-    activeCls: 'bg-amber-700 text-white border-amber-700',
-  },
-  {
-    key: 'arrange',
-    label: 'Susun Kata',
-    hint: 'Rangkai huruf menjadi kata',
-    badgeCls: 'bg-sky-100 text-sky-800',
-    activeCls: 'bg-sky-700 text-white border-sky-700',
-  },
-  {
-    key: 'sentences',
-    label: 'Susun Kalimat',
-    hint: 'Latih baca & susun kalimat',
-    badgeCls: 'bg-[#6d28d9]/10 text-[#6d28d9]',
-    activeCls: 'bg-[#6d28d9] text-white border-[#6d28d9]',
-  },
+  { key: 'chars', label: 'Huruf (Kana)' },
+  { key: 'words', label: 'Kosakata' },
+  { key: 'meaning', label: 'Cari Arti Kata' },
+  { key: 'arrange', label: 'Susun Kata' },
+  { key: 'sentences', label: 'Susun Kalimat' },
 ]
 
 interface UnitSummary {
@@ -64,6 +34,7 @@ interface CharPreview {
   char: string
   romaji: string
   group: string
+  script?: string
   isDakuten: boolean
   mnemonic: string | null
 }
@@ -74,6 +45,7 @@ interface WordPreview {
   romaji: string
   meaningId: string
   category: string
+  script?: string
 }
 
 interface SentencePreview {
@@ -82,6 +54,7 @@ interface SentencePreview {
   romaji: string
   meaningId: string
   level: number
+  script?: string
 }
 
 interface ItemDetail {
@@ -94,6 +67,7 @@ interface ItemDetail {
   materialNotes: string | null
   contentType: string
   contentTypes?: string[]
+  scripts?: string[]
   groups: string[]
   wordCategories: string[]
   wordIds: string[]
@@ -101,6 +75,7 @@ interface ItemDetail {
   sentenceIds: string[]
   iconKey: string
   minUnlockedLevel: number
+  xpReward?: number
   totalParts: number
   partLabels: string[]
   isActive: boolean
@@ -115,11 +90,11 @@ interface ItemDetail {
 }
 
 const inputCls =
-  'w-full rounded-xl border border-[#e7cdd2] bg-white px-3 py-2 text-sm text-[#2b171b] outline-none focus:border-[#9e2431] focus:ring-2 focus:ring-[#9e2431]/15'
+  'w-full rounded-xl border border-[#dfbfbe]/80 bg-[#fff0ef]/60 px-3.5 py-2.5 text-sm text-[#251818] outline-none focus:border-[#7d061d] focus:bg-white focus:ring-2 focus:ring-[#7d061d]/10'
 const btnPrimary =
-  'inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#9e2431] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#821c27] disabled:opacity-50 cursor-pointer'
+  'inline-flex items-center justify-center gap-1.5 rounded-full bg-[#7d061d] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#9e2431] disabled:opacity-50 cursor-pointer whitespace-nowrap'
 const btnSoft =
-  'inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#f9eaed] px-3 py-2 text-xs font-semibold text-[#6f4e56] hover:bg-[#f0d3d9] cursor-pointer'
+  'inline-flex items-center justify-center gap-1.5 rounded-full bg-[#fff0ef] px-3.5 py-2 text-xs font-semibold text-[#251818] hover:bg-[#ffe9e8] cursor-pointer whitespace-nowrap'
 
 const ICON_KEYS = [
   'grid',
@@ -138,6 +113,7 @@ const ICON_KEYS = [
 ]
 
 export default function AdminItemDetailPage() {
+  const confirm = useAdminConfirm()
   const params = useParams<{ id: string }>()
   const router = useRouter()
   const itemId = params?.id ?? ''
@@ -152,13 +128,12 @@ export default function AdminItemDetailPage() {
   const [item, setItem] = useState<ItemDetail | null>(null)
   const [units, setUnits] = useState<UnitSummary[]>([])
   const [availableGroups, setAvailableGroups] = useState<string[]>([])
+  const [availableScripts, setAvailableScripts] = useState<JapaneseScript[]>([])
+  const [availableChars, setAvailableChars] = useState<CharPreview[]>([])
   const [availableWordCategories, setAvailableWordCategories] = useState<string[]>([])
   const [availableWords, setAvailableWords] = useState<WordPreview[]>([])
   const [availableSentenceLevels, setAvailableSentenceLevels] = useState<number[]>([])
   const [availableSentences, setAvailableSentences] = useState<SentencePreview[]>([])
-  const [matchedChars, setMatchedChars] = useState<CharPreview[]>([])
-  const [matchedWords, setMatchedWords] = useState<WordPreview[]>([])
-  const [matchedSentences, setMatchedSentences] = useState<SentencePreview[]>([])
 
   const [form, setForm] = useState({
     unitId: '',
@@ -169,6 +144,7 @@ export default function AdminItemDetailPage() {
     subtitle: '',
     materialNotes: '',
     contentTypes: ['chars'] as ContentTypeKey[],
+    scripts: [] as string[],
     groups: [] as string[],
     wordCategories: [] as string[],
     wordIds: [] as string[],
@@ -176,6 +152,7 @@ export default function AdminItemDetailPage() {
     sentenceIds: [] as string[],
     iconKey: 'book',
     minUnlockedLevel: 1,
+    xpReward: 20,
     totalParts: 4,
     partLabels: 'Kenali, Latih, Ulang, Ujian',
     isActive: true,
@@ -198,9 +175,10 @@ export default function AdminItemDetailPage() {
         return
       }
       const d = json.data as ItemDetail
-      const rawTypes = Array.isArray(d.contentTypes) && d.contentTypes.length > 0
-        ? d.contentTypes
-        : [d.contentType || 'chars']
+      const rawTypes =
+        Array.isArray(d.contentTypes) && d.contentTypes.length > 0
+          ? d.contentTypes
+          : [d.contentType || 'chars']
       const validTypes = rawTypes.filter((t): t is ContentTypeKey =>
         CONTENT_TYPE_OPTIONS.some((opt) => opt.key === t),
       )
@@ -209,16 +187,19 @@ export default function AdminItemDetailPage() {
       setItem(d)
       setUnits(json.units ?? [])
       setAvailableGroups(json.availableGroups ?? [])
+      setAvailableScripts(json.availableScripts ?? [])
+      setAvailableChars(json.availableChars ?? json.preview?.matchedChars ?? [])
       setAvailableWordCategories(json.availableWordCategories ?? [])
       setAvailableWords(json.availableWords ?? [])
       setAvailableSentenceLevels(json.availableSentenceLevels ?? [])
       setAvailableSentences(json.availableSentences ?? [])
-      setMatchedChars(json.preview?.matchedChars ?? [])
-      setMatchedWords(json.preview?.matchedWords ?? [])
-      setMatchedSentences(json.preview?.matchedSentences ?? [])
 
       if (resolvedTypes.includes('chars')) setPreviewTab('chars')
-      else if (resolvedTypes.includes('words') || resolvedTypes.includes('meaning') || resolvedTypes.includes('arrange')) {
+      else if (
+        resolvedTypes.includes('words') ||
+        resolvedTypes.includes('meaning') ||
+        resolvedTypes.includes('arrange')
+      ) {
         setPreviewTab('words')
       } else setPreviewTab('sentences')
 
@@ -231,6 +212,7 @@ export default function AdminItemDetailPage() {
         subtitle: d.subtitle,
         materialNotes: d.materialNotes ?? '',
         contentTypes: resolvedTypes,
+        scripts: [...(d.scripts ?? [])],
         groups: [...(d.groups ?? [])],
         wordCategories: [...(d.wordCategories ?? [])],
         wordIds: [...(d.wordIds ?? [])],
@@ -238,6 +220,7 @@ export default function AdminItemDetailPage() {
         sentenceIds: [...(d.sentenceIds ?? [])],
         iconKey: d.iconKey || 'book',
         minUnlockedLevel: d.minUnlockedLevel || 1,
+        xpReward: d.xpReward ?? 20,
         totalParts: d.totalParts || 4,
         partLabels: (d.partLabels ?? []).join(', '),
         isActive: d.isActive,
@@ -267,8 +250,8 @@ export default function AdminItemDetailPage() {
     })
   }
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const handleSave = async (e?: React.FormEvent) => {
+    e?.preventDefault()
     if (form.contentTypes.length === 0) {
       notify('Pilih minimal 1 jenis materi.', true)
       return
@@ -282,7 +265,7 @@ export default function AdminItemDetailPage() {
       })
       const json = await res.json()
       if (res.ok && json.ok) {
-        notify('Perubahan berhasil disimpan (multi-materi aktif).')
+        notify('Perubahan berhasil disimpan.')
         load()
       } else {
         notify(json.message || 'Gagal menyimpan perubahan.', true)
@@ -296,14 +279,20 @@ export default function AdminItemDetailPage() {
 
   const handleDelete = async () => {
     if (!item) return
-    if (!window.confirm(`Hapus "${item.title}" dari unit "${item.unit.title}"?`)) return
+    const ok = await confirm({
+      title: 'Hapus Materi dari Unit',
+      message: `Hapus "${item.title}" dari unit "${item.unit.title}"?\nTindakan ini tidak dapat dibatalkan.`,
+      confirmLabel: 'Ya, Hapus',
+      tone: 'danger',
+    })
+    if (!ok) return
     try {
       const res = await fetch(`/api/admin/unit-items?id=${encodeURIComponent(item.id)}`, {
         method: 'DELETE',
       })
       const json = await res.json()
       if (res.ok && json.ok) {
-        router.push(`/admin/units/${encodeURIComponent(item.unitId)}`)
+        router.push(`/admin?tab=${item.unit.kind === 'game' ? 'games' : 'units'}`)
       } else {
         notify(json.message || 'Gagal menghapus data.', true)
       }
@@ -326,6 +315,44 @@ export default function AdminItemDetailPage() {
   const toggleNum = (list: number[], value: number) =>
     list.includes(value) ? list.filter((x) => x !== value) : [...list, value]
 
+  const scriptMatches = (scriptVal?: string) => {
+    if (form.scripts.length === 0) return true
+    return form.scripts.includes(String(scriptVal || 'hiragana').toLowerCase())
+  }
+  const scriptMeta = (scriptVal?: string) => {
+    const key = String(scriptVal || 'hiragana').toLowerCase() as JapaneseScript
+    return SCRIPT_META[key] ?? SCRIPT_META.hiragana
+  }
+
+  const matchedChars = availableChars.filter(
+    (c) =>
+      scriptMatches(c.script) &&
+      (form.groups.length === 0 || form.groups.includes(c.group)),
+  )
+  const matchedWords =
+    form.wordIds.length > 0
+      ? availableWords.filter((w) => form.wordIds.includes(w.id))
+      : availableWords.filter(
+          (w) =>
+            scriptMatches(w.script) &&
+            (form.wordCategories.length === 0 || form.wordCategories.includes(w.category)),
+        )
+  const matchedSentences =
+    form.sentenceIds.length > 0
+      ? availableSentences.filter((s) => form.sentenceIds.includes(s.id))
+      : availableSentences.filter(
+          (s) =>
+            scriptMatches(s.script) &&
+            (form.sentenceLevels.length === 0 || form.sentenceLevels.includes(s.level)),
+        )
+
+  const pickerWords = availableWords.filter(
+    (w) => scriptMatches(w.script) || form.wordIds.includes(w.id),
+  )
+  const pickerSentences = availableSentences.filter(
+    (s) => scriptMatches(s.script) || form.sentenceIds.includes(s.id),
+  )
+
   const activePreviewChars = showCharsPicker ? matchedChars : []
   const activePreviewWords = showWordsPicker ? matchedWords : []
   const activePreviewSentences = showSentencesPicker ? matchedSentences : []
@@ -333,7 +360,11 @@ export default function AdminItemDetailPage() {
     activePreviewChars.length + activePreviewWords.length + activePreviewSentences.length
 
   const filteredChars = activePreviewChars.filter(
-    (c) => !term || c.char.includes(term) || c.romaji.toLowerCase().includes(term) || c.group.toLowerCase().includes(term),
+    (c) =>
+      !term ||
+      c.char.includes(term) ||
+      c.romaji.toLowerCase().includes(term) ||
+      c.group.toLowerCase().includes(term),
   )
   const filteredWords = activePreviewWords.filter(
     (w) =>
@@ -351,48 +382,31 @@ export default function AdminItemDetailPage() {
       s.meaningId.toLowerCase().includes(term),
   )
 
+  const resolvedPreviewTab =
+    previewTab === 'chars' && showCharsPicker
+      ? 'chars'
+      : previewTab === 'words' && showWordsPicker
+        ? 'words'
+        : previewTab === 'sentences' && showSentencesPicker
+          ? 'sentences'
+          : showCharsPicker
+            ? 'chars'
+            : showWordsPicker
+              ? 'words'
+              : 'sentences'
+
   return (
     <AdminShell
       activeTab={isGame ? 'games' : 'units'}
-      title={item?.title ?? 'Detail Materi / Game'}
-      subtitle={
-        item
-          ? `${isGame ? 'Stage Arena Game' : 'Materi Belajar'} • Unit ${item.unit.unitNumber}: ${item.unit.title.replace(/^Unit \d+:\s*/i, '')}`
-          : 'Memuat data dari server...'
-      }
-      headerActions={
-        <>
-          {item && (
-            <Link href={`/admin/units/${encodeURIComponent(item.unitId)}`} className={btnSoft}>
-              <ArrowLeft className="w-3.5 h-3.5" />
-              Kembali ke Unit
-            </Link>
-          )}
-          <button type="button" onClick={load} className={btnSoft}>
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Muat Ulang
-          </button>
-          {item && (
-            <button
-              type="button"
-              onClick={handleDelete}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-red-50 px-3 py-2 text-xs font-bold text-red-700 hover:bg-red-100 cursor-pointer"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              Hapus
-            </button>
-          )}
-        </>
-      }
+      title={item?.title ?? 'Atur Materi'}
+      hidePageHeader
     >
-      <div className="space-y-5">
+      <div className="space-y-6">
         {toast && (
           <div
             role={toast.isError ? 'alert' : 'status'}
-            className={`rounded-2xl px-4 py-3 text-xs font-bold ${
-              toast.isError
-                ? 'bg-red-50 text-red-800 border border-red-200'
-                : 'bg-[#005e5a]/10 text-[#005e5a] border border-[#005e5a]/25'
+            className={`fixed bottom-5 right-5 z-50 rounded-2xl px-4 py-3 text-xs font-bold shadow-lg ${
+              toast.isError ? 'bg-red-700 text-white' : 'bg-[#004441] text-white'
             }`}
           >
             {toast.msg}
@@ -400,8 +414,8 @@ export default function AdminItemDetailPage() {
         )}
 
         {loading ? (
-          <div className="rounded-3xl border border-[#f0dce0] bg-white p-12 text-center text-sm text-[#6f4e56]">
-            Memuat detail lengkap...
+          <div className="rounded-3xl border border-[#dfbfbe]/50 bg-white p-6">
+            <JapanLoading message="Memuat editor materi..." />
           </div>
         ) : error ? (
           <div className="rounded-3xl border border-red-200 bg-red-50 p-6 space-y-3 text-sm text-red-800">
@@ -412,542 +426,722 @@ export default function AdminItemDetailPage() {
           </div>
         ) : item ? (
           <>
-            {/* Hero Summary */}
-            <section className="rounded-3xl border border-[#f0dce0] bg-white p-6 space-y-4">
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="flex items-start gap-3">
-                  <span
-                    className={`w-11 h-11 rounded-2xl text-white flex items-center justify-center shrink-0 ${
-                      isGame ? 'bg-[#005e5a]' : 'bg-[#9e2431]'
-                    }`}
-                  >
-                    {isGame ? <Gamepad2 className="w-5 h-5" /> : <BookOpen className="w-5 h-5" />}
-                  </span>
-                  <div className="space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {form.contentTypes.map((ct) => {
-                        const opt = CONTENT_TYPE_OPTIONS.find((o) => o.key === ct)
-                        if (!opt) return null
-                        return (
-                          <span
-                            key={ct}
-                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${opt.badgeCls}`}
+            {/* Stitch Contextual Header */}
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="space-y-0.5 min-w-0">
+                <Link
+                  href={`/admin?tab=${isGame ? 'games' : 'units'}`}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#7d061d] hover:underline"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Kembali ke {isGame ? 'Arena Game' : 'Materi Belajar'}</span>
+                </Link>
+                <h1 className="text-[22px] font-bold tracking-tight text-[#251818] truncate">
+                  Atur Materi: {form.title || item.title}
+                </h1>
+                <p className="text-xs text-[#584141]">
+                  {item.unit.title} • Step #{form.stepNumber}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <label className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white border border-[#dfbfbe]/70 text-xs font-semibold text-[#251818] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.isActive}
+                    onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
+                    className="rounded text-[#7d061d]"
+                  />
+                  <span>Tampil di aplikasi</span>
+                </label>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => handleSave()}
+                  className={btnPrimary}
+                >
+                  <Save className="w-4 h-4" />
+                  <span>{saving ? 'Menyimpan...' : 'Simpan Perubahan'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDelete}
+                  title="Hapus materi ini"
+                  aria-label="Hapus materi"
+                  className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-red-50 text-red-700 hover:bg-red-100 cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Stitch 2-Column Focused Editor Layout */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              {/* Left Column: Configuration (7 cols) */}
+              <form onSubmit={handleSave} className="lg:col-span-7 flex flex-col gap-5">
+                {/* Card 1: Informasi Dasar */}
+                <section className="rounded-3xl bg-white border border-[#dfbfbe]/50 p-6 space-y-4">
+                  <h2 className="text-base font-bold text-[#251818]">1. Informasi Dasar</h2>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    <div className="space-y-1">
+                      <label className="text-xs font-semibold text-[#251818]">Judul Materi</label>
+                      <input
+                        required
+                        value={form.title}
+                        onChange={(e) => setForm({ ...form, title: e.target.value })}
+                        className={inputCls}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-semibold text-[#251818]">Unit Tujuan</label>
+                      <select
+                        value={form.unitId}
+                        onChange={(e) => setForm({ ...form, unitId: e.target.value })}
+                        className={inputCls}
+                      >
+                        {units.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.title}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                    <div className="space-y-1 md:col-span-2">
+                      <label className="text-xs font-semibold text-[#251818]">Subjudul Singkat</label>
+                      <input
+                        value={form.subtitle}
+                        onChange={(e) => setForm({ ...form, subtitle: e.target.value })}
+                        className={inputCls}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-semibold text-[#251818]">Hadiah XP</label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={500}
+                        value={form.xpReward}
+                        onChange={(e) =>
+                          setForm({ ...form, xpReward: Math.max(0, Number(e.target.value) || 0) })
+                        }
+                        className={`${inputCls} tabular-nums`}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Progressive Disclosure for Technical Fields */}
+                  <details className="rounded-2xl bg-[#fff0ef]/55 border border-[#dfbfbe]/40 p-4">
+                    <summary className="text-xs font-semibold text-[#7d061d] cursor-pointer select-none">
+                      Pengaturan Lanjutan (Step, Urutan, Level, Ikon, Tahapan)
+                    </summary>
+                    <div className="pt-4 space-y-3">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-semibold text-[#584141]">No. Step</label>
+                          <input
+                            type="number"
+                            min={1}
+                            value={form.stepNumber}
+                            onChange={(e) =>
+                              setForm({ ...form, stepNumber: Number(e.target.value) })
+                            }
+                            className="w-full rounded-lg bg-white border border-[#dfbfbe]/70 px-3 py-1.5 text-sm tabular-nums"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-semibold text-[#584141]">Urutan</label>
+                          <input
+                            type="number"
+                            min={1}
+                            value={form.order}
+                            onChange={(e) => setForm({ ...form, order: Number(e.target.value) })}
+                            className="w-full rounded-lg bg-white border border-[#dfbfbe]/70 px-3 py-1.5 text-sm tabular-nums"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-semibold text-[#584141]">Min. Level</label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={100}
+                            value={form.minUnlockedLevel}
+                            onChange={(e) =>
+                              setForm({ ...form, minUnlockedLevel: Number(e.target.value) })
+                            }
+                            className="w-full rounded-lg bg-white border border-[#dfbfbe]/70 px-3 py-1.5 text-sm tabular-nums"
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-semibold text-[#584141]">Ikon</label>
+                          <select
+                            value={form.iconKey}
+                            onChange={(e) => setForm({ ...form, iconKey: e.target.value })}
+                            className="w-full rounded-lg bg-white border border-[#dfbfbe]/70 px-2.5 py-1.5 text-sm"
                           >
-                            {opt.label}
+                            {ICON_KEYS.map((k) => (
+                              <option key={k} value={k}>
+                                {k}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div className="space-y-1">
+                          <label className="text-[11px] font-semibold text-[#584141]">
+                            Jumlah Tahapan
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={12}
+                            value={form.totalParts}
+                            onChange={(e) =>
+                              setForm({
+                                ...form,
+                                totalParts: Math.max(1, Math.min(12, Number(e.target.value) || 4)),
+                              })
+                            }
+                            className="w-full rounded-lg bg-white border border-[#dfbfbe]/70 px-3 py-1.5 text-sm tabular-nums"
+                          />
+                        </div>
+                        <div className="sm:col-span-2 space-y-1">
+                          <label className="text-[11px] font-semibold text-[#584141]">
+                            Jenis Aktivitas (key)
+                          </label>
+                          <input
+                            required
+                            value={form.sectionKey}
+                            onChange={(e) => setForm({ ...form, sectionKey: e.target.value })}
+                            className="w-full rounded-lg bg-white border border-[#dfbfbe]/70 px-3 py-1.5 text-sm"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-semibold text-[#584141]">
+                          Label Sub-bagian
+                        </label>
+                        <input
+                          value={form.partLabels}
+                          onChange={(e) => setForm({ ...form, partLabels: e.target.value })}
+                          placeholder="Kenali, Latih, Ulang, Ujian"
+                          className="w-full rounded-lg bg-white border border-[#dfbfbe]/70 px-3 py-1.5 text-sm"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-semibold text-[#584141]">
+                          Panduan / Keterangan Materi
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={form.materialNotes}
+                          onChange={(e) => setForm({ ...form, materialNotes: e.target.value })}
+                          placeholder="Ringkasan materi yang dipelajari..."
+                          className="w-full rounded-lg bg-white border border-[#dfbfbe]/70 px-3 py-1.5 text-sm"
+                        />
+                      </div>
+                    </div>
+                  </details>
+                </section>
+
+                {/* Card 2: Jenis & Cakupan Materi */}
+                <section className="rounded-3xl bg-white border border-[#dfbfbe]/50 p-6 space-y-4">
+                  <div className="space-y-0.5">
+                    <h2 className="text-base font-bold text-[#251818]">2. Jenis &amp; Cakupan Materi</h2>
+                    <p className="text-xs text-[#584141]">
+                      Pilih jenis materi yang aktif untuk menampilkan pengaturan cakupannya.
+                    </p>
+                  </div>
+
+                  {/* Type Pills */}
+                  <div className="flex flex-wrap gap-2">
+                    {CONTENT_TYPE_OPTIONS.map((opt) => {
+                      const active = form.contentTypes.includes(opt.key)
+                      return (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => toggleContentType(opt.key)}
+                          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold transition cursor-pointer ${
+                            active
+                              ? 'bg-[#7d061d] text-white'
+                              : 'bg-[#fff0ef] text-[#584141] border border-[#dfbfbe]/60 hover:bg-[#ffe9e8]'
+                          }`}
+                        >
+                          {active && <Check className="w-3.5 h-3.5" />}
+                          <span>{opt.label}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+
+                  {/* Aksara / Script Filter (multi-language safe: only shown if language has >1 script) */}
+                  {availableScripts.length > 1 && (
+                    <div className="rounded-2xl bg-[#f7f2f3] border border-[#dfbfbe]/60 p-4 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <span className="text-sm font-semibold text-[#251818]">
+                            Aksara / Kategori Tulisan
                           </span>
+                          <p className="text-[11px] text-[#584141]">
+                            {form.scripts.length === 0
+                              ? 'Semua aksara aktif (Hiragana, Katakana, Campuran, dll).'
+                              : `Dibatasi ke: ${form.scripts
+                                  .map((s) => scriptMeta(s).label)
+                                  .join(', ')}`}
+                          </p>
+                        </div>
+                        {form.scripts.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setForm({ ...form, scripts: [] })}
+                            className="text-[11px] font-semibold text-[#7d061d] hover:underline cursor-pointer"
+                          >
+                            Semua Aksara
+                          </button>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {availableScripts.map((sc) => {
+                          const selected = form.scripts.includes(sc)
+                          const meta = SCRIPT_META[sc]
+                          return (
+                            <button
+                              key={sc}
+                              type="button"
+                              aria-pressed={selected}
+                              onClick={() =>
+                                setForm({ ...form, scripts: toggleStr(form.scripts, sc) })
+                              }
+                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+                                selected
+                                  ? 'bg-[#251818] text-white'
+                                  : 'bg-white border border-[#dfbfbe]/70 text-[#584141] hover:bg-[#fff0ef]'
+                              }`}
+                            >
+                              {selected && <Check className="w-3 h-3" />}
+                              <span>{meta.label}</span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Cakupan Huruf */}
+                  {showCharsPicker && (
+                    <div className="rounded-2xl bg-[#fff0ef]/70 border border-[#dfbfbe]/45 p-4 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold text-[#251818]">
+                          Cakupan Huruf (
+                          {form.groups.length === 0
+                            ? 'Semua grup'
+                            : `${form.groups.length} grup dipilih`}
+                          )
+                        </span>
+                        <span className="text-xs font-semibold text-[#7d061d] tabular-nums">
+                          {matchedChars.length} huruf aktif
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {availableGroups.map((g) => {
+                          const selected = form.groups.includes(g)
+                          return (
+                            <button
+                              key={g}
+                              type="button"
+                              onClick={() =>
+                                setForm({ ...form, groups: toggleStr(form.groups, g) })
+                              }
+                              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                                selected
+                                  ? 'bg-[#ffe9e8] border border-[#7d061d]/40 text-[#7d061d]'
+                                  : 'bg-white border border-[#dfbfbe]/60 text-[#584141] hover:bg-[#fff0ef]'
+                              }`}
+                            >
+                              {g}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Cakupan Kosakata */}
+                  {showWordsPicker && (
+                    <div className="rounded-2xl bg-[#004441]/5 border border-[#004441]/20 p-4 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold text-[#251818]">
+                          Cakupan Kosakata (
+                          {form.wordCategories.length === 0
+                            ? 'Semua kategori'
+                            : `${form.wordCategories.length} kategori`}
+                          )
+                        </span>
+                        <span className="text-xs font-semibold text-[#004441] tabular-nums">
+                          {matchedWords.length} kata aktif
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {availableWordCategories.map((cat) => {
+                          const selected = form.wordCategories.includes(cat)
+                          return (
+                            <button
+                              key={cat}
+                              type="button"
+                              onClick={() =>
+                                setForm({
+                                  ...form,
+                                  wordCategories: toggleStr(form.wordCategories, cat),
+                                })
+                              }
+                              className={`px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+                                selected
+                                  ? 'bg-[#004441] text-white'
+                                  : 'bg-white border border-[#dfbfbe]/60 text-[#584141] hover:bg-[#f0f7f6]'
+                              }`}
+                            >
+                              {cat}
+                            </button>
+                          )
+                        })}
+                      </div>
+
+                      <details className="pt-1">
+                        <summary className="text-xs font-semibold text-[#004441] cursor-pointer select-none">
+                          Pilih kata spesifik ({form.wordIds.length} dipilih)
+                        </summary>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-56 overflow-y-auto pt-2.5 pr-1">
+                          {pickerWords.map((w) => {
+                            const selected = form.wordIds.includes(w.id)
+                            const meta = scriptMeta(w.script)
+                            return (
+                              <button
+                                key={w.id}
+                                type="button"
+                                onClick={() =>
+                                  setForm({ ...form, wordIds: toggleStr(form.wordIds, w.id) })
+                                }
+                                className={`rounded-xl px-2.5 py-1.5 text-left text-xs border cursor-pointer ${
+                                  selected
+                                    ? 'bg-[#004441] text-white border-[#004441]'
+                                    : 'bg-white text-[#251818] border-[#cde0df]'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-1">
+                                  <p className="font-bold font-jp-serif truncate">{w.word}</p>
+                                  {availableScripts.length > 1 && (
+                                    <span
+                                      className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold ${
+                                        selected ? 'bg-white/20 text-white' : meta.badgeCls
+                                      }`}
+                                    >
+                                      {meta.label}
+                                    </span>
+                                  )}
+                                </div>
+                                <p
+                                  className={`text-[10px] truncate ${
+                                    selected ? 'text-white/80' : 'text-[#584141]'
+                                  }`}
+                                >
+                                  {w.romaji} • {w.meaningId}
+                                </p>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </details>
+                    </div>
+                  )}
+
+                  {/* Cakupan Kalimat */}
+                  {showSentencesPicker && (
+                    <div className="rounded-2xl bg-[#6d28d9]/5 border border-[#6d28d9]/20 p-4 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold text-[#251818]">
+                          Cakupan Kalimat (
+                          {form.sentenceLevels.length === 0
+                            ? 'Semua level'
+                            : `${form.sentenceLevels.length} level`}
+                          )
+                        </span>
+                        <span className="text-xs font-semibold text-[#6d28d9] tabular-nums">
+                          {matchedSentences.length} kalimat aktif
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {availableSentenceLevels.map((lv) => {
+                          const selected = form.sentenceLevels.includes(lv)
+                          return (
+                            <button
+                              key={lv}
+                              type="button"
+                              onClick={() =>
+                                setForm({
+                                  ...form,
+                                  sentenceLevels: toggleNum(form.sentenceLevels, lv),
+                                })
+                              }
+                              className={`px-3 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+                                selected
+                                  ? 'bg-[#6d28d9] text-white'
+                                  : 'bg-white border border-[#ddd6fe] text-[#6d28d9]'
+                              }`}
+                            >
+                              Level {lv}
+                            </button>
+                          )
+                        })}
+                      </div>
+
+                      <details className="pt-1">
+                        <summary className="text-xs font-semibold text-[#6d28d9] cursor-pointer select-none">
+                          Pilih kalimat spesifik ({form.sentenceIds.length} dipilih)
+                        </summary>
+                        <div className="space-y-1.5 max-h-56 overflow-y-auto pt-2.5 pr-1">
+                          {pickerSentences.map((s) => {
+                            const selected = form.sentenceIds.includes(s.id)
+                            const meta = scriptMeta(s.script)
+                            return (
+                              <button
+                                key={s.id}
+                                type="button"
+                                onClick={() =>
+                                  setForm({
+                                    ...form,
+                                    sentenceIds: toggleStr(form.sentenceIds, s.id),
+                                  })
+                                }
+                                className={`w-full rounded-xl px-3 py-2 text-left text-xs border cursor-pointer ${
+                                  selected
+                                    ? 'bg-[#6d28d9] text-white border-[#6d28d9]'
+                                    : 'bg-white text-[#251818] border-[#e5e0f8]'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <p className="font-bold font-jp-serif">{s.sentence}</p>
+                                  {availableScripts.length > 1 && (
+                                    <span
+                                      className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold ${
+                                        selected ? 'bg-white/20 text-white' : meta.badgeCls
+                                      }`}
+                                    >
+                                      {meta.label}
+                                    </span>
+                                  )}
+                                </div>
+                                <p
+                                  className={`text-[10px] ${
+                                    selected ? 'text-white/80' : 'text-[#584141]'
+                                  }`}
+                                >
+                                  {s.romaji} — {s.meaningId} (Lv.{s.level})
+                                </p>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </details>
+                    </div>
+                  )}
+                </section>
+              </form>
+
+              {/* Right Column: Sticky Live Preview (5 cols) */}
+              <aside
+                className="lg:col-span-5 lg:sticky lg:top-20 rounded-3xl bg-white border border-[#dfbfbe]/50 p-6 space-y-4"
+                aria-label="Pratinjau Materi Terpasang"
+              >
+                <div className="space-y-0.5">
+                  <h2 className="text-base font-bold text-[#251818]">Pratinjau Terpasang</h2>
+                  <p className="text-xs text-[#584141] tabular-nums">
+                    Total {totalPreviewCount} item aktif di materi ini
+                  </p>
+                </div>
+
+                {/* Segmented Tabs */}
+                <div className="flex flex-wrap items-center gap-2" role="tablist">
+                  {showCharsPicker && (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={resolvedPreviewTab === 'chars'}
+                      onClick={() => setPreviewTab('chars')}
+                      className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+                        resolvedPreviewTab === 'chars'
+                          ? 'bg-[#7d061d] text-white'
+                          : 'bg-[#fff0ef] text-[#584141] hover:bg-[#ffe9e8]'
+                      }`}
+                    >
+                      Huruf ({activePreviewChars.length})
+                    </button>
+                  )}
+                  {showWordsPicker && (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={resolvedPreviewTab === 'words'}
+                      onClick={() => setPreviewTab('words')}
+                      className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+                        resolvedPreviewTab === 'words'
+                          ? 'bg-[#7d061d] text-white'
+                          : 'bg-[#fff0ef] text-[#584141] hover:bg-[#ffe9e8]'
+                      }`}
+                    >
+                      Kosakata ({activePreviewWords.length})
+                    </button>
+                  )}
+                  {showSentencesPicker && (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={resolvedPreviewTab === 'sentences'}
+                      onClick={() => setPreviewTab('sentences')}
+                      className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition cursor-pointer ${
+                        resolvedPreviewTab === 'sentences'
+                          ? 'bg-[#7d061d] text-white'
+                          : 'bg-[#fff0ef] text-[#584141] hover:bg-[#ffe9e8]'
+                      }`}
+                    >
+                      Kalimat ({activePreviewSentences.length})
+                    </button>
+                  )}
+                </div>
+
+                {totalPreviewCount > 12 && (
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-[#584141] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="search"
+                      value={previewSearch}
+                      onChange={(e) => setPreviewSearch(e.target.value)}
+                      placeholder="Filter pratinjau..."
+                      className="w-full pl-8 pr-3 py-1.5 rounded-full bg-[#fff0ef]/60 border border-[#dfbfbe]/60 text-xs outline-none focus:border-[#7d061d]"
+                    />
+                  </div>
+                )}
+
+                {resolvedPreviewTab === 'words' && showWordsPicker ? (
+                  filteredWords.length === 0 ? (
+                    <p className="rounded-2xl bg-[#fff0ef]/60 p-6 text-center text-xs text-[#584141]">
+                      Tidak ada kosakata yang cocok.
+                    </p>
+                  ) : (
+                    <div className="max-h-[460px] overflow-y-auto divide-y divide-[#dfbfbe]/40 pr-1">
+                      {filteredWords.map((w) => {
+                        const meta = scriptMeta(w.script)
+                        return (
+                          <div key={w.id} className="py-2.5 flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="font-jp-serif text-base font-bold text-[#251818] truncate">
+                                {w.word}
+                              </span>
+                              {availableScripts.length > 1 && (
+                                <span
+                                  className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold ${meta.badgeCls}`}
+                                >
+                                  {meta.label}
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-xs text-[#584141] truncate text-right">
+                              {w.romaji} • {w.meaningId}
+                            </span>
+                          </div>
                         )
                       })}
                     </div>
-                    <p className="text-xs text-[#6f4e56]">{item.subtitle || '—'}</p>
-                  </div>
-                </div>
-                <span
-                  className={`rounded-full px-3 py-1 text-xs font-bold ${
-                    item.isActive
-                      ? 'bg-[#005e5a]/10 text-[#005e5a]'
-                      : 'bg-gray-100 text-gray-600'
-                  }`}
-                >
-                  {item.isActive ? 'Aktif di Aplikasi' : 'Disembunyikan'}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="rounded-2xl bg-[#fdf4f5] p-3.5">
-                  <p className="text-[10px] font-bold uppercase text-[#6f4e56]">Jumlah Jenis</p>
-                  <p className="mt-1 text-sm font-bold text-[#2b171b]">
-                    {form.contentTypes.length} jenis aktif
-                  </p>
-                </div>
-                <div className="rounded-2xl bg-[#fdf4f5] p-3.5">
-                  <p className="text-[10px] font-bold uppercase text-[#6f4e56]">Total Materi</p>
-                  <p className="mt-1 text-sm font-bold text-[#005e5a] tabular-nums">
-                    {totalPreviewCount} item
-                  </p>
-                </div>
-                <div className="rounded-2xl bg-[#fdf4f5] p-3.5">
-                  <p className="text-[10px] font-bold uppercase text-[#6f4e56]">Syarat Buka</p>
-                  <p className="mt-1 text-sm font-bold text-[#2b171b] flex items-center gap-1">
-                    {item.minUnlockedLevel > 1 && <Lock className="w-3.5 h-3.5 text-amber-700" />}
-                    Minimal Level {item.minUnlockedLevel}
-                  </p>
-                </div>
-                <div className="rounded-2xl bg-[#fdf4f5] p-3.5">
-                  <p className="text-[10px] font-bold uppercase text-[#6f4e56]">Sub-bagian</p>
-                  <p className="mt-1 text-sm font-bold text-[#9e2431]">
-                    {item.totalParts || 4} bagian
-                  </p>
-                </div>
-              </div>
-            </section>
-
-            {/* Form Pengaturan Lengkap */}
-            <form
-              onSubmit={handleSave}
-              className="rounded-3xl border border-[#f0dce0] bg-white p-6 space-y-5"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-base font-bold text-[#2b171b]">
-                    Pengaturan &amp; Multi-Materi
-                  </h2>
-                  <p className="text-xs text-[#6f4e56]">
-                    Anda dapat mengaktifkan lebih dari satu jenis materi sekaligus (mis. Kosakata + Cari Arti Kata + Susun Kalimat).
-                  </p>
-                </div>
-                <button type="submit" disabled={saving} className={btnPrimary}>
-                  <Save className="w-3.5 h-3.5" />
-                  {saving ? 'Menyimpan...' : 'Simpan Perubahan'}
-                </button>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
-                <div className="col-span-2">
-                  <label className="text-[11px] font-semibold text-[#6f4e56]">Judul</label>
-                  <input
-                    required
-                    value={form.title}
-                    onChange={(e) => setForm({ ...form, title: e.target.value })}
-                    className={inputCls}
-                  />
-                </div>
-                <div className="col-span-2">
-                  <label className="text-[11px] font-semibold text-[#6f4e56]">Subjudul</label>
-                  <input
-                    value={form.subtitle}
-                    onChange={(e) => setForm({ ...form, subtitle: e.target.value })}
-                    className={inputCls}
-                  />
-                </div>
-                <div className="col-span-2">
-                  <label className="text-[11px] font-semibold text-[#6f4e56]">Unit Tujuan</label>
-                  <select
-                    value={form.unitId}
-                    onChange={(e) => setForm({ ...form, unitId: e.target.value })}
-                    className={inputCls}
-                  >
-                    {units.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        Unit {u.unitNumber}: {u.title.replace(/^Unit \d+:\s*/i, '')} ({u.kind === 'game' ? 'Game' : 'Belajar'})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-[11px] font-semibold text-[#6f4e56]">Jenis Aktivitas</label>
-                  <input
-                    required
-                    value={form.sectionKey}
-                    onChange={(e) => setForm({ ...form, sectionKey: e.target.value })}
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] font-semibold text-[#6f4e56]">No. Step</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={form.stepNumber}
-                    onChange={(e) => setForm({ ...form, stepNumber: Number(e.target.value) })}
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] font-semibold text-[#6f4e56]">Urutan</label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={form.order}
-                    onChange={(e) => setForm({ ...form, order: Number(e.target.value) })}
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] font-semibold text-[#6f4e56]">Min. Level</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={100}
-                    value={form.minUnlockedLevel}
-                    onChange={(e) => setForm({ ...form, minUnlockedLevel: Number(e.target.value) })}
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] font-semibold text-[#6f4e56]">Jumlah Bagian</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={12}
-                    value={form.totalParts}
-                    onChange={(e) =>
-                      setForm({ ...form, totalParts: Math.max(1, Math.min(12, Number(e.target.value) || 4)) })
-                    }
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] font-semibold text-[#6f4e56]">Ikon</label>
-                  <select
-                    value={form.iconKey}
-                    onChange={(e) => setForm({ ...form, iconKey: e.target.value })}
-                    className={inputCls}
-                  >
-                    {ICON_KEYS.map((k) => (
-                      <option key={k} value={k}>
-                        {k}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Multi-Select Jenis Konten */}
-              <div className="space-y-2">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-[#6f4e56]">
-                  Jenis Materi (bisa pilih lebih dari 1 — {form.contentTypes.length} dipilih)
-                </label>
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                  {CONTENT_TYPE_OPTIONS.map((opt) => {
-                    const active = form.contentTypes.includes(opt.key)
-                    return (
-                      <button
-                        key={opt.key}
-                        type="button"
-                        onClick={() => toggleContentType(opt.key)}
-                        className={`rounded-2xl border px-3 py-2.5 text-left transition cursor-pointer ${
-                          active
-                            ? opt.activeCls
-                            : 'bg-white border-[#e7cdd2] text-[#2b171b] hover:bg-[#fdf4f5]'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="text-xs font-bold">{opt.label}</span>
-                          {active && <Check className="w-3.5 h-3.5 shrink-0" />}
-                        </div>
-                        <p className={`mt-0.5 text-[10px] ${active ? 'text-white/85' : 'text-[#6f4e56]'}`}>
-                          {opt.hint}
-                        </p>
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[11px] font-semibold text-[#6f4e56]">
-                    Label Sub-bagian (pisahkan dengan koma)
-                  </label>
-                  <input
-                    value={form.partLabels}
-                    onChange={(e) => setForm({ ...form, partLabels: e.target.value })}
-                    placeholder="Kenali, Latih, Ulang, Ujian"
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label className="text-[11px] font-semibold text-[#6f4e56]">
-                    Panduan / Keterangan Materi
-                  </label>
-                  <input
-                    value={form.materialNotes}
-                    onChange={(e) => setForm({ ...form, materialNotes: e.target.value })}
-                    placeholder="Ringkasan materi yang dipelajari..."
-                    className={inputCls}
-                  />
-                </div>
-              </div>
-
-              {/* Pickers shown simultaneously for ALL selected types */}
-              {showCharsPicker && (
-                <div className="space-y-2 rounded-2xl bg-[#fdf4f5] border border-[#f0dce0] p-4">
-                  <p className="text-xs font-bold text-[#9e2431]">
-                    1. Cakupan Huruf (Kana) — {form.groups.length === 0 ? 'Semua huruf' : `${form.groups.length} grup dipilih`}
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {availableGroups.map((g) => (
-                      <button
-                        key={g}
-                        type="button"
-                        onClick={() => setForm({ ...form, groups: toggleStr(form.groups, g) })}
-                        className={`rounded-lg px-2.5 py-1 text-xs font-bold cursor-pointer ${
-                          form.groups.includes(g)
-                            ? 'bg-[#9e2431] text-white'
-                            : 'bg-white border border-[#e7cdd2] text-[#6f4e56]'
-                        }`}
-                      >
-                        {g}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {showWordsPicker && (
-                <div className="space-y-3 rounded-2xl bg-[#005e5a]/5 border border-[#cde0df] p-4">
-                  <p className="text-xs font-bold text-[#005e5a]">
-                    2. Cakupan Kosakata (dipakai untuk Kosakata / Cari Arti / Susun Kata) —{' '}
-                    {form.wordCategories.length === 0 ? 'Semua kategori' : `${form.wordCategories.length} kategori`}
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {availableWordCategories.map((cat) => (
-                      <button
-                        key={cat}
-                        type="button"
-                        onClick={() =>
-                          setForm({ ...form, wordCategories: toggleStr(form.wordCategories, cat) })
-                        }
-                        className={`rounded-lg px-2.5 py-1 text-xs font-bold cursor-pointer ${
-                          form.wordCategories.includes(cat)
-                            ? 'bg-[#005e5a] text-white'
-                            : 'bg-white border border-[#cde0df] text-[#005e5a]'
-                        }`}
-                      >
-                        {cat}
-                      </button>
-                    ))}
-                  </div>
-                  <p className="text-[11px] font-semibold text-[#005e5a]">
-                    Atau pilih kata spesifik ({form.wordIds.length} dipilih)
-                  </p>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 max-h-60 overflow-y-auto pr-1">
-                    {availableWords.map((w) => {
-                      const selected = form.wordIds.includes(w.id)
-                      return (
-                        <button
-                          key={w.id}
-                          type="button"
-                          onClick={() => setForm({ ...form, wordIds: toggleStr(form.wordIds, w.id) })}
-                          className={`rounded-xl px-2.5 py-1.5 text-left text-xs border cursor-pointer ${
-                            selected
-                              ? 'bg-[#005e5a] text-white border-[#005e5a]'
-                              : 'bg-white text-[#2b171b] border-[#d7e6e5]'
-                          }`}
-                        >
-                          <p className="font-bold font-jp-serif">{w.word}</p>
-                          <p className={`text-[10px] ${selected ? 'text-white/80' : 'text-[#6f4e56]'}`}>
-                            {w.romaji} • {w.meaningId}
-                          </p>
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {showSentencesPicker && (
-                <div className="space-y-3 rounded-2xl bg-[#6d28d9]/5 border border-[#ddd6fe] p-4">
-                  <p className="text-xs font-bold text-[#6d28d9]">
-                    3. Cakupan Kalimat Baca / Susun Kalimat —{' '}
-                    {form.sentenceLevels.length === 0 ? 'Semua level' : `${form.sentenceLevels.length} level`}
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {availableSentenceLevels.map((lv) => (
-                      <button
-                        key={lv}
-                        type="button"
-                        onClick={() =>
-                          setForm({ ...form, sentenceLevels: toggleNum(form.sentenceLevels, lv) })
-                        }
-                        className={`rounded-lg px-2.5 py-1 text-xs font-bold cursor-pointer ${
-                          form.sentenceLevels.includes(lv)
-                            ? 'bg-[#6d28d9] text-white'
-                            : 'bg-white border border-[#ddd6fe] text-[#6d28d9]'
-                        }`}
-                      >
-                        Level {lv}
-                      </button>
-                    ))}
-                  </div>
-                  <p className="text-[11px] font-semibold text-[#6d28d9]">
-                    Atau pilih kalimat spesifik ({form.sentenceIds.length} dipilih)
-                  </p>
-                  <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
-                    {availableSentences.map((s) => {
-                      const selected = form.sentenceIds.includes(s.id)
-                      return (
-                        <button
-                          key={s.id}
-                          type="button"
-                          onClick={() =>
-                            setForm({ ...form, sentenceIds: toggleStr(form.sentenceIds, s.id) })
-                          }
-                          className={`w-full rounded-xl px-3 py-2 text-left text-xs border cursor-pointer ${
-                            selected
-                              ? 'bg-[#6d28d9] text-white border-[#6d28d9]'
-                              : 'bg-white text-[#2b171b] border-[#e5e0f8]'
-                          }`}
-                        >
-                          <p className="font-bold font-jp-serif">{s.sentence}</p>
-                          <p className={`text-[10px] ${selected ? 'text-white/80' : 'text-[#6f4e56]'}`}>
-                            {s.romaji} — {s.meaningId} (Lv.{s.level})
-                          </p>
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-              )}
-
-              <label className="flex items-center gap-2 text-xs font-semibold text-[#2b171b] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={form.isActive}
-                  onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
-                />
-                Tampilkan di aplikasi
-              </label>
-            </form>
-
-            {/* Full-page Tabbed Preview for ALL active material types */}
-            <section className="rounded-3xl border border-[#f0dce0] bg-white p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-base font-bold text-[#2b171b]">
-                    Daftar Materi Terpasang ({totalPreviewCount} item)
-                  </h2>
-                  <p className="text-xs text-[#6f4e56]">
-                    Pratinjau gabungan sesuai jenis materi yang Anda pilih di atas.
-                  </p>
-                </div>
-                <div className="relative min-w-[220px]">
-                  <Search className="w-4 h-4 text-[#9a737c] absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    value={previewSearch}
-                    onChange={(e) => setPreviewSearch(e.target.value)}
-                    placeholder="Cari dalam daftar..."
-                    className={`${inputCls} pl-9`}
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                {showCharsPicker && (
-                  <button
-                    type="button"
-                    onClick={() => setPreviewTab('chars')}
-                    className={`rounded-xl px-3 py-1.5 text-xs font-bold cursor-pointer ${
-                      previewTab === 'chars' ? 'bg-[#9e2431] text-white' : 'bg-[#f9eaed] text-[#6f4e56]'
-                    }`}
-                  >
-                    Huruf ({activePreviewChars.length})
-                  </button>
-                )}
-                {showWordsPicker && (
-                  <button
-                    type="button"
-                    onClick={() => setPreviewTab('words')}
-                    className={`rounded-xl px-3 py-1.5 text-xs font-bold cursor-pointer ${
-                      previewTab === 'words' ? 'bg-[#005e5a] text-white' : 'bg-[#f9eaed] text-[#6f4e56]'
-                    }`}
-                  >
-                    Kosakata ({activePreviewWords.length})
-                  </button>
-                )}
-                {showSentencesPicker && (
-                  <button
-                    type="button"
-                    onClick={() => setPreviewTab('sentences')}
-                    className={`rounded-xl px-3 py-1.5 text-xs font-bold cursor-pointer ${
-                      previewTab === 'sentences' ? 'bg-[#6d28d9] text-white' : 'bg-[#f9eaed] text-[#6f4e56]'
-                    }`}
-                  >
-                    Kalimat ({activePreviewSentences.length})
-                  </button>
-                )}
-              </div>
-
-              {previewTab === 'words' && showWordsPicker ? (
-                filteredWords.length === 0 ? (
-                  <p className="rounded-2xl bg-[#fdf4f5] p-6 text-center text-xs text-[#6f4e56]">
-                    Tidak ada kosakata yang cocok.
-                  </p>
-                ) : (
-                  <div className="overflow-x-auto rounded-2xl border border-[#f0dce0]">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-[#f9eaed] text-[#6f4e56] uppercase tracking-wider">
-                        <tr>
-                          <th className="px-4 py-3">Kata</th>
-                          <th className="px-4 py-3">Romaji</th>
-                          <th className="px-4 py-3">Arti</th>
-                          <th className="px-4 py-3">Kategori</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[#f5e6e9]">
-                        {filteredWords.map((w) => (
-                          <tr key={w.id}>
-                            <td className="px-4 py-2.5 font-jp-serif text-base font-bold text-[#9e2431]">
-                              {w.word}
-                            </td>
-                            <td className="px-4 py-2.5 font-semibold">{w.romaji}</td>
-                            <td className="px-4 py-2.5">{w.meaningId}</td>
-                            <td className="px-4 py-2.5">
-                              <span className="rounded-full bg-[#005e5a]/10 px-2 py-0.5 text-[11px] font-bold text-[#005e5a]">
-                                {w.category}
+                  )
+                ) : resolvedPreviewTab === 'sentences' && showSentencesPicker ? (
+                  filteredSentences.length === 0 ? (
+                    <p className="rounded-2xl bg-[#fff0ef]/60 p-6 text-center text-xs text-[#584141]">
+                      Tidak ada kalimat yang cocok.
+                    </p>
+                  ) : (
+                    <div className="max-h-[460px] overflow-y-auto divide-y divide-[#dfbfbe]/40 pr-1">
+                      {filteredSentences.map((s) => {
+                        const meta = scriptMeta(s.script)
+                        return (
+                          <div key={s.id} className="py-2.5 space-y-0.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="font-jp-serif text-sm font-bold text-[#251818]">
+                                {s.sentence}
+                              </p>
+                              <div className="flex items-center gap-1 shrink-0">
+                                {availableScripts.length > 1 && (
+                                  <span
+                                    className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold ${meta.badgeCls}`}
+                                  >
+                                    {meta.label}
+                                  </span>
+                                )}
+                                <span className="rounded-full bg-[#6d28d9]/10 px-2 py-0.5 text-[10px] font-bold text-[#6d28d9]">
+                                  Lv.{s.level}
+                                </span>
+                              </div>
+                            </div>
+                            <p className="text-xs text-[#584141]">
+                              {s.romaji} • {s.meaningId}
+                            </p>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )
+                ) : showCharsPicker ? (
+                  filteredChars.length === 0 ? (
+                    <p className="rounded-2xl bg-[#fff0ef]/60 p-6 text-center text-xs text-[#584141]">
+                      Tidak ada huruf yang cocok.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-4 gap-2 max-h-[460px] overflow-y-auto pr-1">
+                      {filteredChars.map((c) => {
+                        const meta = scriptMeta(c.script)
+                        return (
+                          <div
+                            key={c.id}
+                            className="rounded-xl bg-[#fff0ef]/75 border border-[#dfbfbe]/40 py-2.5 px-1.5 flex flex-col items-center justify-center relative"
+                          >
+                            {availableScripts.length > 1 && c.script === 'katakana' && (
+                              <span
+                                title="Katakana"
+                                className="absolute top-1 right-1 rounded px-1 text-[8px] font-bold bg-[#005e5a]/15 text-[#005e5a]"
+                              >
+                                K
                               </span>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )
-              ) : previewTab === 'sentences' && showSentencesPicker ? (
-                filteredSentences.length === 0 ? (
-                  <p className="rounded-2xl bg-[#fdf4f5] p-6 text-center text-xs text-[#6f4e56]">
-                    Tidak ada kalimat yang cocok.
-                  </p>
+                            )}
+                            <span className="font-jp-serif text-2xl font-bold text-[#7d061d] leading-none">
+                              {c.char}
+                            </span>
+                            <span className="mt-1 text-[11px] font-semibold text-[#251818]">
+                              {c.romaji}
+                            </span>
+                            {availableScripts.length > 1 && form.scripts.length !== 1 && (
+                              <span className="mt-0.5 text-[9px] text-[#584141]">
+                                {meta.label}
+                              </span>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )
                 ) : (
-                  <div className="overflow-x-auto rounded-2xl border border-[#f0dce0]">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-[#f9eaed] text-[#6f4e56] uppercase tracking-wider">
-                        <tr>
-                          <th className="px-4 py-3">Level</th>
-                          <th className="px-4 py-3">Kalimat</th>
-                          <th className="px-4 py-3">Romaji</th>
-                          <th className="px-4 py-3">Arti</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[#f5e6e9]">
-                        {filteredSentences.map((s) => (
-                          <tr key={s.id}>
-                            <td className="px-4 py-2.5 font-bold text-[#6d28d9]">Lv.{s.level}</td>
-                            <td className="px-4 py-2.5 font-jp-serif text-sm font-bold">{s.sentence}</td>
-                            <td className="px-4 py-2.5 text-[#6f4e56]">{s.romaji}</td>
-                            <td className="px-4 py-2.5">{s.meaningId}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )
-              ) : showCharsPicker ? (
-                filteredChars.length === 0 ? (
-                  <p className="rounded-2xl bg-[#fdf4f5] p-6 text-center text-xs text-[#6f4e56]">
-                    Tidak ada huruf yang cocok.
+                  <p className="rounded-2xl bg-[#fff0ef]/60 p-6 text-center text-xs text-[#584141]">
+                    Pilih jenis materi untuk melihat pratinjau.
                   </p>
-                ) : (
-                  <div className="grid grid-cols-3 sm:grid-cols-6 md:grid-cols-8 gap-2.5">
-                    {filteredChars.map((c) => (
-                      <div
-                        key={c.id}
-                        className="rounded-2xl border border-[#f0dce0] bg-[#fdf8f9] p-3 text-center"
-                      >
-                        <p className="font-jp-serif text-2xl font-bold text-[#9e2431]">{c.char}</p>
-                        <p className="text-xs font-bold text-[#2b171b]">{c.romaji}</p>
-                        <p className="text-[10px] text-[#6f4e56]">{c.group}</p>
-                      </div>
-                    ))}
-                  </div>
-                )
-              ) : (
-                <p className="rounded-2xl bg-[#fdf4f5] p-6 text-center text-xs text-[#6f4e56]">
-                  Pilih tab jenis materi di atas untuk melihat daftar item.
-                </p>
-              )}
-            </section>
+                )}
+              </aside>
+            </div>
           </>
         ) : null}
       </div>

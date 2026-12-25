@@ -18,19 +18,53 @@ enum OtpPurpose {
   RESET_PASSWORD
 }
 
-model User {
-  id           String          @id @default(cuid())
+model Language {
+  id           String                 @id @default(cuid())
+  code         String                 @unique
   name         String
-  email        String          @unique
-  passwordHash String
-  role         UserRole        @default(USER)
-  isVerified   Boolean         @default(false)
-  verifiedAt   DateTime?
-  progress     PlayerProgress?
-  otps         EmailOtp[]
-  studyLogs    StudyLog[]
-  createdAt    DateTime        @default(now())
-  updatedAt    DateTime        @updatedAt
+  nativeName   String                 @map("native_name")
+  flagEmoji    String                 @default("🌐") @map("flag_emoji")
+  iconUrl      String?                @map("icon_url")
+  ttsLocale    String                 @default("en-US") @map("tts_locale")
+  isActive     Boolean                @default(true) @map("is_active")
+  sortOrder    Int                    @default(1) @map("sort_order")
+  uiConfig     Json                   @default("{\"enableWritingCanvas\":true,\"enableGojuon\":true,\"enableKotoBlade\":true}") @map("ui_config")
+  description  String?
+  createdAt    DateTime               @default(now()) @map("created_at")
+  updatedAt    DateTime               @updatedAt @map("updated_at")
+
+  chars        HiraganaChar[]
+  words        HiraganaWord[]
+  sentences    ReadingSentence[]
+  stages       GameStage[]
+  levels       GameLevel[]
+  sections     LearningSection[]
+  units        LearningUnit[]
+  unitItems    LearningUnitItem[]
+  challenge      ChallengeConfig?
+  studyLogs      StudyLog[]
+  userProgress   UserLanguageProgress[]
+  questTemplates QuestTemplate[]
+
+  @@index([isActive, sortOrder])
+  @@map("languages")
+}
+
+model User {
+  id               String                 @id @default(cuid())
+  name             String
+  email            String                 @unique
+  passwordHash     String
+  role             UserRole               @default(USER)
+  isVerified       Boolean                @default(false)
+  verifiedAt       DateTime?
+  progress         PlayerProgress?
+  languageProgress UserLanguageProgress[]
+  questProgress    UserQuestProgress[]
+  otps             EmailOtp[]
+  studyLogs        StudyLog[]
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
 }
 
 model EmailOtp {
@@ -52,65 +86,128 @@ model EmailOtp {
 }
 
 model PlayerProgress {
-  id                String   @id @default(cuid())
-  playerKey         String   @unique
-  userId            String?  @unique
-  user              User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  playerName        String   @default("Pemain Dojo")
-  unlockedLevel     Int      @default(1)
-  unlockedStage     Int      @default(1)
-  completedStages   Int[]    @default([])
-  stageStreaks      Json     @default("{}")
-  completedSections String[] @default([])
-  weakChars         Json     @default("{}")
-  charMastery       Json     @default("{}")
-  bestScores        Json     @default("{\"1\":0,\"2\":0,\"3\":0}")
-  completedLevels   Int[]    @default([])
-  writtenChars      String[] @default([])
+  id                 String    @id @default(cuid())
+  playerKey          String    @unique
+  userId             String?   @unique
+  user               User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  playerName         String    @default("Pemain Dojo")
+  activeLanguageCode String    @default("ja")
+  unlockedLevel      Int       @default(1)
+  unlockedStage      Int       @default(1)
+  completedStages    Int[]     @default([])
+  stageStreaks       Json      @default("{}")
+  completedSections  String[]  @default([])
+  weakChars          Json      @default("{}")
+  charMastery        Json      @default("{}")
+  bestScores         Json      @default("{\"1\":0,\"2\":0,\"3\":0}")
+  completedLevels    Int[]     @default([])
+  writtenChars       String[]  @default([])
+  totalScore         Int       @default(0)
+  xp                 Int       @default(0)
+  streakFreezeCount  Int       @default(1)
+  streakFrozenDates  String[]  @default([])
+  energy             Int       @default(25)
+  energyUpdatedAt    DateTime  @default(now())
+  lastClientEventId  String?
+  lastSyncedAt       DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+}
+
+model UserLanguageProgress {
+  id                String    @id @default(cuid())
+  playerKey         String
+  userId            String?
+  user              User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  languageId        String    @default("lang-ja")
+  language          Language  @relation(fields: [languageId], references: [id], onDelete: Cascade)
+  unlockedLevel     Int       @default(1)
+  unlockedStage     Int       @default(1)
+  completedStages   Int[]     @default([])
+  stageStreaks      Json      @default("{}")
+  completedSections String[]  @default([])
+  weakChars         Json      @default("{}")
+  charMastery       Json      @default("{}")
+  bestScores        Json      @default("{\"1\":0,\"2\":0,\"3\":0}")
+  completedLevels   Int[]     @default([])
+  writtenChars      String[]  @default([])
   totalScore        Int       @default(0)
   xp                Int       @default(0)
+  xpRewardBonus     Int       @default(0)
   lastClientEventId String?
   lastSyncedAt      DateTime?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
+
+  @@unique([playerKey, languageId])
+  @@index([userId, languageId])
+  @@index([languageId, totalScore, xp])
+  @@map("user_language_progress")
 }
 
 model HiraganaChar {
-  id        String   @id @default(cuid())
-  char      String   @unique
-  romaji    String
-  group     String
-  isDakuten Boolean  @default(false)
-  mnemonic  String?
-  strokes   Json?
-  order     Int
-  createdAt DateTime @default(now())
+  id         String   @id @default(cuid())
+  languageId String   @default("lang-ja")
+  language   Language @relation(fields: [languageId], references: [id], onDelete: Cascade)
+  char       String
+  romaji     String
+  phonetic   String?
+  group      String
+  script     String   @default("hiragana")
+  isDakuten  Boolean  @default(false)
+  mnemonic   String?
+  strokes    Json?
+  order      Int
+  createdAt  DateTime @default(now())
+
+  @@unique([languageId, char])
+  @@index([languageId, order])
 }
 
 model HiraganaWord {
-  id        String   @id @default(cuid())
-  word      String   @unique
-  chars     String[]
-  romaji    String
-  meaningId String
-  category  String
-  order     Int
-  createdAt DateTime @default(now())
+  id         String   @id @default(cuid())
+  languageId String   @default("lang-ja")
+  language   Language @relation(fields: [languageId], references: [id], onDelete: Cascade)
+  word       String
+  chars      String[]
+  romaji     String
+  phonetic   String?
+  wordType   String?
+  meaningId  String
+  category   String
+  script     String   @default("hiragana")
+  order      Int
+  createdAt  DateTime @default(now())
+
+  @@unique([languageId, word])
+  @@index([languageId, order])
 }
 
 model GameStage {
   id            Int      @id
+  languageId    String   @default("lang-ja")
+  language      Language @relation(fields: [languageId], references: [id], onDelete: Cascade)
+  stageNumber   Int      @default(1)
   type          String
   title         String
   subtitle      String
   groups        String[]
+  scripts       String[] @default([])
   questionCount Int
   order         Int
+  monsterName   String?
+  monsterIcon   String?
+  rewardCoins   Int?
   createdAt     DateTime @default(now())
+
+  @@index([languageId, order])
 }
 
 model GameLevel {
-  level               Int      @id
+  id                  String   @id @default(cuid())
+  languageId          String   @default("lang-ja")
+  language            Language @relation(fields: [languageId], references: [id], onDelete: Cascade)
+  level               Int
   jpTitle             String
   title               String
   subtitle            String
@@ -119,6 +216,8 @@ model GameLevel {
   minScore            Int
   requireZeroMistakes Boolean  @default(false)
   createdAt           DateTime @default(now())
+
+  @@unique([languageId, level])
 }
 
 model StudyLog {
@@ -126,6 +225,8 @@ model StudyLog {
   playerKey       String
   userId          String?
   user            User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  languageId      String   @default("lang-ja")
+  language        Language @relation(fields: [languageId], references: [id], onDelete: Cascade)
   mode            String
   score           Int      @default(0)
   xpEarned        Int      @default(0)
@@ -135,18 +236,26 @@ model StudyLog {
   createdAt       DateTime @default(now())
 
   @@index([playerKey, createdAt])
+  @@index([playerKey, languageId, createdAt])
   @@index([userId, createdAt])
 }
 
 model ReadingSentence {
-  id        String   @id @default(cuid())
-  sentence  String   @unique
-  romaji    String
-  meaningId String
-  level     Int      @default(1)
-  order     Int      @default(1)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id         String   @id @default(cuid())
+  languageId String   @default("lang-ja")
+  language   Language @relation(fields: [languageId], references: [id], onDelete: Cascade)
+  sentence   String
+  romaji     String
+  phonetic   String?
+  meaningId  String
+  script     String   @default("hiragana")
+  level      Int      @default(1)
+  order      Int      @default(1)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([languageId, sentence])
+  @@index([languageId, level, order])
 }
 
 model DonationConfig {
@@ -161,7 +270,9 @@ model DonationConfig {
 
 model LearningSection {
   id            String         @id
-  sectionNumber Int            @unique
+  languageId    String         @default("lang-ja")
+  language      Language       @relation(fields: [languageId], references: [id], onDelete: Cascade)
+  sectionNumber Int
   title         String
   subtitle      String
   accentColor   String         @default("#9e2431")
@@ -170,13 +281,18 @@ model LearningSection {
   units         LearningUnit[]
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
+
+  @@unique([languageId, sectionNumber])
+  @@index([languageId, order])
 }
 
 model LearningUnit {
   id             String             @id
+  languageId     String             @default("lang-ja")
+  language       Language           @relation(fields: [languageId], references: [id], onDelete: Cascade)
   sectionId      String?
   section        LearningSection?   @relation(fields: [sectionId], references: [id], onDelete: SetNull)
-  unitNumber     Int                @unique
+  unitNumber     Int
   jpTag          String
   title          String
   subtitle       String
@@ -187,23 +303,28 @@ model LearningUnit {
   isActive       Boolean            @default(true)
   order          Int                @default(1)
   items          LearningUnitItem[]
-  createdAt     DateTime           @default(now())
-  updatedAt     DateTime           @updatedAt
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
 
+  @@unique([languageId, unitNumber])
   @@index([sectionId, order])
+  @@index([languageId, order])
 }
 
 model LearningUnitItem {
   id               String       @id @default(cuid())
+  languageId       String       @default("lang-ja")
+  language         Language     @relation(fields: [languageId], references: [id], onDelete: Cascade)
   unitId           String
   unit             LearningUnit @relation(fields: [unitId], references: [id], onDelete: Cascade)
-  sectionKey       String       @unique
+  sectionKey       String
   stepNumber       Int          @default(1)
   title            String
   subtitle         String
   materialNotes    String?
   contentType      String       @default("chars")
   contentTypes     String[]     @default([])
+  scripts          String[]     @default([])
   groups           String[]     @default([])
   wordCategories   String[]     @default([])
   wordIds          String[]     @default([])
@@ -211,6 +332,7 @@ model LearningUnitItem {
   sentenceIds      String[]     @default([])
   iconKey          String       @default("book")
   minUnlockedLevel Int          @default(1)
+  xpReward         Int          @default(20)
   totalParts       Int          @default(4)
   partLabels       String[]     @default([])
   isActive         Boolean      @default(true)
@@ -218,5 +340,70 @@ model LearningUnitItem {
   createdAt        DateTime     @default(now())
   updatedAt        DateTime     @updatedAt
 
+  @@unique([languageId, sectionKey])
   @@index([unitId, order])
+  @@index([languageId])
+}
+
+model QuestTemplate {
+  id           String              @id @default(cuid())
+  languageId   String?
+  language     Language?           @relation(fields: [languageId], references: [id], onDelete: Cascade)
+  code         String              @unique
+  period       String              @default("daily")
+  metricType   String
+  title        String
+  subtitle     String?
+  targetValue  Int                 @default(1)
+  rewardXp     Int                 @default(20)
+  rewardFreeze Int                 @default(0)
+  chestTier    String              @default("common")
+  iconKey      String              @default("target")
+  isActive     Boolean             @default(true)
+  sortOrder    Int                 @default(1)
+  progressRows UserQuestProgress[]
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  @@index([period, isActive, sortOrder])
+  @@index([languageId])
+  @@map("quest_templates")
+}
+
+model UserQuestProgress {
+  id            String        @id @default(cuid())
+  playerKey     String
+  userId        String?
+  user          User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  languageScope String        @default("global")
+  questId       String
+  quest         QuestTemplate @relation(fields: [questId], references: [id], onDelete: Cascade)
+  periodKey     String
+  currentValue  Int           @default(0)
+  completedAt   DateTime?
+  claimedAt     DateTime?
+  updatedAt     DateTime      @updatedAt
+
+  @@unique([playerKey, questId, languageScope, periodKey])
+  @@index([playerKey, languageScope, periodKey])
+  @@map("user_quest_progress")
+}
+
+model ChallengeConfig {
+  id                    String    @id @default("default")
+  languageId            String?   @unique
+  language              Language? @relation(fields: [languageId], references: [id], onDelete: Cascade)
+  enableChooseChar      Boolean   @default(true)
+  enableMatchPairs      Boolean   @default(true)
+  enableDrawChar        Boolean   @default(true)
+  enableArrangeWord     Boolean   @default(true)
+  enableTypeRomaji      Boolean   @default(true)
+  enableArrangeSentence Boolean   @default(true)
+  focusQuestionCount    Int       @default(10)
+  lessonCharCount       Int       @default(5)
+  wordQuestionCount     Int       @default(2)
+  sentenceQuestionCount Int       @default(1)
+  selectedWordIds       String[]  @default([])
+  selectedSentenceIds   String[]  @default([])
+  updatedAt             DateTime  @updatedAt
 }

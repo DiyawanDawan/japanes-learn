@@ -5,9 +5,12 @@ export interface HiraganaCharItem {
 }
 
 export interface HiraganaWordItem {
+  id?: string
   word: string
   chars: string[]
   romaji: string
+  phonetic?: string | null
+  wordType?: string | null
   meaningId: string
   category: string
 }
@@ -174,9 +177,11 @@ export function applyRemoteGameData(remote: {
   if (Array.isArray(remote.learningUnits)) {
     LEARNING_UNITS.splice(0, LEARNING_UNITS.length, ...remote.learningUnits)
   }
+  Object.keys(LEVEL_CONFIG).forEach((k) => delete LEVEL_CONFIG[Number(k)])
   if (remote.levelConfig && Object.keys(remote.levelConfig).length > 0) {
     Object.assign(LEVEL_CONFIG, remote.levelConfig)
   }
+  Object.keys(ROMAJI_MAP).forEach((k) => delete ROMAJI_MAP[k])
   if (remote.romajiMap && Object.keys(remote.romajiMap).length > 0) {
     Object.assign(ROMAJI_MAP, remote.romajiMap)
   } else {

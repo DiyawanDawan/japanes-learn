@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { requireSuperAdmin, verifySameOrigin } from '@/lib/auth'
+import { resolveLanguage } from '@/lib/language'
 import prisma from '@/lib/prisma'
 
 export async function GET(request: Request) {
@@ -9,12 +10,19 @@ export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url)
     const mode = searchParams.get('mode')?.trim() || ''
+    const langParam = searchParams.get('lang')?.trim() || ''
     const q = searchParams.get('q')?.trim() || ''
     const limit = Math.min(100, Math.max(5, Math.round(Number(searchParams.get('limit')) || 20)))
     const page = Math.max(1, Math.round(Number(searchParams.get('page')) || 1))
     const skip = (page - 1) * limit
 
+    const resolvedLang =
+      langParam && langParam !== 'all'
+        ? await resolveLanguage(langParam, { allowInactive: true })
+        : null
+
     const where = {
+      ...(resolvedLang ? { languageId: resolvedLang.id } : {}),
       ...(mode ? { mode } : {}),
       ...(q
         ? {
@@ -45,6 +53,7 @@ export async function GET(request: Request) {
           durationSeconds: true,
           createdAt: true,
           user: { select: { name: true, email: true } },
+          language: { select: { code: true, name: true, flagEmoji: true } },
         },
       }),
       prisma.studyLog.findMany({

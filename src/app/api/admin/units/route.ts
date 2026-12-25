@@ -1,14 +1,20 @@
 import { NextResponse } from 'next/server'
 import { requireSuperAdmin, verifySameOrigin } from '@/lib/auth'
+import { collectAvailableScripts } from '@/lib/japaneseScript'
+import { extractLanguageParam, resolveLanguage } from '@/lib/language'
 import prisma from '@/lib/prisma'
 
-export async function GET() {
+export async function GET(request: Request) {
   const auth = await requireSuperAdmin()
   if (!auth.ok) return auth.response
 
   try {
-    const [units, sections, groups, wordRows, sentenceRows, unitMetaRows] = await Promise.all([
+    const language = await resolveLanguage(extractLanguageParam(request), { allowInactive: true })
+    const languageId = language.id
+
+    const [units, sections, charGroupsAndScripts, wordRows, sentenceRows, unitMetaRows] = await Promise.all([
       prisma.learningUnit.findMany({
+        where: { languageId },
         orderBy: [{ order: 'asc' }, { unitNumber: 'asc' }],
         include: {
           section: { select: { id: true, sectionNumber: true, title: true } },
@@ -18,23 +24,26 @@ export async function GET() {
         },
       }),
       prisma.learningSection.findMany({
+        where: { languageId },
         orderBy: [{ order: 'asc' }, { sectionNumber: 'asc' }],
       }),
       prisma.hiraganaChar.findMany({
-        distinct: ['group'],
-        select: { group: true },
+        where: { languageId },
+        select: { group: true, script: true },
         orderBy: { order: 'asc' },
       }),
       prisma.hiraganaWord.findMany({
+        where: { languageId },
         orderBy: { order: 'asc' },
-        select: { id: true, word: true, romaji: true, meaningId: true, category: true },
+        select: { id: true, word: true, romaji: true, meaningId: true, category: true, script: true },
       }),
       prisma.readingSentence.findMany({
+        where: { languageId },
         orderBy: { order: 'asc' },
-        select: { id: true, sentence: true, romaji: true, meaningId: true, level: true },
+        select: { id: true, sentence: true, romaji: true, meaningId: true, level: true, script: true },
       }),
       prisma.$queryRaw<Array<{ id: string; kind: string | null; sequentialLock: boolean | null }>>`
-        SELECT id, kind, "sequentialLock" FROM "LearningUnit"
+        SELECT id, kind, "sequentialLock" FROM "LearningUnit" WHERE "languageId" = ${languageId}
       `,
     ])
 
@@ -58,6 +67,12 @@ export async function GET() {
       return { ...u, kind, sequentialLock }
     })
 
+    const availableGroups = Array.from(new Set(charGroupsAndScripts.map((g) => g.group)))
+    const availableScripts = collectAvailableScripts([
+      ...charGroupsAndScripts,
+      ...wordRows,
+      ...sentenceRows,
+    ])
     const availableWordCategories = Array.from(new Set(wordRows.map((w) => w.category))).sort()
     const availableSentenceLevels = Array.from(new Set(sentenceRows.map((s) => s.level))).sort(
       (a, b) => Number(a) - Number(b),
@@ -65,8 +80,10 @@ export async function GET() {
 
     return NextResponse.json({
       ok: true,
+      language,
       sections,
-      availableGroups: groups.map((g) => g.group),
+      availableGroups,
+      availableScripts,
       availableWordCategories,
       availableWords: wordRows,
       availableSentenceLevels,
@@ -87,9 +104,13 @@ export async function POST(request: Request) {
   if (!auth.ok) return auth.response
 
   try {
-    const body = await request.json()
+    const body = (await request.json()) as Record<string, unknown>
+    const language = await resolveLanguage(extractLanguageParam(request, body), { allowInactive: true })
     const unitNumber = Math.max(1, Math.round(Number(body.unitNumber) || 1))
-    const rawId = typeof body.id === 'string' && body.id.trim() ? body.id.trim() : `unit-${unitNumber}`
+    const rawId =
+      typeof body.id === 'string' && body.id.trim()
+        ? body.id.trim()
+        : `${language.code}-unit-${unitNumber}-${Date.now().toString(36)}`
     const id = rawId.toLowerCase().replace(/[^a-z0-9-_]/g, '-')
     const jpTag = String(body.jpTag || `第${unitNumber}単元`).trim().slice(0, 80)
     const title = String(body.title || '').trim().slice(0, 120)
@@ -117,6 +138,7 @@ export async function POST(request: Request) {
     const created = await prisma.learningUnit.create({
       data: {
         id,
+        language: { connect: { id: language.id } },
         ...(sectionId ? { section: { connect: { id: sectionId } } } : {}),
         unitNumber,
         jpTag,

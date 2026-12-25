@@ -1,5 +1,7 @@
 'use client'
 
+import { getActiveLanguageCode } from '../utils/storage'
+
 import Chart from 'chart.js/auto'
 import {
   AlertTriangle,
@@ -87,7 +89,7 @@ function StudyStatsPage({
     setLoading(true)
     try {
       const res = await fetch(
-        `/api/study-logs?playerKey=${encodeURIComponent(playerKey)}`,
+        `/api/study-logs?playerKey=${encodeURIComponent(playerKey)}&lang=${encodeURIComponent(getActiveLanguageCode())}`,
       )
       const json = await res.json()
       if (json?.ok) {

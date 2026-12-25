@@ -22,10 +22,11 @@ function formatInterval(days: number) {
 
 interface VocabularyReviewProps {
   playerKey: string
+  isJapanese?: boolean
   onBackHome: () => void
 }
 
-function VocabularyReview({ playerKey, onBackHome }: VocabularyReviewProps) {
+function VocabularyReview({ playerKey, isJapanese = true, onBackHome }: VocabularyReviewProps) {
   const [records, setRecords] = useState<VocabularyReviewRecords>({})
   const [isLoaded, setIsLoaded] = useState(false)
   const [view, setView] = useState<'home' | 'card' | 'complete'>('home')
@@ -195,9 +196,20 @@ function VocabularyReview({ playerKey, onBackHome }: VocabularyReviewProps) {
             <p className="text-xs font-bold uppercase tracking-widest text-[#c83e37]">
               Kosakata • Ingat artinya
             </p>
-            <h2 className="font-jp-serif text-6xl sm:text-7xl font-bold text-[#9e2431]">
+            <h2
+              className={
+                isJapanese
+                  ? 'font-jp-serif text-6xl sm:text-7xl font-bold text-[#9e2431]'
+                  : 'text-4xl sm:text-5xl font-extrabold text-[#9e2431]'
+              }
+            >
               {currentWord.word}
             </h2>
+            {currentWord.wordType && (
+              <span className="inline-block rounded-full bg-[#f9eaed] px-3 py-0.5 text-xs font-bold text-[#9e2431]">
+                {currentWord.wordType}
+              </span>
+            )}
             <p className="text-sm text-[#6f4e56]">
               Coba ingat arti dan cara bacanya sebelum membuka jawaban.
             </p>

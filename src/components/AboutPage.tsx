@@ -38,10 +38,10 @@ function AboutPage({ onBackHome, onStartPath }) {
             Tentang Aplikasi
           </span>
           <h1 className="font-jp-serif text-2xl sm:text-4xl font-bold leading-tight">
-            ひらがな道場 — AwanJapan
+            ひらがな道場 — AwanNippon
           </h1>
           <p className="text-sm sm:text-base text-[#f9d7de] leading-relaxed">
-            <strong>AwanJapan</strong> adalah platform belajar bahasa Jepang gratis dan terarah yang dirancang khusus untuk membantu pemula menguasai 46 huruf Hiragana dasar hingga kosakata sehari-hari dengan cara yang menyenangkan.
+            <strong>AwanNippon</strong> adalah platform belajar bahasa Jepang gratis dan terarah yang dirancang khusus untuk membantu pemula menguasai 46 huruf Hiragana dasar hingga kosakata sehari-hari dengan cara yang menyenangkan.
           </p>
         </div>
       </header>
@@ -64,12 +64,12 @@ function AboutPage({ onBackHome, onStartPath }) {
                   Awan (Diyawan)
                 </h3>
                 <p className="text-xs text-[#6f4e56]">
-                  Pembuat &amp; Pengembang AwanJapan
+                  Pembuat &amp; Pengembang AwanNippon
                 </p>
               </div>
             </div>
             <p className="text-xs sm:text-sm text-[#6f4e56] leading-relaxed max-w-2xl">
-              Halo! Saya Awan, pengembang di balik <strong>AwanJapan</strong>. Proyek ini dibuat agar siapa saja bisa belajar huruf dan kosakata bahasa Jepang secara interaktif, bertahap, dan tetap seru melalui mini-game.
+              Halo! Saya Awan, pengembang di balik <strong>AwanNippon</strong>. Proyek ini dibuat agar siapa saja bisa belajar huruf dan kosakata bahasa Jepang secara interaktif, bertahap, dan tetap seru melalui mini-game.
             </p>
           </div>
 

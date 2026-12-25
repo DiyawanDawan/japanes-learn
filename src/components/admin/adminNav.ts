@@ -1,13 +1,16 @@
 import {
-  Activity,
+  BookMarked,
   BookOpen,
-  FolderKanban,
+  ChartNoAxesCombined,
   Gamepad2,
+  Globe,
   Heart,
+  Languages,
   Layers,
-  LayoutDashboard,
+  LayoutGrid,
   MessageSquareText,
-  Sparkles,
+  SlidersHorizontal,
+  Trophy,
   Users,
 } from 'lucide-react'
 import type { AdminTab } from './types'
@@ -16,7 +19,7 @@ export interface TabItemDef {
   id: AdminTab
   label: string
   hint: string
-  icon: typeof LayoutDashboard
+  icon: typeof LayoutGrid
   group: 'Utama' | 'Kurikulum & Game' | 'Pengguna & Sistem'
 }
 
@@ -25,14 +28,21 @@ export const TAB_ITEMS: TabItemDef[] = [
     id: 'overview',
     label: 'Ringkasan',
     hint: 'Statistik pengguna, aktivitas 7 hari terakhir, dan mode terpopuler.',
-    icon: LayoutDashboard,
+    icon: LayoutGrid,
     group: 'Utama',
+  },
+  {
+    id: 'languages',
+    label: 'Kelola Bahasa',
+    hint: 'Tambah, ubah, aktifkan/nonaktifkan bahasa pembelajaran, dan atur urutannya.',
+    icon: Globe,
+    group: 'Kurikulum & Game',
   },
   {
     id: 'units',
     label: 'Materi Belajar',
     hint: 'Kelola isi pelajaran (kategori, huruf, kosakata, kalimat, dan urutan materi).',
-    icon: FolderKanban,
+    icon: BookOpen,
     group: 'Kurikulum & Game',
   },
   {
@@ -43,17 +53,24 @@ export const TAB_ITEMS: TabItemDef[] = [
     group: 'Kurikulum & Game',
   },
   {
+    id: 'quests',
+    label: 'Misi & Hadiah',
+    hint: 'Atur misi harian, misi bulanan, hadiah XP, peti hadiah, dan pembeku runtunan untuk semua bahasa.',
+    icon: Trophy,
+    group: 'Kurikulum & Game',
+  },
+  {
     id: 'chars',
     label: 'Huruf',
-    hint: 'Tambah, ubah, atau hapus 46 huruf Hiragana dasar dan Dakuten.',
-    icon: Sparkles,
+    hint: 'Tambah, ubah, atau hapus huruf/karakter pembelajaran untuk bahasa beraksara khusus.',
+    icon: Languages,
     group: 'Kurikulum & Game',
   },
   {
     id: 'words',
     label: 'Kosakata',
-    hint: 'Kelola bank kata Hiragana, romaji, arti, dan kategorinya.',
-    icon: BookOpen,
+    hint: 'Kelola bank kosakata, pelafalan/romaji, arti, dan kategorinya per bahasa.',
+    icon: BookMarked,
     group: 'Kurikulum & Game',
   },
   {
@@ -68,6 +85,13 @@ export const TAB_ITEMS: TabItemDef[] = [
     label: 'Level & Stage',
     hint: 'Atur aturan soal, waktu, skor minimal, dan stage Level 1.',
     icon: Layers,
+    group: 'Kurikulum & Game',
+  },
+  {
+    id: 'challenge',
+    label: 'Pengaturan Challenge',
+    hint: 'Aktifkan/nonaktifkan jenis tantangan dan atur jumlah soal sesuai bahasa yang dipilih.',
+    icon: SlidersHorizontal,
     group: 'Kurikulum & Game',
   },
   {
@@ -88,7 +112,7 @@ export const TAB_ITEMS: TabItemDef[] = [
     id: 'logs',
     label: 'Log & OTP',
     hint: 'Pantau riwayat sesi belajar dan bersihkan OTP email kedaluwarsa.',
-    icon: Activity,
+    icon: ChartNoAxesCombined,
     group: 'Pengguna & Sistem',
   },
 ]

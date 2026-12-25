@@ -5,6 +5,50 @@ const PLAYER_KEY_STORAGE = 'hiragana_dojo_player_key_v1'
 const GUEST_PLAYER_KEY_STORAGE = 'hiragana_dojo_guest_player_key_v1'
 const GUEST_PROGRESS_STORAGE_KEY = 'hiragana_dojo_guest_progress_v1'
 const WRITTEN_STORAGE_KEY = 'hiragana_dojo_written_v1'
+const ACTIVE_LANG_STORAGE_KEY = 'awan_web_active_language_v1'
+const HAS_PICKED_LANG_STORAGE_KEY = 'awan_web_has_picked_language_v1'
+
+export function getActiveLanguageCode(): string {
+  if (typeof window === 'undefined') return 'ja'
+  try {
+    const val = window.localStorage.getItem(ACTIVE_LANG_STORAGE_KEY)?.trim().toLowerCase()
+    return val || 'ja'
+  } catch {
+    return 'ja'
+  }
+}
+
+export function setActiveLanguageCodeStorage(code: string) {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(ACTIVE_LANG_STORAGE_KEY, code.trim().toLowerCase() || 'ja')
+    window.localStorage.setItem(HAS_PICKED_LANG_STORAGE_KEY, '1')
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function hasPickedLanguageWeb(): boolean {
+  if (typeof window === 'undefined') return true
+  try {
+    return window.localStorage.getItem(HAS_PICKED_LANG_STORAGE_KEY) === '1'
+  } catch {
+    return true
+  }
+}
+
+export function markPickedLanguageWeb() {
+  if (typeof window === 'undefined') return
+  try {
+    window.localStorage.setItem(HAS_PICKED_LANG_STORAGE_KEY, '1')
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function langKey(base: string, langCode = getActiveLanguageCode()) {
+  return langCode === 'ja' ? base : `${base}_${langCode}`
+}
 
 export const DEFAULT_PROGRESS = {
   unlockedLevel: 1,
@@ -97,12 +141,12 @@ export function setCustomPlayerKey(newKey) {
   return cleaned
 }
 
-export function loadProgress() {
+export function loadProgress(langCode = getActiveLanguageCode()) {
   if (typeof window === 'undefined') {
     return createDefaultProgress()
   }
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
+    const raw = window.localStorage.getItem(langKey(STORAGE_KEY, langCode))
     return raw ? normalizeProgress(JSON.parse(raw)) : createDefaultProgress()
   } catch {
     return createDefaultProgress()
@@ -124,21 +168,25 @@ export function getWrittenCharsCount() {
   return getWrittenChars().length
 }
 
-export function saveProgressLocally(progress) {
+export function saveProgressLocally(progress, langCode = getActiveLanguageCode()) {
   if (typeof window === 'undefined') return false
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalizeProgress(progress)))
+    window.localStorage.setItem(langKey(STORAGE_KEY, langCode), JSON.stringify(normalizeProgress(progress)))
     return true
   } catch {
     return false
   }
 }
 
-export function saveGuestProgressSnapshot(progress, writtenChars = getWrittenChars()) {
+export function saveGuestProgressSnapshot(
+  progress,
+  writtenChars = getWrittenChars(),
+  langCode = getActiveLanguageCode(),
+) {
   if (typeof window === 'undefined') return false
   try {
     window.localStorage.setItem(
-      GUEST_PROGRESS_STORAGE_KEY,
+      langKey(GUEST_PROGRESS_STORAGE_KEY, langCode),
       JSON.stringify({
         progress: normalizeProgress(progress),
         writtenChars: Array.isArray(writtenChars) ? writtenChars : [],
@@ -150,10 +198,10 @@ export function saveGuestProgressSnapshot(progress, writtenChars = getWrittenCha
   }
 }
 
-export function restoreGuestProgressSnapshot() {
+export function restoreGuestProgressSnapshot(langCode = getActiveLanguageCode()) {
   if (typeof window === 'undefined') return null
   try {
-    const raw = window.localStorage.getItem(GUEST_PROGRESS_STORAGE_KEY)
+    const raw = window.localStorage.getItem(langKey(GUEST_PROGRESS_STORAGE_KEY, langCode))
     if (!raw) return null
 
     const saved = JSON.parse(raw)
@@ -161,8 +209,8 @@ export function restoreGuestProgressSnapshot() {
       progress: normalizeProgress(saved.progress),
       writtenChars: Array.isArray(saved.writtenChars) ? saved.writtenChars : [],
     }
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot.progress))
-    window.localStorage.setItem(WRITTEN_STORAGE_KEY, JSON.stringify(snapshot.writtenChars))
+    window.localStorage.setItem(langKey(STORAGE_KEY, langCode), JSON.stringify(snapshot.progress))
+    window.localStorage.setItem(langKey(WRITTEN_STORAGE_KEY, langCode), JSON.stringify(snapshot.writtenChars))
     return snapshot
   } catch {
     return null
@@ -172,11 +220,12 @@ export function restoreGuestProgressSnapshot() {
 export async function syncProgressToCloud(
   progressOverride = null,
   playerKeyOverride = null,
-  options: { forceReset?: boolean } = {},
+  options: { forceReset?: boolean; lang?: string } = {},
 ) {
   if (typeof window === 'undefined') return { ok: false }
+  const lang = options?.lang || getActiveLanguageCode()
   const playerKey = playerKeyOverride || getOrCreatePlayerKey()
-  const progress = normalizeProgress(progressOverride || loadProgress())
+  const progress = normalizeProgress(progressOverride || loadProgress(lang))
   const writtenChars = getWrittenChars()
   const forceReset = options?.forceReset === true
   const charMastery = forceReset
@@ -189,6 +238,7 @@ export async function syncProgressToCloud(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         playerKey,
+        lang,
         ...progress,
         charMastery,
         writtenChars,
@@ -201,12 +251,14 @@ export async function syncProgressToCloud(
   }
 }
 
-export async function fetchProgressFromCloud(playerKeyOverride = null) {
+export async function fetchProgressFromCloud(playerKeyOverride = null, langCode = getActiveLanguageCode()) {
   if (typeof window === 'undefined') return { ok: false }
   const playerKey = playerKeyOverride || getOrCreatePlayerKey()
 
   try {
-    const res = await fetch(`/api/progress?playerKey=${encodeURIComponent(playerKey)}`)
+    const res = await fetch(
+      `/api/progress?playerKey=${encodeURIComponent(playerKey)}&lang=${encodeURIComponent(langCode)}`,
+    )
     const json = await res.json()
     if (!json.ok || !json.data) return json
 
@@ -333,7 +385,7 @@ export function saveStageResult(stageId, totalStages, score, passed) {
   }
 
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
+    window.localStorage.setItem(langKey(STORAGE_KEY), JSON.stringify(updated))
   } catch {
     // Ignore storage quota errors
   }
@@ -367,7 +419,7 @@ export function saveLevelResult(level, score, passed) {
   }
 
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
+    window.localStorage.setItem(langKey(STORAGE_KEY), JSON.stringify(updated))
   } catch {
     // Ignore storage quota errors
   }
@@ -375,11 +427,13 @@ export function saveLevelResult(level, score, passed) {
   return updated
 }
 
-export function resetProgress(playerKeyOverride = null) {
+export function resetProgress(playerKeyOverride = null, langCode = getActiveLanguageCode()) {
   try {
-    window.localStorage.removeItem(STORAGE_KEY)
-    window.localStorage.removeItem('hiragana_dojo_written_v1')
-    clearCharMastery(playerKeyOverride || getOrCreatePlayerKey())
+    window.localStorage.removeItem(langKey(STORAGE_KEY, langCode))
+    if (langCode === 'ja') {
+      window.localStorage.removeItem('hiragana_dojo_written_v1')
+      clearCharMastery(playerKeyOverride || getOrCreatePlayerKey())
+    }
   } catch {
     // Ignore storage errors
   }

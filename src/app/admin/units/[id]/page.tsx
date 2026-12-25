@@ -4,9 +4,11 @@ import { ArrowLeft, Plus, RefreshCw, Save, Trash2 } from 'lucide-react'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
+import { useAdminConfirm } from '@/components/admin/AdminConfirmDialog'
 import AdminModal from '@/components/admin/AdminModal'
 import JapanLoading from '@/components/admin/JapanLoading'
 import AdminShell from '@/components/admin/AdminShell'
+import { SCRIPT_META, type JapaneseScript } from '@/lib/japaneseScript'
 import type {
   LearningSectionRow,
   LearningUnitItemRow,
@@ -21,6 +23,7 @@ const btnSoft =
   'inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#f9eaed] px-3 py-1.5 text-xs font-semibold text-[#6f4e56] hover:bg-[#f0d3d9] cursor-pointer'
 
 export default function AdminUnitDetailPage() {
+  const confirm = useAdminConfirm()
   const params = useParams<{ id: string }>()
   const router = useRouter()
   const unitId = params?.id ?? ''
@@ -33,6 +36,7 @@ export default function AdminUnitDetailPage() {
   const [unit, setUnit] = useState<LearningUnitRow | null>(null)
   const [sections, setSections] = useState<LearningSectionRow[]>([])
   const [availableGroups, setAvailableGroups] = useState<string[]>([])
+  const [availableScripts, setAvailableScripts] = useState<JapaneseScript[]>([])
   const [availableWordCategories, setAvailableWordCategories] = useState<string[]>([])
   const [availableSentenceLevels, setAvailableSentenceLevels] = useState<number[]>([])
 
@@ -60,6 +64,7 @@ export default function AdminUnitDetailPage() {
     subtitle: '',
     materialNotes: '',
     contentType: 'chars' as 'chars' | 'words' | 'sentences',
+    scripts: [] as string[],
     groups: [] as string[],
     wordCategories: [] as string[],
     sentenceLevels: [] as number[],
@@ -91,6 +96,7 @@ export default function AdminUnitDetailPage() {
       setUnit(u)
       setSections(json.sections ?? [])
       setAvailableGroups(json.availableGroups ?? [])
+      setAvailableScripts(json.availableScripts ?? [])
       setAvailableWordCategories(json.availableWordCategories ?? [])
       setAvailableSentenceLevels(json.availableSentenceLevels ?? [])
       setUnitForm({
@@ -152,6 +158,7 @@ export default function AdminUnitDetailPage() {
         item.contentType === 'words' || item.contentType === 'sentences'
           ? item.contentType
           : 'chars',
+      scripts: [...(item.scripts ?? [])],
       groups: [...(item.groups ?? [])],
       wordCategories: [...(item.wordCategories ?? [])],
       sentenceLevels: [...(item.sentenceLevels ?? [])],
@@ -175,6 +182,7 @@ export default function AdminUnitDetailPage() {
       subtitle: '',
       materialNotes: '',
       contentType: 'chars',
+      scripts: [],
       groups: [],
       wordCategories: [],
       sentenceLevels: [],
@@ -210,7 +218,13 @@ export default function AdminUnitDetailPage() {
   }
 
   const deleteItem = async (item: LearningUnitItemRow) => {
-    if (!window.confirm(`Hapus materi "${item.title}"?`)) return
+    const ok = await confirm({
+      title: 'Hapus Materi',
+      message: `Hapus materi "${item.title}"?`,
+      confirmLabel: 'Ya, Hapus',
+      tone: 'danger',
+    })
+    if (!ok) return
     const res = await fetch(`/api/admin/unit-items?id=${encodeURIComponent(item.id)}`, {
       method: 'DELETE',
     })
@@ -439,6 +453,18 @@ export default function AdminUnitDetailPage() {
                           <span className="ml-1 rounded-full bg-[#f4e4e7] px-2 py-0.5 text-[10px] font-mono text-[#6f4e56]">
                             {item.sectionKey}
                           </span>
+                          {(item.scripts ?? []).map((sc) => {
+                            const meta = SCRIPT_META[sc as JapaneseScript]
+                            if (!meta) return null
+                            return (
+                              <span
+                                key={sc}
+                                className={`ml-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${meta.badgeCls}`}
+                              >
+                                {meta.label}
+                              </span>
+                            )
+                          })}
                         </p>
                         <p className="text-xs text-[#6f4e56] truncate">{item.subtitle}</p>
                       </div>
@@ -517,6 +543,37 @@ export default function AdminUnitDetailPage() {
               className={inputCls}
             />
           </div>
+          {availableScripts.length > 1 && (
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-semibold text-[#6f4e56]">
+                Aksara (kosongkan = semua aksara)
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {availableScripts.map((sc) => {
+                  const active = itemForm.scripts.includes(sc)
+                  return (
+                    <button
+                      key={sc}
+                      type="button"
+                      onClick={() =>
+                        setItemForm((p) => ({
+                          ...p,
+                          scripts: p.scripts.includes(sc)
+                            ? p.scripts.filter((x) => x !== sc)
+                            : [...p.scripts, sc],
+                        }))
+                      }
+                      className={`rounded-full px-3 py-1 text-[11px] font-bold cursor-pointer ${
+                        active ? 'bg-[#251818] text-white' : 'bg-[#f9eaed] text-[#6f4e56]'
+                      }`}
+                    >
+                      {SCRIPT_META[sc].label}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
           {itemForm.contentType === 'chars' && (
             <div className="flex flex-wrap gap-1.5">
               {availableGroups.map((g) => (

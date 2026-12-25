@@ -1,9 +1,18 @@
+import type { Metadata, Viewport } from 'next'
+import type { ReactNode } from 'react'
+import { getSiteUrl } from '@/lib/siteUrl'
 import './globals.css'
 
-export const metadata = {
-  title: 'AwanJapan (ひらがな道場) — Belajar Bahasa Jepang & Game Hiragana Interaktif',
+const siteUrl = getSiteUrl()
+
+export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
+  title: {
+    default: 'AwanNippon (ひらがな道場) — Belajar Bahasa Jepang & Game Hiragana Interaktif',
+    template: '%s | AwanNippon',
+  },
   description:
-    'Belajar membaca, menulis, dan menghafal 46 huruf Hiragana bahasa Jepang secara terarah melalui Flashcard Mnemonic, Kanvas Menulis Auto-Cek, dan Game Edukatif gratis.',
+    'Belajar membaca, menulis, dan menghafal 46 huruf Hiragana bahasa Jepang serta kosakata multi-bahasa secara terarah melalui Flashcard Mnemonic, Kanvas Menulis Auto-Cek, dan Game Edukatif gratis.',
   keywords: [
     'belajar bahasa jepang',
     'belajar hiragana',
@@ -13,39 +22,92 @@ export const metadata = {
     'tabel gojuon',
     'kuis hiragana',
     'hiragana dojo',
+    'awannippon',
   ],
-  authors: [{ name: 'Hiragana Dojo' }],
-  robots: 'index, follow',
+  authors: [{ name: 'AwanNippon' }],
+  alternates: {
+    canonical: '/',
+    languages: {
+      'id-ID': '/',
+      'x-default': '/',
+    },
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      'max-snippet': -1,
+      'max-image-preview': 'large',
+      'max-video-preview': -1,
+    },
+  },
   openGraph: {
     type: 'website',
     locale: 'id_ID',
-    title: 'AwanJapan (ひらがな道場) — Belajar Bahasa Jepang & Game Hiragana',
+    url: siteUrl,
+    siteName: 'AwanNippon',
+    title: 'AwanNippon (ひらがな道場) — Belajar Bahasa Jepang & Game Hiragana',
     description:
-      'Kuasai 46 huruf Hiragana dengan alur belajar terarah: Tabel Gojūon, Flashcard Mnemonic, Kanvas Menulis Auto-Cek, dan Game Interaktif.',
+      'Kuasai 46 huruf Hiragana & kosakata multi-bahasa dengan alur belajar terarah: Tabel Gojūon, Flashcard Mnemonic, Kanvas Menulis Auto-Cek, dan Game Interaktif.',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'AwanJapan (ひらがな道場) — Belajar Bahasa Jepang & Game Hiragana',
+    title: 'AwanNippon (ひらがな道場) — Belajar Bahasa Jepang & Game Hiragana',
     description:
       'Belajar membaca, menulis, dan menghafal huruf Hiragana bahasa Jepang secara gratis dan interaktif.',
   },
 }
 
-export const viewport = {
+export const viewport: Viewport = {
   themeColor: '#9e2431',
 }
 
-export default function RootLayout({ children }) {
+export default function RootLayout({ children }: { children: ReactNode }) {
   const jsonLd = {
     '@context': 'https://schema.org',
-    '@type': 'WebApplication',
-    name: 'AwanJapan (ひらがな道場)',
-    description:
-      'Aplikasi belajar bahasa Jepang interaktif untuk menguasai huruf Hiragana melalui flashcard, kanvas menulis, dan game.',
-    applicationCategory: 'EducationalApplication',
-    operatingSystem: 'Web',
-    inLanguage: ['id', 'ja'],
-    isAccessibleForFree: true,
+    '@graph': [
+      {
+        '@type': 'WebSite',
+        '@id': `${siteUrl}/#website`,
+        url: siteUrl,
+        name: 'AwanNippon (ひらがな道場)',
+        inLanguage: 'id-ID',
+        description:
+          'Platform belajar bahasa Jepang & multi-bahasa interaktif gratis dengan game edukatif.',
+      },
+      {
+        '@type': 'WebApplication',
+        '@id': `${siteUrl}/#webapp`,
+        name: 'AwanNippon (ひらがな道場)',
+        url: siteUrl,
+        description:
+          'Aplikasi belajar bahasa Jepang interaktif untuk menguasai huruf Hiragana melalui flashcard, kanvas menulis, dan game.',
+        applicationCategory: 'EducationalApplication',
+        operatingSystem: 'Web',
+        inLanguage: ['id', 'ja', 'en'],
+        isAccessibleForFree: true,
+        offers: {
+          '@type': 'Offer',
+          price: '0',
+          priceCurrency: 'IDR',
+        },
+      },
+      {
+        '@type': 'Course',
+        name: 'Kursus Dasar Hiragana & Kosakata Interaktif AwanNippon',
+        description:
+          'Alur belajar terstruktur mulai dari Tabel Gojūon, latihan menulis goresan, kuis mendengar, hingga arena game kosakata.',
+        provider: {
+          '@type': 'Organization',
+          name: 'AwanNippon',
+          url: siteUrl,
+        },
+        inLanguage: 'id',
+        isAccessibleForFree: true,
+      },
+    ],
   }
 
   return (

@@ -1,5 +1,7 @@
 'use client'
 
+import { getActiveLanguageCode } from '../utils/storage'
+
 import { ArrowLeft, Trash2, Volume2, Zap } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { DAKUTEN_CHARS, HIRAGANA_CHARS } from '../data/hiraganaData'
@@ -318,6 +320,7 @@ function CharacterLessonPage({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             playerKey,
+            lang: getActiveLanguageCode(),
             mode: 'Pelajari Karakternya',
             score,
             accuracy: Math.min(

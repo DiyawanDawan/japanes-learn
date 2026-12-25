@@ -1,5 +1,7 @@
+import { Prisma } from '@prisma/client'
 import { NextResponse } from 'next/server'
 import { getSessionUser, toPublicPlayerKey } from '@/lib/auth'
+import { extractLanguageParam, resolveLanguage } from '@/lib/language'
 import prisma from '@/lib/prisma'
 
 function computeDailyStreak(dates: Date[]): number {
@@ -41,25 +43,56 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url)
     const rawPeriod = searchParams.get('period')?.toLowerCase() ?? 'total'
     const period = rawPeriod === 'weekly' || rawPeriod === 'monthly' ? rawPeriod : 'total'
+    const langParam = extractLanguageParam(request)
+    const language = langParam ? await resolveLanguage(langParam) : null
     const reqPlayerKey = session
       ? `user-${session.email}`
       : (searchParams.get('playerKey')?.trim() || '')
 
     if (period === 'total') {
-      const topPlayers = await prisma.playerProgress.findMany({
-        orderBy: [{ totalScore: 'desc' }, { xp: 'desc' }, { updatedAt: 'desc' }],
-        take: 20,
-        select: {
-          playerKey: true,
-          playerName: true,
-          totalScore: true,
-          xp: true,
-          unlockedLevel: true,
-          completedLevels: true,
-          writtenChars: true,
-          updatedAt: true,
-        },
-      })
+      const topPlayers = language
+        ? await (async () => {
+            const rows = await prisma.userLanguageProgress.findMany({
+              where: { languageId: language.id },
+              orderBy: [{ totalScore: 'desc' }, { xp: 'desc' }, { updatedAt: 'desc' }],
+              take: 20,
+              select: {
+                playerKey: true,
+                totalScore: true,
+                xp: true,
+                unlockedLevel: true,
+                completedLevels: true,
+                writtenChars: true,
+                updatedAt: true,
+              },
+            })
+            const pKeys = rows.map((r) => r.playerKey)
+            const globals = pKeys.length
+              ? await prisma.playerProgress.findMany({
+                  where: { playerKey: { in: pKeys } },
+                  select: { playerKey: true, playerName: true },
+                })
+              : []
+            const nameMap = new Map(globals.map((g) => [g.playerKey, g.playerName]))
+            return rows.map((r) => ({
+              ...r,
+              playerName: nameMap.get(r.playerKey) ?? 'Pemain Dojo',
+            }))
+          })()
+        : await prisma.playerProgress.findMany({
+            orderBy: [{ totalScore: 'desc' }, { xp: 'desc' }, { updatedAt: 'desc' }],
+            take: 20,
+            select: {
+              playerKey: true,
+              playerName: true,
+              totalScore: true,
+              xp: true,
+              unlockedLevel: true,
+              completedLevels: true,
+              writtenChars: true,
+              updatedAt: true,
+            },
+          })
 
       const keys = topPlayers.map((p) => p.playerKey)
       if (reqPlayerKey && !keys.includes(reqPlayerKey)) keys.push(reqPlayerKey)
@@ -68,6 +101,7 @@ export async function GET(request: Request) {
         ? await prisma.studyLog.findMany({
             where: {
               playerKey: { in: keys },
+              ...(language ? { languageId: language.id } : {}),
               createdAt: { gte: new Date(Date.now() - 35 * 86400000) },
             },
             select: { playerKey: true, createdAt: true },
@@ -147,6 +181,9 @@ export async function GET(request: Request) {
     // SQL-side aggregation for weekly (7 days) / monthly (30 days)
     const days = period === 'weekly' ? 7 : 30
     const since = new Date(Date.now() - days * 86400000)
+    const langFilterSql = language
+      ? Prisma.sql`AND "languageId" = ${language.id}`
+      : Prisma.empty
 
     const topRows = await prisma.$queryRaw<PeriodAggRow[]>`
       WITH agg AS (
@@ -160,7 +197,7 @@ export async function GET(request: Request) {
             END
           )::int AS "totalXp"
         FROM "StudyLog"
-        WHERE "createdAt" >= ${since}
+        WHERE "createdAt" >= ${since} ${langFilterSql}
         GROUP BY "playerKey"
       ),
       ranked AS (
@@ -193,7 +230,7 @@ export async function GET(request: Request) {
               END
             )::int AS "totalXp"
           FROM "StudyLog"
-          WHERE "createdAt" >= ${since}
+          WHERE "createdAt" >= ${since} ${langFilterSql}
           GROUP BY "playerKey"
         ),
         ranked AS (
@@ -232,6 +269,7 @@ export async function GET(request: Request) {
           prisma.studyLog.findMany({
             where: {
               playerKey: { in: keysToFetch },
+              ...(language ? { languageId: language.id } : {}),
               createdAt: { gte: since },
             },
             select: { playerKey: true, createdAt: true },

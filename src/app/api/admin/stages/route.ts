@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server'
 import { requireSuperAdmin, verifySameOrigin } from '@/lib/auth'
+import { collectAvailableScripts, parseScriptList } from '@/lib/japaneseScript'
+import { extractLanguageParam, resolveLanguage } from '@/lib/language'
 import prisma from '@/lib/prisma'
 
 function parseGroups(value: unknown): string[] {
@@ -13,22 +15,28 @@ function parseGroups(value: unknown): string[] {
   return []
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const auth = await requireSuperAdmin()
   if (!auth.ok) return auth.response
 
   try {
-    const [data, groups] = await Promise.all([
-      prisma.gameStage.findMany({ orderBy: [{ order: 'asc' }, { id: 'asc' }] }),
+    const language = await resolveLanguage(extractLanguageParam(request), { allowInactive: true })
+    const [data, chars] = await Promise.all([
+      prisma.gameStage.findMany({
+        where: { languageId: language.id },
+        orderBy: [{ order: 'asc' }, { id: 'asc' }],
+      }),
       prisma.hiraganaChar.findMany({
-        distinct: ['group'],
-        select: { group: true },
+        where: { languageId: language.id },
+        select: { group: true, script: true },
         orderBy: { order: 'asc' },
       }),
     ])
     return NextResponse.json({
       ok: true,
-      availableGroups: groups.map((g) => g.group),
+      language,
+      availableGroups: Array.from(new Set(chars.map((g) => g.group))),
+      availableScripts: collectAvailableScripts(chars),
       data,
     })
   } catch (error: unknown) {
@@ -45,24 +53,58 @@ export async function POST(request: Request) {
   if (!auth.ok) return auth.response
 
   try {
-    const body = await request.json()
-    const id = Math.round(Number(body.id))
+    const body = (await request.json()) as Record<string, unknown>
+    const language = await resolveLanguage(extractLanguageParam(request, body), { allowInactive: true })
+    const requestedId = Math.round(Number(body.id))
+    let id = requestedId
+    if (!Number.isInteger(id) || id <= 0) {
+      const agg = await prisma.gameStage.aggregate({ _max: { id: true } })
+      id = (agg._max.id ?? 0) + 1
+    }
+    const stageNumber = Math.max(1, Math.round(Number(body.stageNumber) || id))
     const type = String(body.type || '').trim()
     const title = String(body.title || '').trim()
     const subtitle = String(body.subtitle || '').trim()
     const groups = parseGroups(body.groups)
+    const scripts = parseScriptList(body.scripts)
     const questionCount = Math.max(1, Math.round(Number(body.questionCount) || 5))
-    const order = Math.max(1, Math.round(Number(body.order) || id || 1))
+    const order = Math.max(1, Math.round(Number(body.order) || stageNumber || 1))
+    const monsterName =
+      typeof body.monsterName === 'string' && body.monsterName.trim()
+        ? body.monsterName.trim().slice(0, 60)
+        : null
+    const monsterIcon =
+      typeof body.monsterIcon === 'string' && body.monsterIcon.trim()
+        ? body.monsterIcon.trim().slice(0, 40)
+        : null
+    const rewardCoins =
+      body.rewardCoins !== undefined && Number.isFinite(Number(body.rewardCoins))
+        ? Math.max(1, Math.round(Number(body.rewardCoins)))
+        : null
 
-    if (!Number.isInteger(id) || id <= 0 || !type || !title) {
+    if (!type || !title) {
       return NextResponse.json(
-        { ok: false, message: 'ID angka positif, tipe, dan judul wajib diisi.' },
+        { ok: false, message: 'Tipe dan judul stage wajib diisi.' },
         { status: 400 },
       )
     }
 
     const created = await prisma.gameStage.create({
-      data: { id, type, title, subtitle, groups, questionCount, order },
+      data: {
+        id,
+        languageId: language.id,
+        stageNumber,
+        type,
+        title,
+        subtitle,
+        groups,
+        scripts,
+        questionCount,
+        order,
+        monsterName,
+        monsterIcon,
+        rewardCoins,
+      },
     })
     return NextResponse.json({ ok: true, data: created }, { status: 201 })
   } catch (error: unknown) {
@@ -92,6 +134,7 @@ export async function PATCH(request: Request) {
         ...(typeof body.title === 'string' && body.title.trim() ? { title: body.title.trim() } : {}),
         ...(typeof body.subtitle === 'string' ? { subtitle: body.subtitle.trim() } : {}),
         ...(body.groups !== undefined ? { groups: parseGroups(body.groups) } : {}),
+        ...(body.scripts !== undefined ? { scripts: parseScriptList(body.scripts) } : {}),
         ...(body.questionCount !== undefined
           ? { questionCount: Math.max(1, Math.round(Number(body.questionCount) || 5)) }
           : {}),

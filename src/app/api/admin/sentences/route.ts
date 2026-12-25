@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server'
 import { requireSuperAdmin, verifySameOrigin } from '@/lib/auth'
+import { extractLanguageParam, resolveLanguage } from '@/lib/language'
+import { isJapaneseScript, normalizeScript } from '@/lib/japaneseScript'
 import prisma from '@/lib/prisma'
 
 export async function GET(request: Request) {
@@ -7,21 +9,26 @@ export async function GET(request: Request) {
   if (!auth.ok) return auth.response
 
   try {
+    const language = await resolveLanguage(extractLanguageParam(request), { allowInactive: true })
     const { searchParams } = new URL(request.url)
     const q = searchParams.get('q')?.trim() || ''
     const levelParam = searchParams.get('level')?.trim() || ''
+    const script = searchParams.get('script')?.trim().toLowerCase() || ''
     const levelNum = levelParam ? Number(levelParam) : 0
     const limit = Math.min(100, Math.max(5, Math.round(Number(searchParams.get('limit')) || 20)))
     const page = Math.max(1, Math.round(Number(searchParams.get('page')) || 1))
     const skip = (page - 1) * limit
 
     const where = {
+      languageId: language.id,
       ...(levelNum >= 1 ? { level: levelNum } : {}),
+      ...(isJapaneseScript(script) ? { script } : {}),
       ...(q
         ? {
             OR: [
               { sentence: { contains: q, mode: 'insensitive' as const } },
               { romaji: { contains: q, mode: 'insensitive' as const } },
+              { phonetic: { contains: q, mode: 'insensitive' as const } },
               { meaningId: { contains: q, mode: 'insensitive' as const } },
             ],
           }
@@ -39,6 +46,7 @@ export async function GET(request: Request) {
     ])
     return NextResponse.json({
       ok: true,
+      language,
       page,
       limit,
       total,
@@ -59,22 +67,38 @@ export async function POST(request: Request) {
   if (!auth.ok) return auth.response
 
   try {
-    const body = await request.json()
+    const body = (await request.json()) as Record<string, unknown>
+    const language = await resolveLanguage(extractLanguageParam(request, body), { allowInactive: true })
     const sentence = String(body.sentence || '').trim()
     const romaji = String(body.romaji || '').trim()
+    const phonetic =
+      typeof body.phonetic === 'string' && body.phonetic.trim() ? body.phonetic.trim() : null
     const meaningId = String(body.meaningId || '').trim()
+    const script =
+      language.code === 'ja'
+        ? normalizeScript(body.script, sentence)
+        : String(body.script || 'latin').trim()
     const level = Math.max(1, Math.min(4, Math.round(Number(body.level) || 1)))
     const order = Math.max(1, Math.round(Number(body.order) || 1))
 
-    if (!sentence || !romaji || !meaningId) {
+    if (!sentence || !meaningId) {
       return NextResponse.json(
-        { ok: false, message: 'Kalimat, romaji, dan arti wajib diisi.' },
+        { ok: false, message: 'Kalimat dan arti wajib diisi.' },
         { status: 400 },
       )
     }
 
     const created = await prisma.readingSentence.create({
-      data: { sentence, romaji, meaningId, level, order },
+      data: {
+        languageId: language.id,
+        sentence,
+        romaji: romaji || sentence,
+        phonetic,
+        meaningId,
+        script,
+        level,
+        order,
+      },
     })
     return NextResponse.json({ ok: true, data: created }, { status: 201 })
   } catch (error: unknown) {
@@ -92,11 +116,16 @@ export async function PATCH(request: Request) {
   if (!auth.ok) return auth.response
 
   try {
-    const body = await request.json()
+    const body = (await request.json()) as Record<string, unknown>
     const id = String(body.id || '').trim()
     if (!id) {
       return NextResponse.json({ ok: false, message: 'ID kalimat wajib diisi.' }, { status: 400 })
     }
+    const current = await prisma.readingSentence.findUnique({
+      where: { id },
+      select: { language: { select: { code: true } } },
+    })
+    const isJa = !current || current.language.code === 'ja'
 
     const updated = await prisma.readingSentence.update({
       where: { id },
@@ -107,8 +136,26 @@ export async function PATCH(request: Request) {
         ...(typeof body.romaji === 'string' && body.romaji.trim()
           ? { romaji: body.romaji.trim() }
           : {}),
+        ...(body.phonetic !== undefined
+          ? {
+              phonetic:
+                typeof body.phonetic === 'string' && body.phonetic.trim()
+                  ? body.phonetic.trim()
+                  : null,
+            }
+          : {}),
         ...(typeof body.meaningId === 'string' && body.meaningId.trim()
           ? { meaningId: body.meaningId.trim() }
+          : {}),
+        ...(body.script !== undefined
+          ? {
+              script: isJa
+                ? normalizeScript(
+                    body.script,
+                    typeof body.sentence === 'string' ? body.sentence : undefined,
+                  )
+                : String(body.script || 'latin').trim(),
+            }
           : {}),
         ...(body.level !== undefined
           ? { level: Math.max(1, Math.min(4, Math.round(Number(body.level) || 1))) }

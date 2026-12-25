@@ -43,6 +43,9 @@ function loadLayoutMode(): 'duolingo' | 'cards' {
 function LevelSelect({
   progress,
   playerKey,
+  activeLanguageCode = 'ja',
+  activeLanguageName = 'Bahasa Jepang',
+  onOpenLanguagePicker,
   isAuthenticated,
   cloudStatus,
   onSwitchPlayerKey,
@@ -305,7 +308,8 @@ function LevelSelect({
           accentBg: 'bg-[#9e2431]',
           lessons: unit.items
             .map((item) => {
-              const base = defaultLessonsByKey.get(item.sectionKey)
+              const baseKey = item.sectionKey.replace(/-\d+$/, '')
+              const base = defaultLessonsByKey.get(item.sectionKey) ?? defaultLessonsByKey.get(baseKey)
               if (!base) return null
               const isLockedByLevel = progress.unlockedLevel < (item.minUnlockedLevel || 1)
               const partSuffix =
@@ -324,7 +328,9 @@ function LevelSelect({
             })
             .filter(Boolean) as typeof fallbackUnits[number]['lessons'],
         })).filter((u) => u.lessons.length > 0)
-      : fallbackUnits
+      : activeLanguageCode === 'ja'
+        ? fallbackUnits
+        : []
 
   const allLessons = learningUnits.flatMap((u) => u.lessons)
   const completedRoadmapCount = allLessons.filter((l) => l.done).length
@@ -372,6 +378,31 @@ function LevelSelect({
 
   const nextStep = getRecommendedAction()
 
+  if (learningUnits.length === 0 && activeLanguageCode !== 'ja') {
+    return (
+      <div className="max-w-2xl mx-auto rounded-3xl bg-[#fffafb] p-8 sm:p-10 text-center shadow-[0_14px_40px_-14px_rgba(158,36,49,0.16)] space-y-4">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#f9eaed] text-2xl">
+          🌐
+        </div>
+        <h2 className="text-lg font-extrabold text-[#2b171b]">
+          Materi {activeLanguageName} Belum Tersedia
+        </h2>
+        <p className="text-xs sm:text-sm text-[#6f4e56]">
+          Admin belum menambahkan unit materi atau stage game untuk bahasa ini. Anda bisa menambahkannya melalui Dashboard Admin atau kembali ke Bahasa Jepang.
+        </p>
+        {onOpenLanguagePicker && (
+          <button
+            type="button"
+            onClick={onOpenLanguagePicker}
+            className="inline-flex items-center gap-2 rounded-xl bg-[#9e2431] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#821c27] transition cursor-pointer"
+          >
+            Ganti Bahasa Belajar
+          </button>
+        )}
+      </div>
+    )
+  }
+
   return (
     <main className="page-container space-y-8 sm:space-y-10">
       {/* Header / Dojo Banner */}
@@ -390,7 +421,7 @@ function LevelSelect({
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-end justify-between gap-6">
           <div className="space-y-2">
             <span className="inline-block px-3 py-1 rounded-full bg-[#c83e37] text-white text-xs font-semibold tracking-wider uppercase">
-              AwanJapan • ひらがな道場
+              AwanNippon • ひらがな道場
             </span>
             <h1 className="font-jp-serif text-3xl sm:text-4xl font-bold tracking-tight">
               Belajar Bahasa Jepang
@@ -572,7 +603,32 @@ function LevelSelect({
           <div className="space-y-8">
             {learningUnits.map((unit) => {
               const unitDoneCount = unit.lessons.filter((l) => l.done).length
-              return (
+              if (learningUnits.length === 0 && activeLanguageCode !== 'ja') {
+    return (
+      <div className="max-w-2xl mx-auto rounded-3xl bg-[#fffafb] p-8 sm:p-10 text-center shadow-[0_14px_40px_-14px_rgba(158,36,49,0.16)] space-y-4">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#f9eaed] text-2xl">
+          🌐
+        </div>
+        <h2 className="text-lg font-extrabold text-[#2b171b]">
+          Materi {activeLanguageName} Belum Tersedia
+        </h2>
+        <p className="text-xs sm:text-sm text-[#6f4e56]">
+          Admin belum menambahkan unit materi atau stage game untuk bahasa ini. Anda bisa menambahkannya melalui Dashboard Admin atau kembali ke Bahasa Jepang.
+        </p>
+        {onOpenLanguagePicker && (
+          <button
+            type="button"
+            onClick={onOpenLanguagePicker}
+            className="inline-flex items-center gap-2 rounded-xl bg-[#9e2431] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#821c27] transition cursor-pointer"
+          >
+            Ganti Bahasa Belajar
+          </button>
+        )}
+      </div>
+    )
+  }
+
+  return (
                 <div key={unit.id} className="space-y-5">
                   {/* Unit Banner (Duolingo Header Style) */}
                   <div
@@ -607,7 +663,32 @@ function LevelSelect({
                             ? 'sm:translate-x-10'
                             : 'sm:translate-x-0'
 
-                      return (
+                      if (learningUnits.length === 0 && activeLanguageCode !== 'ja') {
+    return (
+      <div className="max-w-2xl mx-auto rounded-3xl bg-[#fffafb] p-8 sm:p-10 text-center shadow-[0_14px_40px_-14px_rgba(158,36,49,0.16)] space-y-4">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#f9eaed] text-2xl">
+          🌐
+        </div>
+        <h2 className="text-lg font-extrabold text-[#2b171b]">
+          Materi {activeLanguageName} Belum Tersedia
+        </h2>
+        <p className="text-xs sm:text-sm text-[#6f4e56]">
+          Admin belum menambahkan unit materi atau stage game untuk bahasa ini. Anda bisa menambahkannya melalui Dashboard Admin atau kembali ke Bahasa Jepang.
+        </p>
+        {onOpenLanguagePicker && (
+          <button
+            type="button"
+            onClick={onOpenLanguagePicker}
+            className="inline-flex items-center gap-2 rounded-xl bg-[#9e2431] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#821c27] transition cursor-pointer"
+          >
+            Ganti Bahasa Belajar
+          </button>
+        )}
+      </div>
+    )
+  }
+
+  return (
                         <div
                           key={lesson.id}
                           className={`relative flex items-center gap-4 sm:justify-center ${zigZagOffset}`}
@@ -682,7 +763,32 @@ function LevelSelect({
           <div className="space-y-8">
             {learningUnits.map((unit) => {
               const unitDoneCount = unit.lessons.filter((l) => l.done).length
-              return (
+              if (learningUnits.length === 0 && activeLanguageCode !== 'ja') {
+    return (
+      <div className="max-w-2xl mx-auto rounded-3xl bg-[#fffafb] p-8 sm:p-10 text-center shadow-[0_14px_40px_-14px_rgba(158,36,49,0.16)] space-y-4">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#f9eaed] text-2xl">
+          🌐
+        </div>
+        <h2 className="text-lg font-extrabold text-[#2b171b]">
+          Materi {activeLanguageName} Belum Tersedia
+        </h2>
+        <p className="text-xs sm:text-sm text-[#6f4e56]">
+          Admin belum menambahkan unit materi atau stage game untuk bahasa ini. Anda bisa menambahkannya melalui Dashboard Admin atau kembali ke Bahasa Jepang.
+        </p>
+        {onOpenLanguagePicker && (
+          <button
+            type="button"
+            onClick={onOpenLanguagePicker}
+            className="inline-flex items-center gap-2 rounded-xl bg-[#9e2431] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#821c27] transition cursor-pointer"
+          >
+            Ganti Bahasa Belajar
+          </button>
+        )}
+      </div>
+    )
+  }
+
+  return (
                 <div key={unit.id} className="space-y-4">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-3">
@@ -707,7 +813,32 @@ function LevelSelect({
                     {unit.lessons.map((lesson) => {
                       const IconComponent = lesson.icon
                       const isCurrent = lesson.id === currentLessonId
-                      return (
+                      if (learningUnits.length === 0 && activeLanguageCode !== 'ja') {
+    return (
+      <div className="max-w-2xl mx-auto rounded-3xl bg-[#fffafb] p-8 sm:p-10 text-center shadow-[0_14px_40px_-14px_rgba(158,36,49,0.16)] space-y-4">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#f9eaed] text-2xl">
+          🌐
+        </div>
+        <h2 className="text-lg font-extrabold text-[#2b171b]">
+          Materi {activeLanguageName} Belum Tersedia
+        </h2>
+        <p className="text-xs sm:text-sm text-[#6f4e56]">
+          Admin belum menambahkan unit materi atau stage game untuk bahasa ini. Anda bisa menambahkannya melalui Dashboard Admin atau kembali ke Bahasa Jepang.
+        </p>
+        {onOpenLanguagePicker && (
+          <button
+            type="button"
+            onClick={onOpenLanguagePicker}
+            className="inline-flex items-center gap-2 rounded-xl bg-[#9e2431] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#821c27] transition cursor-pointer"
+          >
+            Ganti Bahasa Belajar
+          </button>
+        )}
+      </div>
+    )
+  }
+
+  return (
                         <div
                           key={lesson.id}
                           className={`rounded-3xl p-5 flex flex-col justify-between gap-4 transition ${

@@ -2,6 +2,12 @@ const SOUND_STORAGE_KEY = 'hiragana_dojo_sound_v1'
 
 let audioCtx = null
 let pendingSpeechTimer: number | null = null
+let activeSpeechLocale = 'ja-JP'
+
+export function setSpeechLocale(locale: string) {
+  const next = String(locale || '').trim()
+  if (next) activeSpeechLocale = next
+}
 
 export function getSoundSettings() {
   if (typeof window === 'undefined') return { enabled: true, volume: 0.7, voiceURI: '' }
@@ -117,9 +123,10 @@ export function playChestSound() {
 
 export function getJapaneseVoices() {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return []
+  const prefix = activeSpeechLocale.split('-')[0].toLowerCase()
   return window.speechSynthesis
     .getVoices()
-    .filter((v) => v.lang.toLowerCase().startsWith('ja'))
+    .filter((v) => v.lang.toLowerCase().startsWith(prefix))
 }
 
 export function subscribeVoicesChanged(callback) {
@@ -137,13 +144,13 @@ export function speakJapanese(text, rate = 0.85) {
   window.speechSynthesis.cancel()
 
   const utterance = new SpeechSynthesisUtterance(text)
-  utterance.lang = 'ja-JP'
+  utterance.lang = activeSpeechLocale
   utterance.rate = rate
   utterance.volume = settings.volume
 
-  const jpVoices = getJapaneseVoices()
+  const voices = getJapaneseVoices()
   const chosenVoice =
-    jpVoices.find((v) => v.voiceURI === settings.voiceURI) || jpVoices[0]
+    voices.find((v) => v.voiceURI === settings.voiceURI) || voices[0]
   if (chosenVoice) {
     utterance.voice = chosenVoice
   }

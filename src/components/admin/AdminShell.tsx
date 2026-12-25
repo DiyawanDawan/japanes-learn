@@ -8,7 +8,7 @@ import {
   LogOut,
   Menu,
   RefreshCw,
-  ShieldCheck,
+  Shield,
   X,
 } from 'lucide-react'
 import Link from 'next/link'
@@ -32,6 +32,7 @@ interface AdminShellProps {
   subtitle?: string
   adminEmail?: string
   headerActions?: React.ReactNode
+  hidePageHeader?: boolean
   onSelectTab?: (tab: AdminTab) => void
   onLogout?: () => void
   children: React.ReactNode
@@ -43,6 +44,7 @@ export default function AdminShell({
   subtitle,
   adminEmail: propAdminEmail,
   headerActions,
+  hidePageHeader = false,
   onSelectTab,
   onLogout,
   children,
@@ -135,19 +137,23 @@ export default function AdminShell({
     router.push('/admin')
   }
 
-  const renderNavItems = (closeMobileOnClick: boolean) =>
+  const renderNavItems = (closeMobileOnClick: boolean, collapsed = false) =>
     TAB_GROUPS.map((group) => (
       <div key={group} className="flex flex-col gap-1">
-        <p className="px-3 pt-1 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-[#a07680]">
-          {group}
-        </p>
+        {!collapsed && (
+          <p className="px-3 pt-1 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-[#584141]">
+            {group}
+          </p>
+        )}
         {TAB_ITEMS.filter((i) => i.group === group).map((item) => {
           const Icon = item.icon
           const active = activeTab === item.id
-          const cls = `inline-flex shrink-0 items-center gap-2.5 rounded-2xl px-3.5 py-2 text-xs font-bold transition whitespace-nowrap cursor-pointer ${
+          const cls = `inline-flex shrink-0 items-center ${
+            collapsed ? 'justify-center w-10 h-10 mx-auto' : 'gap-3 px-3.5 py-2.5'
+          } rounded-full text-[13px] font-semibold transition whitespace-nowrap cursor-pointer ${
             active
-              ? 'bg-[#9e2431] text-white shadow-sm'
-              : 'text-[#6f4e56] hover:bg-[#f9eaed] hover:text-[#2b171b]'
+              ? 'bg-[#7d061d] text-white shadow-sm'
+              : 'text-[#584141] hover:bg-[#fff0ef] hover:text-[#251818]'
           }`
 
           if (onSelectTab) {
@@ -155,6 +161,8 @@ export default function AdminShell({
               <button
                 key={item.id}
                 type="button"
+                title={item.label}
+                aria-label={item.label}
                 onClick={() => {
                   onSelectTab(item.id)
                   if (closeMobileOnClick) setMobileMenuOpen(false)
@@ -162,7 +170,7 @@ export default function AdminShell({
                 className={cls}
               >
                 <Icon className="w-4 h-4 shrink-0" />
-                <span>{item.label}</span>
+                {!collapsed && <span>{item.label}</span>}
               </button>
             )
           }
@@ -171,13 +179,15 @@ export default function AdminShell({
             <Link
               key={item.id}
               href={`/admin?tab=${item.id}`}
+              title={item.label}
+              aria-label={item.label}
               onClick={() => {
                 if (closeMobileOnClick) setMobileMenuOpen(false)
               }}
               className={cls}
             >
               <Icon className="w-4 h-4 shrink-0" />
-              <span>{item.label}</span>
+              {!collapsed && <span>{item.label}</span>}
             </Link>
           )
         })}
@@ -185,46 +195,73 @@ export default function AdminShell({
     ))
 
   return (
-    <div className="min-h-screen bg-washi flex flex-col">
-      {/* Sticky Top Navbar */}
-      <header className="sticky top-0 z-40 h-16 border-b border-[#f0dce0] bg-[#fffafb]/95 backdrop-blur-md">
-        <div className="h-full max-w-[1440px] mx-auto px-4 sm:px-6 flex items-center justify-between gap-3">
-          {/* Top-Left: Hamburger + Brand */}
+    <div className="min-h-screen bg-[#fff8f7] text-[#251818] flex flex-col">
+      {/* Sticky Top Admin Bar (Stitch Redesign) */}
+      <header className="sticky top-0 z-40 h-16 border-b border-[#dfbfbe]/50 bg-white/95 backdrop-blur-md">
+        <div className="h-full px-4 sm:px-6 flex items-center justify-between gap-3">
+          {/* Top-Left: Mobile Hamburger + Brand */}
           <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setSidebarOpen((prev) => !prev)}
-              aria-label={sidebarOpen ? 'Sembunyikan sidebar' : 'Tampilkan sidebar'}
-              title={sidebarOpen ? 'Tutup menu' : 'Buka menu'}
-              className="hidden lg:inline-flex items-center justify-center rounded-xl border border-[#e7cdd2] bg-white p-2 text-[#6f4e56] hover:bg-[#f9eaed] hover:text-[#9e2431] transition cursor-pointer"
-            >
-              <Menu className="w-4 h-4" />
-            </button>
             <button
               type="button"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               aria-label="Buka atau tutup menu navigasi"
-              className="inline-flex lg:hidden items-center justify-center rounded-xl border border-[#e7cdd2] bg-white p-2 text-[#6f4e56] hover:bg-[#f9eaed] hover:text-[#9e2431] transition cursor-pointer"
+              className="inline-flex lg:hidden items-center justify-center rounded-full w-9 h-9 bg-[#fff0ef] text-[#584141] hover:bg-[#ffe9e8] hover:text-[#7d061d] transition cursor-pointer"
             >
               {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
             </button>
-            <Link href="/admin" className="flex items-center gap-2.5 min-w-0">
-              <span className="w-9 h-9 rounded-xl bg-[#9e2431] text-white flex items-center justify-center shrink-0 shadow-sm">
-                <ShieldCheck className="w-5 h-5" />
+            <Link href="/admin" className="flex items-center gap-3 min-w-0">
+              <span className="w-10 h-10 rounded-xl bg-[#7d061d] text-white flex items-center justify-center shrink-0">
+                <Shield className="w-5 h-5" />
               </span>
               <div className="min-w-0 leading-tight">
-                <p className="text-sm font-bold text-[#9e2431] font-jp-serif truncate">
-                  AwanJapan Admin
+                <p className="text-[15px] font-bold text-[#7d061d] truncate">
+                  AwanNippon Admin
                 </p>
-                <p className="hidden sm:block text-[10px] font-semibold text-[#6f4e56]">
+                <p className="hidden sm:block text-xs font-medium text-[#584141]">
                   Panel Kelola Kurikulum &amp; Game
                 </p>
               </div>
             </Link>
           </div>
 
-          {/* Top-Right: Notifications + Profile Dropdown */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Top-Right: Workflow Pill + Notifications + Profile Pill */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            <div className="hidden md:flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#fff0ef] border border-[#dfbfbe]/40 text-xs font-semibold">
+              <Link
+                href="/admin?tab=units"
+                onClick={(e) => {
+                  if (onSelectTab) {
+                    e.preventDefault()
+                    onSelectTab('units')
+                  }
+                }}
+                className={
+                  activeTab === 'units'
+                    ? 'text-[#7d061d] font-bold'
+                    : 'text-[#584141] hover:text-[#7d061d] transition'
+                }
+              >
+                1. Susun Kurikulum
+              </Link>
+              <span className="text-[#8c7170]">→</span>
+              <Link
+                href="/admin?tab=games"
+                onClick={(e) => {
+                  if (onSelectTab) {
+                    e.preventDefault()
+                    onSelectTab('games')
+                  }
+                }}
+                className={
+                  activeTab === 'games'
+                    ? 'text-[#004441] font-bold'
+                    : 'text-[#584141] hover:text-[#004441] transition'
+                }
+              >
+                2. Hubungkan ke Arena
+              </Link>
+            </div>
+
             {/* Notifications Bell */}
             <div ref={notifRef} className="relative">
               <button
@@ -238,11 +275,11 @@ export default function AdminShell({
                   })
                 }}
                 aria-label="Notifikasi Admin"
-                className="relative inline-flex items-center justify-center rounded-xl border border-[#e7cdd2] bg-white p-2.5 text-[#6f4e56] hover:bg-[#f9eaed] hover:text-[#9e2431] transition cursor-pointer"
+                className="relative inline-flex items-center justify-center rounded-full w-10 h-10 bg-[#fff0ef] text-[#584141] hover:bg-[#ffe9e8] hover:text-[#7d061d] transition cursor-pointer"
               >
-                <Bell className="w-4 h-4" />
+                <Bell className="w-[18px] h-[18px]" />
                 {badgeCount > 0 ? (
-                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#c83e37] text-white text-[10px] font-extrabold flex items-center justify-center tabular-nums shadow-sm">
+                  <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#ba1a1a] text-white text-[10px] font-extrabold flex items-center justify-center tabular-nums shadow-sm">
                     {badgeCount > 9 ? '9+' : badgeCount}
                   </span>
                 ) : null}
@@ -306,17 +343,16 @@ export default function AdminShell({
                   setProfileOpen((prev) => !prev)
                 }}
                 aria-label="Menu profil admin"
-                className="inline-flex items-center gap-2 rounded-xl border border-[#e7cdd2] bg-white pl-1.5 pr-2.5 py-1.5 hover:bg-[#f9eaed] transition cursor-pointer"
+                className="inline-flex items-center gap-2 rounded-full border border-[#dfbfbe]/40 bg-[#fff0ef] pl-1.5 pr-3 py-1 hover:bg-[#ffe9e8] transition cursor-pointer"
               >
-                <span className="w-7 h-7 rounded-lg bg-[#9e2431] text-white text-xs font-extrabold flex items-center justify-center shrink-0">
+                <span className="w-7 h-7 rounded-full bg-[#7d061d] text-white text-xs font-bold flex items-center justify-center shrink-0">
                   {avatarInitial}
                 </span>
-                <div className="hidden md:block text-left leading-tight max-w-[140px]">
-                  <p className="text-xs font-bold text-[#2b171b] truncate">{displayName}</p>
-                  <p className="text-[10px] text-[#6f4e56] truncate">{displayEmail}</p>
-                </div>
+                <span className="hidden sm:inline text-xs font-semibold text-[#251818] max-w-[120px] truncate">
+                  {displayName}
+                </span>
                 <ChevronDown
-                  className={`w-3.5 h-3.5 text-[#6f4e56] transition-transform duration-200 ${
+                  className={`w-3.5 h-3.5 text-[#584141] transition-transform duration-200 ${
                     profileOpen ? 'rotate-180' : ''
                   }`}
                 />
@@ -362,8 +398,8 @@ export default function AdminShell({
         </div>
       </header>
 
-      {/* Body: Animated Sidebar + Main */}
-      <div className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6 flex items-start gap-0 lg:gap-0">
+      {/* Body: Full-Height Attached White Sidebar + Main */}
+      <div className="flex-1 flex items-stretch">
         {/* Mobile Animated Slide-Over Drawer */}
         <div
           className={`fixed inset-0 z-50 lg:hidden transition-opacity duration-300 ${
@@ -371,62 +407,82 @@ export default function AdminShell({
           }`}
         >
           <div
-            className="fixed inset-0 bg-[#2b171b]/45 backdrop-blur-[1px]"
+            className="fixed inset-0 bg-[#251818]/40 backdrop-blur-[1px]"
             onClick={() => setMobileMenuOpen(false)}
           />
           <aside
-            className={`fixed left-0 top-0 bottom-0 z-10 w-72 max-w-[82vw] overflow-y-auto bg-[#fdf4f5] p-4 space-y-4 shadow-2xl transform transition-transform duration-300 ease-out ${
+            className={`fixed left-0 top-0 bottom-0 z-10 w-64 max-w-[82vw] overflow-y-auto bg-white p-4 space-y-5 shadow-2xl transform transition-transform duration-300 ease-out ${
               mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
             }`}
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-9 h-9 rounded-xl bg-[#9e2431] text-white flex items-center justify-center shrink-0">
-                  <ShieldCheck className="w-5 h-5" />
+                <span className="w-9 h-9 rounded-xl bg-[#7d061d] text-white flex items-center justify-center shrink-0">
+                  <Shield className="w-5 h-5" />
                 </span>
-                <p className="text-sm font-bold text-[#9e2431] font-jp-serif truncate">
-                  AwanJapan Admin
+                <p className="text-sm font-bold text-[#7d061d] truncate">
+                  AwanNippon Admin
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
                 aria-label="Tutup menu"
-                className="rounded-xl bg-white p-2 text-[#6f4e56] border border-[#f0dce0] cursor-pointer"
+                className="rounded-full bg-[#fff0ef] p-2 text-[#584141] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <nav className="flex flex-col gap-3 rounded-3xl bg-[#fffafb] border border-[#f0dce0] p-3 shadow-sm">
-              {renderNavItems(true)}
-            </nav>
+            <nav className="flex flex-col gap-5">{renderNavItems(true)}</nav>
           </aside>
         </div>
 
         {/* Desktop Smooth Animated Collapsible Sidebar */}
         <aside
-          className={`hidden lg:block sticky top-22 shrink-0 overflow-hidden transition-all duration-300 ease-in-out ${
-            sidebarOpen
-              ? 'w-60 opacity-100 mr-6 translate-x-0'
-              : 'w-0 opacity-0 mr-0 -translate-x-4 pointer-events-none'
+          className={`hidden lg:block shrink-0 bg-white border-r border-[#dfbfbe]/50 transition-all duration-300 ease-in-out ${
+            sidebarOpen ? 'w-64' : 'w-16'
           }`}
         >
-          <nav className="w-60 flex flex-col gap-3 rounded-3xl bg-[#fffafb] border border-[#f0dce0] p-3 shadow-sm">
-            {renderNavItems(false)}
-          </nav>
+          <div className="sticky top-16 h-[calc(100vh-4rem)] overflow-y-auto overflow-x-hidden p-3 flex flex-col gap-4">
+            <div
+              className={`flex items-center ${
+                sidebarOpen ? 'justify-between px-2' : 'justify-center'
+              }`}
+            >
+              {sidebarOpen && (
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#8c7170]">
+                  Navigasi
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => setSidebarOpen((prev) => !prev)}
+                aria-label={sidebarOpen ? 'Ciutkan sidebar' : 'Perluas sidebar'}
+                title={sidebarOpen ? 'Ciutkan menu' : 'Perluas menu'}
+                className="inline-flex items-center justify-center rounded-full w-9 h-9 bg-[#fff0ef] text-[#584141] hover:bg-[#ffe9e8] hover:text-[#7d061d] transition cursor-pointer shrink-0"
+              >
+                <Menu className="w-4 h-4" />
+              </button>
+            </div>
+            <nav className={`flex flex-col ${sidebarOpen ? 'gap-5' : 'gap-2.5'}`}>
+              {renderNavItems(false, !sidebarOpen)}
+            </nav>
+          </div>
         </aside>
 
         {/* Main Content */}
-        <main className="flex-1 min-w-0 space-y-5 transition-all duration-300">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h1 className="text-2xl font-bold text-[#2b171b] truncate">{title}</h1>
-              {subtitle ? <p className="mt-0.5 text-xs text-[#6f4e56]">{subtitle}</p> : null}
+        <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-6 space-y-6 transition-all duration-300">
+          {!hidePageHeader && (
+            <div className="flex flex-wrap items-start justify-between gap-3 max-w-6xl">
+              <div className="min-w-0">
+                <h1 className="text-[22px] font-bold tracking-tight text-[#251818] truncate">{title}</h1>
+                {subtitle ? <p className="mt-0.5 text-sm text-[#584141]">{subtitle}</p> : null}
+              </div>
+              {headerActions ? <div className="flex flex-wrap items-center gap-2">{headerActions}</div> : null}
             </div>
-            {headerActions ? <div className="flex flex-wrap items-center gap-2">{headerActions}</div> : null}
-          </div>
+          )}
 
-          {children}
+          <div className="max-w-6xl">{children}</div>
         </main>
       </div>
     </div>

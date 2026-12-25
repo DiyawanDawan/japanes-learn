@@ -19,6 +19,7 @@ import ReadingPractice from './components/ReadingPractice'
 import RemedialPage from './components/RemedialPage'
 import ShooterGame from './components/ShooterGame'
 import KotoBladeGame from './components/KotoBladeGame'
+import LanguagePickerModal, { type PublicLanguageOption } from './components/LanguagePickerModal'
 import StudyStatsPage from './components/StudyStatsPage'
 import SupportDeveloperModal from './components/SupportDeveloperModal'
 import VocabularyReview from './components/VocabularyReview'
@@ -31,9 +32,12 @@ import {
   addBonusScore,
   DEFAULT_PROGRESS,
   fetchProgressFromCloud,
+  getActiveLanguageCode,
   getOrCreateGuestPlayerKey,
   getWrittenChars,
+  hasPickedLanguageWeb,
   loadProgress,
+  markPickedLanguageWeb,
   markSectionCompleted,
   normalizeProgress,
   recordCharMistake,
@@ -45,28 +49,30 @@ import {
   saveLevelResult,
   saveStageResult,
   saveProgressLocally,
+  setActiveLanguageCodeStorage,
   setCustomPlayerKey,
   syncProgressToCloud,
 } from './utils/storage'
+import { setSpeechLocale } from './utils/sound'
 
 const PAGE_TITLES = {
-  null: 'AwanJapan (ひらがな道場) — Belajar Bahasa Jepang & Game Hiragana',
-  1: 'Level 1: Tebak Huruf Bertahap — AwanJapan',
-  2: 'Level 2: Susun Kata Hiragana — AwanJapan',
-  3: 'Level 3: Tulis Kata Hiragana — AwanJapan',
-  canvas: 'Kanvas Menulis Hiragana — AwanJapan',
-  flashcards: 'Flashcard & Mnemonic Hiragana — AwanJapan',
-  gojuon: 'Tabel Gojūon & Dakuten — AwanJapan',
-  listening: 'Kuis Mendengar Hiragana — AwanJapan',
-  matching: 'Cocokkan Bentuk & Bacaan — AwanJapan',
-  shooter: 'Pesawat Auto-Lock Hiragana — AwanJapan',
-  kotoblade: 'KotoBlade RPG: Tebas Monster Hiragana — AwanJapan',
-  vocabulary: 'Pengulangan Kosakata — AwanJapan',
-  'writing-quiz': 'Game Menulis Hiragana — AwanJapan',
-  reading: 'Membaca Hiragana — AwanJapan',
-  remedial: 'Remedial & Evaluasi Kesalahan — AwanJapan',
-  weak: 'Latih Huruf Lemah — AwanJapan',
-  about: 'Tentang AwanJapan & Pengembang',
+  null: 'AwanNippon (ひらがな道場) — Belajar Bahasa Jepang & Game Hiragana',
+  1: 'Level 1: Tebak Huruf Bertahap — AwanNippon',
+  2: 'Level 2: Susun Kata Hiragana — AwanNippon',
+  3: 'Level 3: Tulis Kata Hiragana — AwanNippon',
+  canvas: 'Kanvas Menulis Hiragana — AwanNippon',
+  flashcards: 'Flashcard & Mnemonic Hiragana — AwanNippon',
+  gojuon: 'Tabel Gojūon & Dakuten — AwanNippon',
+  listening: 'Kuis Mendengar Hiragana — AwanNippon',
+  matching: 'Cocokkan Bentuk & Bacaan — AwanNippon',
+  shooter: 'Pesawat Auto-Lock Hiragana — AwanNippon',
+  kotoblade: 'KotoBlade RPG: Tebas Monster Hiragana — AwanNippon',
+  vocabulary: 'Pengulangan Kosakata — AwanNippon',
+  'writing-quiz': 'Game Menulis Hiragana — AwanNippon',
+  reading: 'Membaca Hiragana — AwanNippon',
+  remedial: 'Remedial & Evaluasi Kesalahan — AwanNippon',
+  weak: 'Latih Huruf Lemah — AwanNippon',
+  about: 'Tentang AwanNippon & Pengembang',
 }
 
 function App() {
@@ -90,26 +96,57 @@ function App() {
   const [gameDataError, setGameDataError] = useState('')
   const [activeLevel, setActiveLevel] = useState<string | number | null>(null)
   const [canvasInitialChar, setCanvasInitialChar] = useState<string | null>(null)
+  const [languages, setLanguages] = useState<PublicLanguageOption[]>([
+    {
+      id: 'lang-ja',
+      code: 'ja',
+      name: 'Bahasa Jepang',
+      nativeName: '日本語',
+      flagEmoji: '🇯🇵',
+      ttsLocale: 'ja-JP',
+    },
+  ])
+  const [activeLangCode, setActiveLangCode] = useState<string>(() => getActiveLanguageCode())
+  const [showLanguageModal, setShowLanguageModal] = useState(false)
+  const [isLanguageOnboarding, setIsLanguageOnboarding] = useState(false)
 
-  const syncNow = useCallback(async (nextProgress, options = {}) => {
-    setCloudStatus('syncing')
-    const res = await syncProgressToCloud(nextProgress, playerKey, options)
-    if (res?.ok) {
-      setCloudStatus('synced')
-    } else if (res?.unconfigured) {
-      setCloudStatus('unconfigured')
-    } else {
-      setCloudStatus('error')
+  const activeLanguage =
+    languages.find((l) => l.code === activeLangCode) ??
+    languages[0] ?? {
+      id: 'lang-ja',
+      code: 'ja',
+      name: 'Bahasa Jepang',
+      nativeName: '日本語',
+      flagEmoji: '🇯🇵',
+      ttsLocale: 'ja-JP',
     }
-  }, [playerKey])
 
-  const loadGameDataFromServer = useCallback(async () => {
+  const syncNow = useCallback(
+    async (nextProgress, options = {}) => {
+      setCloudStatus('syncing')
+      const res = await syncProgressToCloud(nextProgress, playerKey, {
+        ...options,
+        lang: activeLangCode,
+      })
+      if (res?.ok) {
+        setCloudStatus('synced')
+      } else if (res?.unconfigured) {
+        setCloudStatus('unconfigured')
+      } else {
+        setCloudStatus('error')
+      }
+    },
+    [playerKey, activeLangCode],
+  )
+
+  const loadGameDataFromServer = useCallback(async (langOverride?: string) => {
+    const targetLang = (langOverride || activeLangCode || 'ja').toLowerCase()
     setGameDataState('loading')
     setGameDataError('')
     try {
-      const res = await fetch('/api/game-data')
+      const res = await fetch(`/api/game-data?lang=${encodeURIComponent(targetLang)}`)
       const gameRes = await res.json()
-      if (gameRes?.ok && gameRes.seeded && gameRes.data) {
+      if (gameRes?.ok && gameRes.data && (gameRes.seeded || targetLang !== 'ja')) {
         applyRemoteGameData(gameRes.data)
         if (gameRes.data.mnemonics) {
           Object.assign(HIRAGANA_MNEMONICS, gameRes.data.mnemonics)
@@ -131,18 +168,65 @@ function App() {
       setGameDataError('Tidak dapat terhubung ke server API /api/game-data.')
       setGameDataState('error')
     }
-  }, [])
+  }, [activeLangCode])
 
-  // Hydrate local storage, load game data from Supabase, & check auth session on mount
+  const handleSelectLanguage = useCallback(
+    async (nextCode: string) => {
+      const normalized = nextCode.trim().toLowerCase() || 'ja'
+      setActiveLanguageCodeStorage(normalized)
+      setActiveLangCode(normalized)
+      setShowLanguageModal(false)
+      setIsLanguageOnboarding(false)
+      setActiveLevel(null)
+
+      const matched = languages.find((l) => l.code === normalized)
+      if (matched?.ttsLocale) {
+        setSpeechLocale(matched.ttsLocale)
+      } else {
+        setSpeechLocale(normalized === 'ja' ? 'ja-JP' : 'en-US')
+      }
+
+      const local = loadProgress(normalized)
+      setProgress(local)
+
+      await loadGameDataFromServer(normalized)
+      const cloudRes = await fetchProgressFromCloud(playerKey, normalized)
+      if (cloudRes?.ok && cloudRes.data) {
+        setProgress(cloudRes.data)
+        saveProgressLocally(cloudRes.data, normalized)
+        setCloudStatus('synced')
+      }
+    },
+    [languages, loadGameDataFromServer, playerKey],
+  )
+
+  // Hydrate local storage, load languages & game data from Supabase, & check auth session on mount
   useEffect(() => {
     let cancelled = false
-    const local = loadProgress()
+    const initialLang = getActiveLanguageCode()
+    const local = loadProgress(initialLang)
     const key = getOrCreateGuestPlayerKey()
     setProgress(local)
     setPlayerKey(key)
     setCustomPlayerKey(key)
 
-    loadGameDataFromServer()
+    if (!hasPickedLanguageWeb()) {
+      setIsLanguageOnboarding(true)
+      setShowLanguageModal(true)
+    }
+
+    fetch('/api/languages')
+      .then((r) => r.json())
+      .then((json) => {
+        if (!cancelled && json?.ok && Array.isArray(json.data) && json.data.length > 0) {
+          setLanguages(json.data)
+          const matched = json.data.find((l: PublicLanguageOption) => l.code === initialLang)
+          if (matched?.ttsLocale) setSpeechLocale(matched.ttsLocale)
+        }
+      })
+      .catch(() => {})
+
+    loadGameDataFromServer(initialLang)
 
     const loadPlayer = async () => {
       try {
@@ -154,7 +238,7 @@ function App() {
           setAuthUser(authRes.user)
           const userKey = `user-${authRes.user.email}`
           setPlayerKey(userKey)
-          const result = await fetchProgressFromCloud(userKey)
+          const result = await fetchProgressFromCloud(userKey, initialLang)
           if (cancelled) return
           if (result?.ok && result.data) {
             setProgress(result.data)
@@ -168,9 +252,9 @@ function App() {
         }
 
         setAuthUser(null)
-        const snapshot = restoreGuestProgressSnapshot()
+        const snapshot = restoreGuestProgressSnapshot(initialLang)
         if (snapshot) setProgress(snapshot.progress)
-        const result = await fetchProgressFromCloud(key)
+        const result = await fetchProgressFromCloud(key, initialLang)
         if (cancelled) return
         if (result?.ok && result.data) {
           setProgress(result.data)
@@ -200,10 +284,10 @@ function App() {
       fetch('/api/study-logs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ playerKey, mode, score, accuracy }),
+        body: JSON.stringify({ playerKey, lang: activeLangCode, mode, score, accuracy }),
       }).catch(() => {})
     },
-    [playerKey],
+    [playerKey, activeLangCode],
   )
 
   const handleLevelComplete = useCallback(
@@ -376,6 +460,11 @@ function App() {
           weakCount={weakCount}
           stopwatchLabel={stopwatchLabel}
           authUser={authUser}
+          activeLanguage={activeLanguage}
+          onOpenLanguagePicker={() => {
+            setIsLanguageOnboarding(false)
+            setShowLanguageModal(true)
+          }}
           onOpenAuth={() => setShowAuthModal(true)}
           onOpenProfile={() => setShowProfileModal(true)}
           onOpenSupport={() => {
@@ -390,6 +479,19 @@ function App() {
           }}
         />
       )}
+
+      <LanguagePickerModal
+        open={showLanguageModal}
+        isOnboarding={isLanguageOnboarding}
+        languages={languages}
+        activeCode={activeLangCode}
+        onSelect={handleSelectLanguage}
+        onClose={() => {
+          markPickedLanguageWeb()
+          setIsLanguageOnboarding(false)
+          setShowLanguageModal(false)
+        }}
+      />
 
       {showAuthModal && (
         <AuthModal
@@ -408,6 +510,11 @@ function App() {
         <ProfileModal
           user={authUser}
           progress={progress}
+          activeLanguage={activeLanguage}
+          onOpenLanguagePicker={() => {
+            setIsLanguageOnboarding(false)
+            setShowLanguageModal(true)
+          }}
           onClose={() => setShowProfileModal(false)}
         />
       )}
@@ -464,7 +571,7 @@ function App() {
             </div>
             <button
               type="button"
-              onClick={loadGameDataFromServer}
+              onClick={() => loadGameDataFromServer()}
               className="px-5 py-2.5 rounded-xl bg-[#9e2431] hover:bg-[#821c27] text-white text-xs font-semibold transition cursor-pointer"
             >
               Coba Muat Ulang dari Server
@@ -476,6 +583,12 @@ function App() {
           <LevelSelect
             progress={progress}
             playerKey={playerKey}
+            activeLanguageCode={activeLangCode}
+            activeLanguageName={activeLanguage.name}
+            onOpenLanguagePicker={() => {
+              setIsLanguageOnboarding(false)
+              setShowLanguageModal(true)
+            }}
             isAuthenticated={Boolean(authUser)}
             cloudStatus={cloudStatus}
             onSwitchPlayerKey={handleSwitchPlayerKey}
@@ -590,6 +703,7 @@ function App() {
         {gameDataState === 'ready' && activeLevel === 'vocabulary' && (
           <VocabularyReview
             playerKey={playerKey}
+            isJapanese={activeLangCode === 'ja'}
             onBackHome={() => setActiveLevel(null)}
           />
         )}
@@ -615,6 +729,8 @@ function App() {
         {gameDataState === 'ready' && activeLevel === 'remedial' && (
           <RemedialPage
             weakChars={(progress.weakChars || {}) as Record<string, number>}
+            isJapanese={activeLangCode === 'ja'}
+            languageName={activeLanguage.name}
             onStartRemedialQuiz={() => setActiveLevel('weak')}
             onPracticeWrite={(char) => {
               setCanvasInitialChar(char)

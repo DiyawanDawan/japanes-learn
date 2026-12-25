@@ -1,7 +1,10 @@
 export type AdminTab =
   | 'overview'
+  | 'languages'
   | 'units'
   | 'games'
+  | 'quests'
+  | 'challenge'
   | 'users'
   | 'chars'
   | 'words'
@@ -9,6 +12,37 @@ export type AdminTab =
   | 'sentences'
   | 'donation'
   | 'logs'
+
+export interface LanguageRow {
+  id: string
+  code: string
+  name: string
+  nativeName: string
+  flagEmoji: string
+  iconUrl?: string | null
+  ttsLocale: string
+  isActive: boolean
+  sortOrder: number
+  uiConfig?: {
+    enableWritingCanvas?: boolean
+    enableGojuon?: boolean
+    enableKotoBlade?: boolean
+    enableQuests?: boolean
+    enableStreakFreeze?: boolean
+    enableEnergySystem?: boolean
+    enableSlowAudio?: boolean
+    enableWordShare?: boolean
+  } | null
+  description?: string | null
+  createdAt?: string
+  _count?: {
+    units: number
+    words: number
+    chars: number
+    sentences: number
+    stages: number
+  }
+}
 
 export interface AdminUser {
   id: string
@@ -39,11 +73,25 @@ export interface OverviewMetrics {
   totalSentences: number
   activeOtps: number
   donationActive: boolean
+  totalLanguages?: number
 }
 
 export interface OverviewData {
   admin: AdminUser
   metrics: OverviewMetrics
+  languageSummaries?: Array<{
+    id: string
+    code: string
+    name: string
+    flagEmoji: string
+    isActive: boolean
+    units: number
+    chars: number
+    words: number
+    sentences: number
+    stages: number
+    learners: number
+  }>
   dailyTrend: Array<{
     date: string
     sessions: number
@@ -125,7 +173,9 @@ export interface HiraganaCharRow {
   id: string
   char: string
   romaji: string
+  phonetic?: string | null
   group: string
+  script: 'hiragana' | 'katakana' | 'kanji' | 'campuran'
   isDakuten: boolean
   mnemonic: string | null
   order: number
@@ -136,8 +186,11 @@ export interface HiraganaWordRow {
   word: string
   chars: string[]
   romaji: string
+  phonetic?: string | null
+  wordType?: string | null
   meaningId: string
   category: string
+  script: 'hiragana' | 'katakana' | 'kanji' | 'campuran'
   order: number
 }
 
@@ -147,6 +200,7 @@ export interface GameStageRow {
   title: string
   subtitle: string
   groups: string[]
+  scripts?: string[]
   questionCount: number
   order: number
 }
@@ -166,7 +220,9 @@ export interface ReadingSentenceRow {
   id: string
   sentence: string
   romaji: string
+  phonetic?: string | null
   meaningId: string
+  script: 'hiragana' | 'katakana' | 'kanji' | 'campuran'
   level: number
   order: number
 }
@@ -191,6 +247,7 @@ export interface StudyLogAdminRow {
   durationSeconds: number
   createdAt: string
   user: { name: string; email: string } | null
+  language?: { code: string; name: string; flagEmoji: string } | null
 }
 
 export interface EmailOtpAdminRow {
@@ -216,6 +273,22 @@ export interface LearningSectionRow {
   order: number
 }
 
+export interface ChallengeConfigRow {
+  id: string
+  enableChooseChar: boolean
+  enableMatchPairs: boolean
+  enableDrawChar: boolean
+  enableArrangeWord: boolean
+  enableTypeRomaji: boolean
+  enableArrangeSentence: boolean
+  focusQuestionCount: number
+  lessonCharCount: number
+  wordQuestionCount: number
+  sentenceQuestionCount: number
+  selectedWordIds: string[]
+  selectedSentenceIds: string[]
+}
+
 export interface LearningUnitItemRow {
   id: string
   unitId: string
@@ -226,6 +299,7 @@ export interface LearningUnitItemRow {
   materialNotes: string | null
   contentType: 'chars' | 'words' | 'sentences'
   contentTypes?: string[]
+  scripts?: string[]
   groups: string[]
   wordCategories: string[]
   wordIds: string[]

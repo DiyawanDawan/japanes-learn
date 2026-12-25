@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server'
 import { requireSuperAdmin, verifySameOrigin } from '@/lib/auth'
+import { extractLanguageParam, resolveLanguage } from '@/lib/language'
+import { isJapaneseScript, normalizeScript } from '@/lib/japaneseScript'
 import prisma from '@/lib/prisma'
 
 export async function GET(request: Request) {
@@ -7,16 +9,20 @@ export async function GET(request: Request) {
   if (!auth.ok) return auth.response
 
   try {
+    const language = await resolveLanguage(extractLanguageParam(request), { allowInactive: true })
     const { searchParams } = new URL(request.url)
     const q = searchParams.get('q')?.trim() || ''
     const group = searchParams.get('group')?.trim() || ''
+    const script = searchParams.get('script')?.trim().toLowerCase() || ''
     const kind = searchParams.get('kind')?.trim() || '' // all | basic | dakuten
     const limit = Math.min(100, Math.max(5, Math.round(Number(searchParams.get('limit')) || 20)))
     const page = Math.max(1, Math.round(Number(searchParams.get('page')) || 1))
     const skip = (page - 1) * limit
 
     const where = {
+      languageId: language.id,
       ...(group ? { group } : {}),
+      ...(isJapaneseScript(script) ? { script } : {}),
       ...(kind === 'basic'
         ? { isDakuten: false }
         : kind === 'dakuten'
@@ -43,6 +49,7 @@ export async function GET(request: Request) {
         take: limit,
       }),
       prisma.hiraganaChar.findMany({
+        where: { languageId: language.id },
         distinct: ['group'],
         select: { group: true },
         orderBy: { order: 'asc' },
@@ -50,6 +57,7 @@ export async function GET(request: Request) {
     ])
     return NextResponse.json({
       ok: true,
+      language,
       groups: groupRows.map((g) => g.group),
       page,
       limit,
@@ -71,10 +79,15 @@ export async function POST(request: Request) {
   if (!auth.ok) return auth.response
 
   try {
-    const body = await request.json()
+    const body = (await request.json()) as Record<string, unknown>
+    const language = await resolveLanguage(extractLanguageParam(request, body), { allowInactive: true })
     const char = String(body.char || '').trim()
     const romaji = String(body.romaji || '').trim().toLowerCase()
+    const phonetic =
+      typeof body.phonetic === 'string' && body.phonetic.trim() ? body.phonetic.trim() : null
     const group = String(body.group || '').trim()
+    const script =
+      language.code === 'ja' ? normalizeScript(body.script, char) : String(body.script || 'latin').trim()
     const isDakuten = Boolean(body.isDakuten)
     const mnemonic =
       typeof body.mnemonic === 'string' && body.mnemonic.trim() ? body.mnemonic.trim() : null
@@ -82,13 +95,13 @@ export async function POST(request: Request) {
 
     if (!char || !romaji || !group) {
       return NextResponse.json(
-        { ok: false, message: 'Karakter, romaji, dan grup wajib diisi.' },
+        { ok: false, message: 'Karakter, pelafalan/romaji, dan grup wajib diisi.' },
         { status: 400 },
       )
     }
 
     const created = await prisma.hiraganaChar.create({
-      data: { char, romaji, group, isDakuten, mnemonic, order },
+      data: { languageId: language.id, char, romaji, phonetic, group, script, isDakuten, mnemonic, order },
     })
     return NextResponse.json({ ok: true, data: created }, { status: 201 })
   } catch (error: unknown) {
@@ -106,11 +119,16 @@ export async function PATCH(request: Request) {
   if (!auth.ok) return auth.response
 
   try {
-    const body = await request.json()
+    const body = (await request.json()) as Record<string, unknown>
     const id = String(body.id || '').trim()
     if (!id) {
       return NextResponse.json({ ok: false, message: 'ID karakter wajib diisi.' }, { status: 400 })
     }
+    const current = await prisma.hiraganaChar.findUnique({
+      where: { id },
+      select: { language: { select: { code: true } } },
+    })
+    const isJa = !current || current.language.code === 'ja'
 
     const updated = await prisma.hiraganaChar.update({
       where: { id },
@@ -119,8 +137,23 @@ export async function PATCH(request: Request) {
         ...(typeof body.romaji === 'string' && body.romaji.trim()
           ? { romaji: body.romaji.trim().toLowerCase() }
           : {}),
+        ...(body.phonetic !== undefined
+          ? {
+              phonetic:
+                typeof body.phonetic === 'string' && body.phonetic.trim()
+                  ? body.phonetic.trim()
+                  : null,
+            }
+          : {}),
         ...(typeof body.group === 'string' && body.group.trim()
           ? { group: body.group.trim() }
+          : {}),
+        ...(body.script !== undefined
+          ? {
+              script: isJa
+                ? normalizeScript(body.script, typeof body.char === 'string' ? body.char : undefined)
+                : String(body.script || 'latin').trim(),
+            }
           : {}),
         ...(typeof body.isDakuten === 'boolean' ? { isDakuten: body.isDakuten } : {}),
         ...(body.mnemonic !== undefined

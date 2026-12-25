@@ -36,15 +36,15 @@ function SupportDeveloperModal({ source, onClose }: SupportDeveloperModalProps) 
         <header className="space-y-1.5 px-6 shrink-0">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#b83b4a]/10 px-3 py-1 text-xs font-bold uppercase tracking-wider text-[#b83b4a]">
             <Heart className="h-3.5 w-3.5" />
-            {levelCompleted ? 'Level 1 Selesai' : 'Dukung AwanJapan'}
+            {levelCompleted ? 'Level 1 Selesai' : 'Dukung AwanNippon'}
           </span>
           <h2 id="support-developer-title" className="text-xl sm:text-2xl font-bold text-[#2b171b]">
-            {levelCompleted ? 'Mantap! Semua tahap Hiragana dikuasai' : 'Dukung AwanJapan | Saweria'}
+            {levelCompleted ? 'Mantap! Semua tahap Hiragana dikuasai' : 'Dukung AwanNippon | Saweria'}
           </h2>
           <p className="text-xs sm:text-sm text-[#6f4e56]">
             {levelCompleted
-              ? 'Kalau AwanJapan membantumu belajar, kamu boleh traktir pengembang langsung di bawah ini.'
-              : 'Dukunganmu membantu pengembangan fitur baru di AwanJapan. Sepenuhnya sukarela.'}
+              ? 'Kalau AwanNippon membantumu belajar, kamu boleh traktir pengembang langsung di bawah ini.'
+              : 'Dukunganmu membantu pengembangan fitur baru di AwanNippon. Sepenuhnya sukarela.'}
           </p>
         </header>
 
@@ -81,7 +81,7 @@ function SupportDeveloperModal({ source, onClose }: SupportDeveloperModalProps) 
           {viewMode === 'saweria' ? (
             <iframe
               src={SAWERIA_URL}
-              title="Dukung AwanJapan | Saweria"
+              title="Dukung AwanNippon | Saweria"
               className="w-full h-[50dvh] min-h-[340px] rounded-xl bg-white"
               loading="lazy"
             />
@@ -89,7 +89,7 @@ function SupportDeveloperModal({ source, onClose }: SupportDeveloperModalProps) 
             <div className="py-2">
               <Image
                 src={qrImage}
-                alt="QR Saweria Awan Japan untuk traktir pembuat AwanJapan"
+                alt="QR Saweria Awan Japan untuk traktir pembuat AwanNippon"
                 className="mx-auto max-h-72 w-auto rounded-xl object-contain"
                 sizes="(max-width: 640px) 70vw, 280px"
               />

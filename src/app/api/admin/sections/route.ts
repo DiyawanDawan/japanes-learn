@@ -1,13 +1,16 @@
 import { NextResponse } from 'next/server'
 import { requireSuperAdmin, verifySameOrigin } from '@/lib/auth'
+import { extractLanguageParam, resolveLanguage } from '@/lib/language'
 import prisma from '@/lib/prisma'
 
-export async function GET() {
+export async function GET(request: Request) {
   const auth = await requireSuperAdmin()
   if (!auth.ok) return auth.response
 
   try {
+    const language = await resolveLanguage(extractLanguageParam(request), { allowInactive: true })
     const data = await prisma.learningSection.findMany({
+      where: { languageId: language.id },
       orderBy: [{ order: 'asc' }, { sectionNumber: 'asc' }],
       include: {
         units: {
@@ -16,7 +19,7 @@ export async function GET() {
         },
       },
     })
-    return NextResponse.json({ ok: true, data })
+    return NextResponse.json({ ok: true, language, data })
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Gagal memuat Bagian.'
     return NextResponse.json({ ok: false, message }, { status: 500 })
@@ -31,12 +34,13 @@ export async function POST(request: Request) {
   if (!auth.ok) return auth.response
 
   try {
-    const body = await request.json()
+    const body = (await request.json()) as Record<string, unknown>
+    const language = await resolveLanguage(extractLanguageParam(request, body), { allowInactive: true })
     const sectionNumber = Math.max(1, Math.round(Number(body.sectionNumber) || 1))
     const id =
       typeof body.id === 'string' && body.id.trim()
         ? body.id.trim().toLowerCase().replace(/[^a-z0-9-_]/g, '-')
-        : `section-${sectionNumber}`
+        : `${language.code}-section-${sectionNumber}-${Date.now().toString(36)}`
     const title = String(body.title || '').trim().slice(0, 120)
     const subtitle = String(body.subtitle || '').trim().slice(0, 260)
     const accentColor = /^#[0-9a-fA-F]{6}$/.test(String(body.accentColor || ''))
@@ -50,7 +54,7 @@ export async function POST(request: Request) {
     }
 
     const created = await prisma.learningSection.create({
-      data: { id, sectionNumber, title, subtitle, accentColor, isActive, order },
+      data: { id, languageId: language.id, sectionNumber, title, subtitle, accentColor, isActive, order },
     })
     return NextResponse.json({ ok: true, data: created }, { status: 201 })
   } catch (error: unknown) {

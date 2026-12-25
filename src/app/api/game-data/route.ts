@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server'
 import { hasValidDatabaseUrl } from '@/lib/auth'
+import { extractLanguageParam, resolveLanguage } from '@/lib/language'
 import prisma from '@/lib/prisma'
 
-export async function GET() {
+export async function GET(request: Request) {
   if (!hasValidDatabaseUrl()) {
     return NextResponse.json(
       { ok: false, unconfigured: true, message: 'DATABASE_URL belum diisi password Supabase.' },
@@ -11,20 +12,38 @@ export async function GET() {
   }
 
   try {
+    const language = await resolveLanguage(extractLanguageParam(request))
+    const languageId = language.id
+
     const [chars, words, stages, levels, sentences, donationConfig, sections, units] =
       await Promise.all([
-        prisma.hiraganaChar.findMany({ orderBy: { order: 'asc' } }),
-        prisma.hiraganaWord.findMany({ orderBy: { order: 'asc' } }),
-        prisma.gameStage.findMany({ orderBy: [{ order: 'asc' }, { id: 'asc' }] }),
-        prisma.gameLevel.findMany({ orderBy: { level: 'asc' } }),
-        prisma.readingSentence.findMany({ orderBy: [{ level: 'asc' }, { order: 'asc' }] }),
+        prisma.hiraganaChar.findMany({
+          where: { languageId },
+          orderBy: { order: 'asc' },
+        }),
+        prisma.hiraganaWord.findMany({
+          where: { languageId },
+          orderBy: { order: 'asc' },
+        }),
+        prisma.gameStage.findMany({
+          where: { languageId },
+          orderBy: [{ order: 'asc' }, { id: 'asc' }],
+        }),
+        prisma.gameLevel.findMany({
+          where: { languageId },
+          orderBy: { level: 'asc' },
+        }),
+        prisma.readingSentence.findMany({
+          where: { languageId },
+          orderBy: [{ level: 'asc' }, { order: 'asc' }],
+        }),
         prisma.donationConfig.findUnique({ where: { id: 'default' } }),
         prisma.learningSection.findMany({
-          where: { isActive: true },
+          where: { languageId, isActive: true },
           orderBy: [{ order: 'asc' }, { sectionNumber: 'asc' }],
         }),
         prisma.learningUnit.findMany({
-          where: { isActive: true },
+          where: { languageId, isActive: true },
           orderBy: [{ order: 'asc' }, { unitNumber: 'asc' }],
           include: {
             section: { select: { id: true, sectionNumber: true, title: true } },
@@ -37,12 +56,20 @@ export async function GET() {
       ])
 
     const hiraganaChars = chars
-      .filter((c) => !c.isDakuten)
-      .map((c) => ({ char: c.char, romaji: c.romaji, group: c.group }))
+      .filter((c) => !c.isDakuten && (c.script === 'hiragana' || !c.script))
+      .map((c) => ({ char: c.char, romaji: c.romaji, group: c.group, script: c.script || 'hiragana' }))
 
     const dakutenChars = chars
-      .filter((c) => c.isDakuten)
-      .map((c) => ({ char: c.char, romaji: c.romaji, group: c.group }))
+      .filter((c) => c.isDakuten && (c.script === 'hiragana' || !c.script))
+      .map((c) => ({ char: c.char, romaji: c.romaji, group: c.group, script: c.script || 'hiragana' }))
+
+    const katakanaChars = chars
+      .filter((c) => c.script === 'katakana')
+      .map((c) => ({ char: c.char, romaji: c.romaji, group: c.group, script: c.script }))
+
+    const kanjiChars = chars
+      .filter((c) => c.script === 'kanji')
+      .map((c) => ({ char: c.char, romaji: c.romaji, group: c.group, script: c.script }))
 
     const mnemonics: Record<string, string> = {}
     const strokes: Record<string, number[][][]> = {}
@@ -97,8 +124,11 @@ export async function GET() {
       word: w.word,
       chars: w.chars,
       romaji: w.romaji,
+      phonetic: w.phonetic ?? null,
+      wordType: w.wordType ?? null,
       meaningId: w.meaningId,
       category: w.category,
+      script: w.script || 'hiragana',
     }))
 
     const level1Stages = stages.map((s) => ({
@@ -107,7 +137,11 @@ export async function GET() {
       title: s.title,
       subtitle: s.subtitle,
       groups: s.groups,
+      scripts: s.scripts ?? [],
       questionCount: s.questionCount,
+      monsterName: s.monsterName ?? null,
+      monsterIcon: s.monsterIcon ?? null,
+      rewardCoins: s.rewardCoins ?? null,
     }))
 
     const levelConfig: Record<
@@ -140,7 +174,9 @@ export async function GET() {
       id: s.id,
       sentence: s.sentence,
       romaji: s.romaji,
+      phonetic: s.phonetic ?? null,
       meaningId: s.meaningId,
+      script: s.script || 'hiragana',
       level: s.level,
     }))
 
@@ -189,6 +225,7 @@ export async function GET() {
           Array.isArray(item.contentTypes) && item.contentTypes.length > 0
             ? item.contentTypes
             : [item.contentType ?? 'chars'],
+        scripts: item.scripts ?? [],
         groups: item.groups,
         wordCategories: item.wordCategories ?? [],
         wordIds: item.wordIds ?? [],
@@ -196,21 +233,62 @@ export async function GET() {
         sentenceIds: item.sentenceIds ?? [],
         iconKey: item.iconKey,
         minUnlockedLevel: item.minUnlockedLevel,
+        xpReward: item.xpReward ?? 20,
         totalParts: item.totalParts,
         partLabels: item.partLabels,
         order: item.order,
       })),
     }))
 
+    let challengeConfig = {
+      enableChooseChar: true,
+      enableMatchPairs: true,
+      enableDrawChar: true,
+      enableArrangeWord: true,
+      enableTypeRomaji: true,
+      enableArrangeSentence: true,
+      focusQuestionCount: 10,
+      lessonCharCount: 5,
+      wordQuestionCount: 2,
+      sentenceQuestionCount: 1,
+      selectedWordIds: [] as string[],
+      selectedSentenceIds: [] as string[],
+    }
+    try {
+      const cfgRows = await prisma.$queryRaw<
+        Array<{
+          enableChooseChar: boolean
+          enableMatchPairs: boolean
+          enableDrawChar: boolean
+          enableArrangeWord: boolean
+          enableTypeRomaji: boolean
+          enableArrangeSentence: boolean
+          focusQuestionCount: number
+          lessonCharCount: number
+          wordQuestionCount: number
+          sentenceQuestionCount: number
+          selectedWordIds: string[]
+          selectedSentenceIds: string[]
+        }>
+      >`SELECT "enableChooseChar", "enableMatchPairs", "enableDrawChar", "enableArrangeWord", "enableTypeRomaji", "enableArrangeSentence", "focusQuestionCount", "lessonCharCount", "wordQuestionCount", "sentenceQuestionCount", "selectedWordIds", "selectedSentenceIds" FROM "ChallengeConfig" WHERE "languageId" = ${languageId} OR id = 'default' ORDER BY CASE WHEN "languageId" = ${languageId} THEN 0 ELSE 1 END LIMIT 1`
+      if (cfgRows[0]) challengeConfig = cfgRows[0]
+    } catch {
+      // keep default config if table not yet available
+    }
+
     return NextResponse.json({
       ok: true,
-      seeded: hiraganaChars.length > 0,
+      language,
+      seeded: hiraganaChars.length > 0 || hiraganaWords.length > 0 || learningUnits.length > 0,
       data: {
         hiraganaChars,
         dakutenChars,
+        katakanaChars,
+        kanjiChars,
         hiraganaWords,
         readingSentences,
         donationInfo,
+        challengeConfig,
         learningSections,
         learningUnits,
         level1Stages,

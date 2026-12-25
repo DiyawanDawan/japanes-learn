@@ -328,10 +328,10 @@ async function main() {
     update: {},
     create: {
       id: 'default',
-      recipient: 'Dojo Terbuka AwanJapan',
+      recipient: 'Dojo Terbuka AwanNippon',
       channel: 'QRIS / Saweria Resmi',
       supportUrl: 'https://saweria.co/awanjapan',
-      message: 'Dukunganmu membantu pengembangan fitur baru di AwanJapan. Sepenuhnya sukarela.',
+      message: 'Dukunganmu membantu pengembangan fitur baru di AwanNippon. Sepenuhnya sukarela.',
       isActive: true,
     },
   })

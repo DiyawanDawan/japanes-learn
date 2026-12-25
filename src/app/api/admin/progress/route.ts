@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { requireSuperAdmin, verifySameOrigin } from '@/lib/auth'
+import { extractLanguageParam, resolveLanguage } from '@/lib/language'
 import prisma from '@/lib/prisma'
 
 export async function GET(request: Request) {
@@ -79,7 +80,8 @@ export async function PATCH(request: Request) {
   if (!auth.ok) return auth.response
 
   try {
-    const body = await request.json()
+    const body = (await request.json()) as Record<string, unknown>
+    const language = await resolveLanguage(extractLanguageParam(request, body), { allowInactive: true })
     const id = String(body.id || '').trim()
     const userId = typeof body.userId === 'string' && body.userId.trim() ? body.userId.trim() : null
 
@@ -118,40 +120,80 @@ export async function PATCH(request: Request) {
     const action = typeof body.action === 'string' ? body.action : ''
     if (action === 'unlock_all') {
       const [levels, stages] = await Promise.all([
-        prisma.gameLevel.findMany({ orderBy: { level: 'asc' }, select: { level: true } }),
-        prisma.gameStage.findMany({ orderBy: { id: 'asc' }, select: { id: true } }),
+        prisma.gameLevel.findMany({
+          where: { languageId: language.id },
+          orderBy: { level: 'asc' },
+          select: { level: true },
+        }),
+        prisma.gameStage.findMany({
+          where: { languageId: language.id },
+          orderBy: { id: 'asc' },
+          select: { id: true },
+        }),
       ])
       const allLevels = levels.map((l) => l.level)
       const allStages = stages.map((s) => s.id)
+      const unlockData = {
+        unlockedLevel: allLevels.length ? Math.max(...allLevels) : 3,
+        unlockedStage: allStages.length ? Math.max(...allStages) : 11,
+        completedLevels: allLevels,
+        completedStages: allStages,
+      }
       const updated = await prisma.playerProgress.update({
         where: { id: existing.id },
-        data: {
-          unlockedLevel: allLevels.length ? Math.max(...allLevels) : 3,
-          unlockedStage: allStages.length ? Math.max(...allStages) : 11,
-          completedLevels: allLevels,
-          completedStages: allStages,
+        data: unlockData,
+      })
+      await prisma.userLanguageProgress.upsert({
+        where: {
+          playerKey_languageId: {
+            playerKey: existing.playerKey,
+            languageId: language.id,
+          },
         },
+        create: {
+          playerKey: existing.playerKey,
+          userId: existing.userId,
+          languageId: language.id,
+          ...unlockData,
+        },
+        update: unlockData,
       })
       return NextResponse.json({ ok: true, data: updated })
     }
 
     if (action === 'reset') {
+      const resetData = {
+        unlockedLevel: 1,
+        unlockedStage: 1,
+        completedLevels: [],
+        completedStages: [],
+        completedSections: [],
+        stageStreaks: {},
+        weakChars: {},
+        charMastery: {},
+        bestScores: { 1: 0, 2: 0, 3: 0 },
+        writtenChars: [],
+        totalScore: 0,
+        xp: 0,
+      }
       const updated = await prisma.playerProgress.update({
         where: { id: existing.id },
-        data: {
-          unlockedLevel: 1,
-          unlockedStage: 1,
-          completedLevels: [],
-          completedStages: [],
-          completedSections: [],
-          stageStreaks: {},
-          weakChars: {},
-          charMastery: {},
-          bestScores: { 1: 0, 2: 0, 3: 0 },
-          writtenChars: [],
-          totalScore: 0,
-          xp: 0,
+        data: resetData,
+      })
+      await prisma.userLanguageProgress.upsert({
+        where: {
+          playerKey_languageId: {
+            playerKey: existing.playerKey,
+            languageId: language.id,
+          },
         },
+        create: {
+          playerKey: existing.playerKey,
+          userId: existing.userId,
+          languageId: language.id,
+          ...resetData,
+        },
+        update: resetData,
       })
       return NextResponse.json({ ok: true, data: updated })
     }
@@ -196,6 +238,22 @@ export async function PATCH(request: Request) {
       data,
     })
 
+    await prisma.userLanguageProgress.upsert({
+      where: {
+        playerKey_languageId: {
+          playerKey: existing.playerKey,
+          languageId: language.id,
+        },
+      },
+      create: {
+        playerKey: existing.playerKey,
+        userId: existing.userId,
+        languageId: language.id,
+        ...data,
+      },
+      update: data,
+    })
+
     return NextResponse.json({ ok: true, data: updated })
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Gagal memperbarui progres pemain.'
@@ -216,7 +274,16 @@ export async function DELETE(request: Request) {
     if (!id) {
       return NextResponse.json({ ok: false, message: 'ID progres wajib diisi.' }, { status: 400 })
     }
-    await prisma.playerProgress.delete({ where: { id } })
+    const existing = await prisma.playerProgress.findUnique({
+      where: { id },
+      select: { id: true, playerKey: true },
+    })
+    if (existing) {
+      await prisma.userLanguageProgress.deleteMany({
+        where: { playerKey: existing.playerKey },
+      })
+      await prisma.playerProgress.delete({ where: { id } })
+    }
     return NextResponse.json({ ok: true })
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Gagal menghapus progres.'

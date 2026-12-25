@@ -1,32 +1,8 @@
 import { NextResponse } from 'next/server'
 import { getSessionUser, isReservedUserPlayerKey, verifySameOrigin } from '@/lib/auth'
+import { extractLanguageParam, resolveLanguage } from '@/lib/language'
 import prisma from '@/lib/prisma'
-
-function computeDailyStreak(dates: Date[]): number {
-  if (dates.length === 0) return 0
-  const dayKeys = Array.from(
-    new Set(dates.map((d) => new Date(d).toISOString().slice(0, 10))),
-  ).sort((a, b) => (a > b ? -1 : 1))
-
-  const today = new Date().toISOString().slice(0, 10)
-  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10)
-
-  if (dayKeys[0] !== today && dayKeys[0] !== yesterday) {
-    return 0
-  }
-
-  let streak = 1
-  for (let i = 0; i < dayKeys.length - 1; i += 1) {
-    const curr = new Date(dayKeys[i]).getTime()
-    const next = new Date(dayKeys[i + 1]).getTime()
-    if (Math.round((curr - next) / 86400000) === 1) {
-      streak += 1
-    } else {
-      break
-    }
-  }
-  return streak
-}
+import { advanceQuestsForStudyLog, computeStreakWithFreeze } from '@/lib/quests'
 
 export async function GET(request: Request) {
   try {
@@ -45,11 +21,17 @@ export async function GET(request: Request) {
       )
     }
 
-    const whereClause = session
-      ? { OR: [{ userId: session.userId }, { playerKey }] }
-      : { playerKey }
+    const scope = searchParams.get('scope')?.trim().toLowerCase()
+    const langParam = extractLanguageParam(request)
+    const language = scope === 'all' ? null : await resolveLanguage(langParam)
 
-    const [logs, agg] = await Promise.all([
+    const whereClause = {
+      ...(session ? { OR: [{ userId: session.userId }, { playerKey }] } : { playerKey }),
+      ...(language ? { languageId: language.id } : {}),
+    }
+
+    const globalLogWhere = session ? { OR: [{ userId: session.userId }, { playerKey }] } : { playerKey }
+    const [logs, agg, globalDatesRows, progressRow] = await Promise.all([
       prisma.studyLog.findMany({
         where: whereClause,
         orderBy: { createdAt: 'desc' },
@@ -59,9 +41,40 @@ export async function GET(request: Request) {
         where: whereClause,
         _sum: { durationSeconds: true },
       }),
+      prisma.studyLog.findMany({
+        where: globalLogWhere,
+        select: { createdAt: true },
+        orderBy: { createdAt: 'desc' },
+        take: 365,
+      }),
+      session
+        ? prisma.playerProgress.findFirst({
+            where: { OR: [{ userId: session.userId }, { playerKey }] },
+            select: { id: true, streakFreezeCount: true, streakFrozenDates: true },
+          })
+        : prisma.playerProgress.findUnique({
+            where: { playerKey },
+            select: { id: true, streakFreezeCount: true, streakFrozenDates: true },
+          }),
     ])
 
-    const streakDays = computeDailyStreak(logs.map((l) => l.createdAt))
+    const streakResult = computeStreakWithFreeze(
+      globalDatesRows.map((r) => r.createdAt),
+      progressRow?.streakFrozenDates ?? [],
+      progressRow?.streakFreezeCount ?? 1,
+    )
+    if (streakResult.usedFreezeAuto && progressRow) {
+      await prisma.playerProgress
+        .update({
+          where: { id: progressRow.id },
+          data: {
+            streakFreezeCount: streakResult.updatedFreezeCount,
+            streakFrozenDates: streakResult.updatedFrozenDates,
+          },
+        })
+        .catch(() => {})
+    }
+    const streakDays = streakResult.streakDays
     const totalDurationSeconds = agg._sum.durationSeconds ?? 0
 
     // Build 7-day chart summary (oldest -> today)
@@ -142,6 +155,9 @@ export async function GET(request: Request) {
     return NextResponse.json({
       ok: true,
       streakDays,
+      weekDays: streakResult.weekDays,
+      streakFreezeCount: streakResult.updatedFreezeCount,
+      usedFreezeAuto: streakResult.usedFreezeAuto,
       totalDurationSeconds,
       dailyStats,
       heatmap28,
@@ -162,7 +178,8 @@ export async function POST(request: Request) {
 
   try {
     const session = await getSessionUser()
-    const body = await request.json()
+    const body = (await request.json()) as Record<string, unknown>
+    const language = await resolveLanguage(extractLanguageParam(request, body))
     const playerKey = session
       ? `user-${session.email}`
       : String(body.playerKey || '').trim().slice(0, 80)
@@ -213,6 +230,7 @@ export async function POST(request: Request) {
       data: {
         playerKey,
         userId: session ? session.userId : null,
+        languageId: language.id,
         mode,
         score,
         xpEarned,
@@ -222,6 +240,18 @@ export async function POST(request: Request) {
         ...(createdAt ? { createdAt } : {}),
       },
     })
+
+    // Advance active global & language-specific quests without breaking log persistence
+    await advanceQuestsForStudyLog({
+      playerKey,
+      userId: session ? session.userId : null,
+      languageId: language.id,
+      mode,
+      xpEarned,
+      accuracy,
+      durationSeconds,
+      createdAt: created.createdAt,
+    }).catch(() => {})
 
     return NextResponse.json({ ok: true, data: created })
   } catch (error: unknown) {

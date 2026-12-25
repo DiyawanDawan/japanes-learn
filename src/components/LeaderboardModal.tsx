@@ -2,6 +2,7 @@
 
 import { Clock, Flame, RefreshCw, Trophy, X } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
+import { getActiveLanguageCode } from '../utils/storage'
 
 interface LeaderItem {
   rank: number
@@ -38,9 +39,10 @@ function LeaderboardModal({ playerKey, onClose }: LeaderboardModalProps) {
   const fetchData = useCallback(async () => {
     setLoading(true)
     try {
+      const lang = encodeURIComponent(getActiveLanguageCode())
       const [lbRes, logRes] = await Promise.all([
-        fetch(`/api/leaderboard?playerKey=${encodeURIComponent(playerKey)}`).then((r) => r.json()),
-        fetch(`/api/study-logs?playerKey=${encodeURIComponent(playerKey)}`).then((r) => r.json()),
+        fetch(`/api/leaderboard?playerKey=${encodeURIComponent(playerKey)}&lang=${lang}`).then((r) => r.json()),
+        fetch(`/api/study-logs?playerKey=${encodeURIComponent(playerKey)}&lang=${lang}`).then((r) => r.json()),
       ])
 
       if (lbRes?.ok && Array.isArray(lbRes.leaders)) {

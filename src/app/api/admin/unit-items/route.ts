@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { requireSuperAdmin, verifySameOrigin } from '@/lib/auth'
+import { parseScriptList } from '@/lib/japaneseScript'
 import prisma from '@/lib/prisma'
 
 function parseGroups(value: unknown): string[] {
@@ -67,6 +68,7 @@ export async function POST(request: Request) {
         ? body.materialNotes.trim().slice(0, 800)
         : null
     const groups = parseGroups(body.groups)
+    const scripts = parseScriptList(body.scripts)
     const contentTypes = normalizeContentTypes(body)
     const contentType = derivePrimaryContentType(contentTypes)
     const wordCategories = parseGroups(body.wordCategories)
@@ -76,6 +78,7 @@ export async function POST(request: Request) {
     const iconKey = String(body.iconKey || 'book').trim().slice(0, 32)
     const stepNumber = Math.max(1, Math.round(Number(body.stepNumber) || 1))
     const minUnlockedLevel = Math.max(1, Math.min(100, Math.round(Number(body.minUnlockedLevel) || 1)))
+    const xpReward = Math.max(0, Math.min(500, Math.round(Number(body.xpReward ?? 20))))
     const totalParts = Math.max(1, Math.min(12, Math.round(Number(body.totalParts) || 4)))
     const partLabels = parseGroups(body.partLabels).slice(0, 12)
     const isActive = typeof body.isActive === 'boolean' ? body.isActive : true
@@ -88,10 +91,19 @@ export async function POST(request: Request) {
       )
     }
 
-    // Ensure unique sectionKey automatically if admin reuses an activity type preset
+    const parentUnit = await prisma.learningUnit.findUnique({
+      where: { id: unitId },
+      select: { languageId: true },
+    })
+    if (!parentUnit) {
+      return NextResponse.json({ ok: false, message: 'Unit induk tidak ditemukan.' }, { status: 404 })
+    }
+    const languageId = parentUnit.languageId
+
+    // Ensure unique sectionKey per language automatically if admin reuses an activity type preset
     let sectionKey = baseSectionKey
     const existingKeys = await prisma.learningUnitItem.findMany({
-      where: { sectionKey: { startsWith: baseSectionKey } },
+      where: { languageId, sectionKey: { startsWith: baseSectionKey } },
       select: { sectionKey: true },
     })
     const taken = new Set(existingKeys.map((r) => r.sectionKey))
@@ -105,6 +117,7 @@ export async function POST(request: Request) {
 
     const created = await prisma.learningUnitItem.create({
       data: {
+        language: { connect: { id: languageId } },
         unit: { connect: { id: unitId } },
         sectionKey,
         stepNumber,
@@ -113,6 +126,7 @@ export async function POST(request: Request) {
         materialNotes,
         contentType,
         contentTypes,
+        scripts,
         groups,
         wordCategories,
         wordIds,
@@ -120,6 +134,7 @@ export async function POST(request: Request) {
         sentenceIds,
         iconKey,
         minUnlockedLevel,
+        xpReward,
         totalParts,
         partLabels,
         isActive,
@@ -187,6 +202,7 @@ export async function PATCH(request: Request) {
             }
           : {}),
         ...(body.groups !== undefined ? { groups: parseGroups(body.groups) } : {}),
+        ...(body.scripts !== undefined ? { scripts: parseScriptList(body.scripts) } : {}),
         ...(nextPrimaryType !== undefined ? { contentType: nextPrimaryType } : {}),
         ...(nextContentTypes !== undefined ? { contentTypes: nextContentTypes } : {}),
         ...(body.wordCategories !== undefined ? { wordCategories: parseGroups(body.wordCategories) } : {}),
@@ -198,6 +214,9 @@ export async function PATCH(request: Request) {
           : {}),
         ...(body.minUnlockedLevel !== undefined
           ? { minUnlockedLevel: Math.max(1, Math.min(100, Math.round(Number(body.minUnlockedLevel) || 1))) }
+          : {}),
+        ...(body.xpReward !== undefined
+          ? { xpReward: Math.max(0, Math.min(500, Math.round(Number(body.xpReward) || 20))) }
           : {}),
         ...(body.totalParts !== undefined
           ? { totalParts: Math.max(1, Math.min(12, Math.round(Number(body.totalParts) || 4))) }

@@ -17,6 +17,15 @@ import {
   XCircle,
 } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useState } from 'react'
+import JapanLoading from './JapanLoading'
+import {
+  detectJapaneseScript,
+  JAPANESE_SCRIPTS,
+  SCRIPT_META,
+  type JapaneseScript,
+} from '@/lib/japaneseScript'
+import { useAdminConfirm } from './AdminConfirmDialog'
+import AdminLanguageBar from './AdminLanguageBar'
 import AdminModal from './AdminModal'
 import AdminPagination from './AdminPagination'
 import type {
@@ -24,6 +33,7 @@ import type {
   GameStageRow,
   HiraganaCharRow,
   HiraganaWordRow,
+  LanguageRow,
   ManagedUser,
   PlayerProgressAdminRow,
   ReadingSentenceRow,
@@ -33,12 +43,31 @@ interface ToastProps {
   onNotify: (msg: string, isError?: boolean) => void
 }
 
+interface LangTabProps extends ToastProps {
+  languages?: LanguageRow[]
+  selectedLang?: string
+  onSelectLang?: (code: string) => void
+}
+
 const inputCls =
   'w-full rounded-xl border border-[#e7cdd2] bg-white px-3 py-2 text-sm text-[#2b171b] outline-none focus:border-[#9e2431] focus:ring-2 focus:ring-[#9e2431]/15'
 const btnPrimary =
   'inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#9e2431] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#821c27] disabled:opacity-50 cursor-pointer'
 const btnSoft =
   'inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#f9eaed] px-3 py-1.5 text-xs font-semibold text-[#6f4e56] transition hover:bg-[#f1d5db] hover:text-[#2b171b] cursor-pointer'
+
+function ScriptBadge({ script }: { script?: string }) {
+  const key: JapaneseScript =
+    script === 'katakana' || script === 'kanji' || script === 'campuran'
+      ? script
+      : 'hiragana'
+  const meta = SCRIPT_META[key]
+  return (
+    <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold ${meta.badgeCls}`}>
+      {meta.label}
+    </span>
+  )
+}
 
 function getCharStats(progress: {
   charMastery?: Record<string, number>
@@ -150,6 +179,7 @@ function CharSummaryBadges({
 }
 
 export function UsersTab({ currentAdminId, onNotify }: { currentAdminId: string } & ToastProps) {
+  const confirm = useAdminConfirm()
   const [subTab, setSubTab] = useState<'users' | 'progress'>('users')
   const [users, setUsers] = useState<ManagedUser[]>([])
   const [progressRows, setProgressRows] = useState<PlayerProgressAdminRow[]>([])
@@ -166,6 +196,7 @@ export function UsersTab({ currentAdminId, onNotify }: { currentAdminId: string 
   const [progTotal, setProgTotal] = useState(0)
   const [progTotalPages, setProgTotalPages] = useState(1)
   const [editingKey, setEditingKey] = useState<string | null>(null)
+  const [busyKey, setBusyKey] = useState<string | null>(null)
   const [progForm, setProgForm] = useState({
     unlockedLevel: 1,
     unlockedStage: 1,
@@ -218,7 +249,19 @@ export function UsersTab({ currentAdminId, onNotify }: { currentAdminId: string 
     payload: { id: string; role?: 'USER' | 'SUPER_ADMIN'; isVerified?: boolean },
     confirmMsg?: string,
   ) => {
-    if (confirmMsg && !window.confirm(confirmMsg)) return
+    if (busyKey) return
+    if (confirmMsg) {
+      const ok = await confirm({
+        title: 'Konfirmasi Perubahan Pengguna',
+        message: confirmMsg,
+        confirmLabel: 'Ya, Terapkan',
+        tone: 'warning',
+        icon: 'shield',
+        jpTag: '確認 • 権限',
+      })
+      if (!ok) return
+    }
+    setBusyKey(`user:${payload.id}`)
     try {
       const res = await fetch('/api/admin/users', {
         method: 'PATCH',
@@ -234,18 +277,34 @@ export function UsersTab({ currentAdminId, onNotify }: { currentAdminId: string 
       }
     } catch {
       onNotify('Gagal terhubung ke server.', true)
+    } finally {
+      setBusyKey(null)
     }
   }
 
   const deleteUser = async (u: ManagedUser) => {
-    if (!window.confirm(`Hapus akun "${u.name}" (${u.email}) beserta seluruh progres dan log-nya?`)) return
-    const res = await fetch(`/api/admin/users?id=${encodeURIComponent(u.id)}`, { method: 'DELETE' })
-    const json = await res.json()
-    if (json.ok) {
-      onNotify('User berhasil dihapus.')
-      load()
-    } else {
-      onNotify(json.message || 'Gagal menghapus user.', true)
+    if (busyKey) return
+    const ok = await confirm({
+      title: 'Hapus Akun Pengguna',
+      message: `Hapus akun "${u.name}" (${u.email}) beserta seluruh progres dan log belajarnya?\nTindakan ini permanen.`,
+      confirmLabel: 'Ya, Hapus Akun',
+      tone: 'danger',
+    })
+    if (!ok) return
+    setBusyKey(`del-user:${u.id}`)
+    try {
+      const res = await fetch(`/api/admin/users?id=${encodeURIComponent(u.id)}`, { method: 'DELETE' })
+      const json = await res.json()
+      if (json.ok) {
+        onNotify('User berhasil dihapus.')
+        load()
+      } else {
+        onNotify(json.message || 'Gagal menghapus user.', true)
+      }
+    } catch {
+      onNotify('Gagal terhubung ke server.', true)
+    } finally {
+      setBusyKey(null)
     }
   }
 
@@ -258,31 +317,53 @@ export function UsersTab({ currentAdminId, onNotify }: { currentAdminId: string 
     xp?: number
     totalScore?: number
   }, successMsg: string) => {
-    const res = await fetch('/api/admin/progress', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    })
-    const json = await res.json()
-    if (json.ok) {
-      onNotify(successMsg)
-      setEditingKey(null)
-      load()
-    } else {
-      onNotify(json.message || 'Gagal memperbarui level/progres.', true)
+    if (busyKey) return
+    setBusyKey(`prog:${payload.id || payload.userId || ''}`)
+    try {
+      const res = await fetch('/api/admin/progress', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const json = await res.json()
+      if (json.ok) {
+        onNotify(successMsg)
+        setEditingKey(null)
+        load()
+      } else {
+        onNotify(json.message || 'Gagal memperbarui level/progres.', true)
+      }
+    } catch {
+      onNotify('Gagal terhubung ke server.', true)
+    } finally {
+      setBusyKey(null)
     }
   }
 
   const deleteProgress = async (p: PlayerProgressAdminRow) => {
-    if (!window.confirm(`Hapus progres "${p.playerName}" (${p.playerKey})?`)) return
-    const res = await fetch(`/api/admin/progress?id=${encodeURIComponent(p.id)}`, {
-      method: 'DELETE',
+    if (busyKey) return
+    const ok = await confirm({
+      title: 'Hapus Progres Pemain',
+      message: `Hapus progres "${p.playerName}" (${p.playerKey})?`,
+      confirmLabel: 'Ya, Hapus',
+      tone: 'danger',
     })
-    const json = await res.json()
-    if (json.ok) {
-      onNotify('Progres dihapus.')
-      load()
-    } else onNotify(json.message || 'Gagal menghapus progres.', true)
+    if (!ok) return
+    setBusyKey(`del-prog:${p.id}`)
+    try {
+      const res = await fetch(`/api/admin/progress?id=${encodeURIComponent(p.id)}`, {
+        method: 'DELETE',
+      })
+      const json = await res.json()
+      if (json.ok) {
+        onNotify('Progres dihapus.')
+        load()
+      } else onNotify(json.message || 'Gagal menghapus progres.', true)
+    } catch {
+      onNotify('Gagal terhubung ke server.', true)
+    } finally {
+      setBusyKey(null)
+    }
   }
 
   const openEditor = (key: string, p: { unlockedLevel: number; unlockedStage: number; xp: number; totalScore: number } | null) => {
@@ -373,8 +454,8 @@ export function UsersTab({ currentAdminId, onNotify }: { currentAdminId: string 
             <tbody className="divide-y divide-[#f5e6e9]">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-[#6f4e56]">
-                    Memuat data pengguna dari Supabase...
+                  <td colSpan={7} className="px-4 py-4">
+                    <JapanLoading message="Memuat data pengguna..." />
                   </td>
                 </tr>
               ) : users.length === 0 ? (
@@ -563,8 +644,16 @@ export function UsersTab({ currentAdminId, onNotify }: { currentAdminId: string 
                               </button>
                               <button
                                 type="button"
-                                onClick={() => {
-                                  if (window.confirm(`Reset progres "${u.name}" kembali ke Level 1 / Stage 1 / 0 XP (termasuk penguasaan, tulisan, & huruf perlu ulang)?`)) {
+                                onClick={async () => {
+                                  const ok = await confirm({
+                                    title: 'Reset Progres ke Awal',
+                                    message: `Reset progres "${u.name}" kembali ke Level 1 / Stage 1 / 0 XP?\nTermasuk penguasaan, tulisan, & huruf perlu ulang.`,
+                                    confirmLabel: 'Ya, Reset Lv.1',
+                                    tone: 'warning',
+                                    icon: 'reset',
+                                    jpTag: '確認 • 初期化',
+                                  })
+                                  if (ok) {
                                     patchProgress(
                                       { userId: u.id, action: 'reset' },
                                       `Progres ${u.name} direset ke awal.`,
@@ -676,8 +765,16 @@ export function UsersTab({ currentAdminId, onNotify }: { currentAdminId: string 
                             </button>
                             <button
                               type="button"
-                              onClick={() => {
-                                if (window.confirm(`Reset progres "${p.playerName}" kembali ke Level 1 / Stage 1 / 0 XP (termasuk penguasaan, tulisan, & huruf perlu ulang)?`)) {
+                              onClick={async () => {
+                                const ok = await confirm({
+                                  title: 'Reset Progres ke Awal',
+                                  message: `Reset progres "${p.playerName}" kembali ke Level 1 / Stage 1 / 0 XP?\nTermasuk penguasaan, tulisan, & huruf perlu ulang.`,
+                                  confirmLabel: 'Ya, Reset',
+                                  tone: 'warning',
+                                  icon: 'reset',
+                                  jpTag: '確認 • 初期化',
+                                })
+                                if (ok) {
                                   patchProgress({ id: p.id, action: 'reset' }, `Progres ${p.playerName} direset.`)
                                 }
                               }}
@@ -728,10 +825,12 @@ export function UsersTab({ currentAdminId, onNotify }: { currentAdminId: string 
   )
 }
 
-export function CharsTab({ onNotify }: ToastProps) {
+export function CharsTab({ onNotify, languages = [], selectedLang = 'ja', onSelectLang }: LangTabProps) {
+  const confirm = useAdminConfirm()
   const [rows, setRows] = useState<HiraganaCharRow[]>([])
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<'all' | 'basic' | 'dakuten'>('all')
+  const [scriptFilter, setScriptFilter] = useState('')
   const [q, setQ] = useState('')
   const [page, setPage] = useState(1)
   const [limit, setLimit] = useState(20)
@@ -743,6 +842,7 @@ export function CharsTab({ onNotify }: ToastProps) {
     char: '',
     romaji: '',
     group: 'a',
+    script: 'hiragana' as JapaneseScript,
     isDakuten: false,
     mnemonic: '',
     order: 1,
@@ -751,10 +851,12 @@ export function CharsTab({ onNotify }: ToastProps) {
   const load = useCallback(async () => {
     setLoading(true)
     const params = new URLSearchParams({
+      lang: selectedLang,
       page: String(page),
       limit: String(limit),
     })
     if (filter !== 'all') params.set('kind', filter)
+    if (scriptFilter) params.set('script', scriptFilter)
     if (q.trim()) params.set('q', q.trim())
     const res = await fetch(`/api/admin/hiragana-chars?${params.toString()}`)
     const json = await res.json()
@@ -764,7 +866,7 @@ export function CharsTab({ onNotify }: ToastProps) {
       setTotalPages(json.totalPages ?? 1)
     } else onNotify(json.message || 'Gagal memuat karakter.', true)
     setLoading(false)
-  }, [page, limit, filter, q, onNotify])
+  }, [page, limit, filter, scriptFilter, q, onNotify, selectedLang])
 
   useEffect(() => {
     load()
@@ -773,12 +875,20 @@ export function CharsTab({ onNotify }: ToastProps) {
   const resetForm = () => {
     setEditingId(null)
     setModalOpen(false)
-    setForm({ char: '', romaji: '', group: 'a', isDakuten: false, mnemonic: '', order: total + 1 })
+    setForm({ char: '', romaji: '', group: 'a', script: 'hiragana', isDakuten: false, mnemonic: '', order: total + 1 })
   }
 
   const openCreateModal = () => {
     setEditingId(null)
-    setForm({ char: '', romaji: '', group: 'a', isDakuten: false, mnemonic: '', order: total + 1 })
+    setForm({
+      char: '',
+      romaji: '',
+      group: 'a',
+      script: (scriptFilter as JapaneseScript) || 'hiragana',
+      isDakuten: false,
+      mnemonic: '',
+      order: total + 1,
+    })
     setModalOpen(true)
   }
 
@@ -788,7 +898,7 @@ export function CharsTab({ onNotify }: ToastProps) {
     const res = await fetch('/api/admin/hiragana-chars', {
       method,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(editingId ? { id: editingId, ...form } : form),
+      body: JSON.stringify(editingId ? { id: editingId, ...form } : { ...form, lang: selectedLang }),
     })
     const json = await res.json()
     if (json.ok) {
@@ -801,7 +911,13 @@ export function CharsTab({ onNotify }: ToastProps) {
   }
 
   const handleDelete = async (row: HiraganaCharRow) => {
-    if (!window.confirm(`Hapus huruf "${row.char}" (${row.romaji})?`)) return
+    const ok = await confirm({
+      title: 'Hapus Karakter',
+      message: `Hapus huruf "${row.char}" (${row.romaji})?`,
+      confirmLabel: 'Ya, Hapus',
+      tone: 'danger',
+    })
+    if (!ok) return
     const res = await fetch(`/api/admin/hiragana-chars?id=${encodeURIComponent(row.id)}`, {
       method: 'DELETE',
     })
@@ -818,6 +934,17 @@ export function CharsTab({ onNotify }: ToastProps) {
 
   return (
     <div className="space-y-4">
+      {languages.length > 0 && onSelectLang && (
+        <AdminLanguageBar
+          languages={languages}
+          selectedCode={selectedLang}
+          onChange={(code) => {
+            setPage(1)
+            onSelectLang(code)
+          }}
+          contextLabel="Bank Huruf / Karakter untuk bahasa:"
+        />
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="relative flex-1 min-w-[200px]">
           <Search className="w-4 h-4 text-[#9a737c] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -831,6 +958,23 @@ export function CharsTab({ onNotify }: ToastProps) {
             className={`${inputCls} pl-9`}
           />
         </div>
+        {selectedLang === 'ja' && (
+          <select
+            value={scriptFilter}
+            onChange={(e) => {
+              setScriptFilter(e.target.value)
+              setPage(1)
+            }}
+            className="rounded-xl border border-[#e7cdd2] bg-white px-3 py-2 text-sm text-[#2b171b]"
+          >
+            <option value="">Semua Aksara</option>
+            {JAPANESE_SCRIPTS.map((s) => (
+              <option key={s} value={s}>
+                {SCRIPT_META[s].label}
+              </option>
+            ))}
+          </select>
+        )}
         <div className="flex items-center gap-1.5">
           {(['all', 'basic', 'dakuten'] as const).map((f) => (
             <button
@@ -856,8 +1000,18 @@ export function CharsTab({ onNotify }: ToastProps) {
 
       <AdminModal
         open={modalOpen}
-        title={editingId ? `Edit Huruf "${form.char}"` : 'Tambah Huruf Hiragana'}
-        subtitle="Simpan perubahan huruf, grup, urutan, atau mnemonic langsung ke Supabase."
+        title={
+          editingId
+            ? `Edit Huruf "${form.char}"`
+            : selectedLang === 'ja'
+              ? 'Tambah Huruf Jepang Baru'
+              : 'Tambah Huruf / Simbol Baru'
+        }
+        subtitle={
+          selectedLang === 'ja'
+            ? 'Mendukung Hiragana, Katakana, dan Kanji — tersinkron ke Supabase.'
+            : 'Khusus bahasa dengan karakter/simbol (opsional untuk bahasa alfabet Latin).'
+        }
         onClose={resetForm}
       >
         <form onSubmit={handleSubmit} className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end">
@@ -866,21 +1020,49 @@ export function CharsTab({ onNotify }: ToastProps) {
             <input
               required
               value={form.char}
-              onChange={(e) => setForm({ ...form, char: e.target.value })}
-              placeholder="あ"
-              className={`${inputCls} font-jp-serif text-base`}
+              onChange={(e) => {
+                const nextChar = e.target.value
+                setForm({
+                  ...form,
+                  char: nextChar,
+                  script:
+                    editingId || selectedLang !== 'ja'
+                      ? form.script
+                      : detectJapaneseScript(nextChar),
+                })
+              }}
+              placeholder={selectedLang === 'ja' ? 'あ / ア / 日' : 'a / b / c'}
+              className={`${inputCls} ${selectedLang === 'ja' ? 'font-jp-serif' : ''} text-base`}
             />
           </div>
           <div>
-            <label className="text-[11px] font-semibold text-[#6f4e56]">Romaji</label>
+            <label className="text-[11px] font-semibold text-[#6f4e56]">
+              {selectedLang === 'ja' ? 'Romaji' : 'Pelafalan / Fonetik'}
+            </label>
             <input
               required
               value={form.romaji}
               onChange={(e) => setForm({ ...form, romaji: e.target.value })}
-              placeholder="a"
+              placeholder={selectedLang === 'ja' ? 'a' : '/eɪ/'}
               className={inputCls}
             />
           </div>
+          {selectedLang === 'ja' && (
+            <div>
+              <label className="text-[11px] font-semibold text-[#6f4e56]">Aksara</label>
+              <select
+                value={form.script}
+                onChange={(e) => setForm({ ...form, script: e.target.value as JapaneseScript })}
+                className={inputCls}
+              >
+                {JAPANESE_SCRIPTS.map((s) => (
+                  <option key={s} value={s}>
+                    {SCRIPT_META[s].label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div>
             <label className="text-[11px] font-semibold text-[#6f4e56]">Grup</label>
             <input
@@ -938,7 +1120,8 @@ export function CharsTab({ onNotify }: ToastProps) {
             <tr>
               <th className="px-4 py-3">#</th>
               <th className="px-4 py-3">Huruf</th>
-              <th className="px-4 py-3">Romaji</th>
+              <th className="px-4 py-3">{selectedLang === 'ja' ? 'Romaji' : 'Pelafalan'}</th>
+              {selectedLang === 'ja' && <th className="px-4 py-3">Aksara</th>}
               <th className="px-4 py-3">Grup</th>
               <th className="px-4 py-3">Mnemonic</th>
               <th className="px-4 py-3 text-right">Aksi</th>
@@ -947,8 +1130,32 @@ export function CharsTab({ onNotify }: ToastProps) {
           <tbody className="divide-y divide-[#f5e6e9]">
             {loading ? (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-[#6f4e56]">
-                  Memuat...
+                <td colSpan={7} className="px-4 py-4">
+                  <JapanLoading message="Memuat daftar huruf..." />
+                </td>
+              </tr>
+            ) : filtered.length === 0 ? (
+              <tr>
+                <td colSpan={7} className="px-4 py-10 text-center space-y-2">
+                  <p className="text-xs font-semibold text-[#6f4e56]">
+                    {q.trim() || filter !== 'all' || scriptFilter
+                      ? 'Tidak ada huruf yang cocok dengan filter.'
+                      : 'Belum ada data huruf untuk bahasa ini.'}
+                  </p>
+                  {(q.trim() || filter !== 'all' || scriptFilter) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQ('')
+                        setFilter('all')
+                        setScriptFilter('')
+                        setPage(1)
+                      }}
+                      className={btnSoft}
+                    >
+                      Reset Filter
+                    </button>
+                  )}
                 </td>
               </tr>
             ) : (
@@ -959,6 +1166,11 @@ export function CharsTab({ onNotify }: ToastProps) {
                     {r.char}
                   </td>
                   <td className="px-4 py-2.5 font-semibold">{r.romaji}</td>
+                  {selectedLang === 'ja' && (
+                    <td className="px-4 py-2.5">
+                      <ScriptBadge script={r.script} />
+                    </td>
+                  )}
                   <td className="px-4 py-2.5">
                     <span className="rounded-full bg-[#f4e4e7] px-2 py-0.5 text-[11px] font-semibold">
                       {r.group}
@@ -978,6 +1190,7 @@ export function CharsTab({ onNotify }: ToastProps) {
                             char: r.char,
                             romaji: r.romaji,
                             group: r.group,
+                            script: r.script || 'hiragana',
                             isDakuten: r.isDakuten,
                             mnemonic: r.mnemonic ?? '',
                             order: r.order,
@@ -1019,11 +1232,13 @@ export function CharsTab({ onNotify }: ToastProps) {
   )
 }
 
-export function WordsTab({ onNotify }: ToastProps) {
+export function WordsTab({ onNotify, languages = [], selectedLang = 'ja', onSelectLang }: LangTabProps) {
+  const confirm = useAdminConfirm()
   const [rows, setRows] = useState<HiraganaWordRow[]>([])
   const [categories, setCategories] = useState<string[]>([])
   const [q, setQ] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('')
+  const [scriptFilter, setScriptFilter] = useState('')
   const [loading, setLoading] = useState(true)
   const [page, setPage] = useState(1)
   const [limit, setLimit] = useState(20)
@@ -1031,20 +1246,25 @@ export function WordsTab({ onNotify }: ToastProps) {
   const [totalPages, setTotalPages] = useState(1)
   const [modalOpen, setModalOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [customCategoryMode, setCustomCategoryMode] = useState(false)
   const [form, setForm] = useState({
     word: '',
     chars: '',
     romaji: '',
+    phonetic: '',
+    wordType: '',
     meaningId: '',
-    category: 'umum',
+    category: 'Umum',
+    script: 'hiragana' as JapaneseScript,
     order: 1,
   })
 
   const load = useCallback(async () => {
     setLoading(true)
-    const params = new URLSearchParams({ page: String(page), limit: String(limit) })
+    const params = new URLSearchParams({ lang: selectedLang, page: String(page), limit: String(limit) })
     if (q.trim()) params.set('q', q.trim())
     if (categoryFilter) params.set('category', categoryFilter)
+    if (scriptFilter) params.set('script', scriptFilter)
     const res = await fetch(`/api/admin/hiragana-words?${params.toString()}`)
     const json = await res.json()
     if (json.ok) {
@@ -1054,28 +1274,54 @@ export function WordsTab({ onNotify }: ToastProps) {
       setTotalPages(json.totalPages ?? 1)
     } else onNotify(json.message || 'Gagal memuat kosakata.', true)
     setLoading(false)
-  }, [page, limit, q, categoryFilter, onNotify])
+  }, [page, limit, q, categoryFilter, scriptFilter, onNotify, selectedLang])
 
   useEffect(() => {
     load()
   }, [load])
 
+  const categoryOptions = Array.from(
+    new Set([...categories, 'Umum'].filter((c) => c && c.trim())),
+  ).sort((a, b) => a.localeCompare(b, 'id'))
+
   const resetForm = () => {
     setEditingId(null)
+    setCustomCategoryMode(false)
     setModalOpen(false)
-    setForm({ word: '', chars: '', romaji: '', meaningId: '', category: 'Umum', order: total + 1 })
+    setForm({
+      word: '',
+      chars: '',
+      romaji: '',
+      phonetic: '',
+      wordType: '',
+      meaningId: '',
+      category: categoryFilter || categoryOptions[0] || 'Umum',
+      script: (scriptFilter as JapaneseScript) || 'hiragana',
+      order: total + 1,
+    })
   }
 
   const openCreateModal = () => {
     setEditingId(null)
-    setForm({ word: '', chars: '', romaji: '', meaningId: '', category: 'Umum', order: total + 1 })
+    setCustomCategoryMode(false)
+    setForm({
+      word: '',
+      chars: '',
+      romaji: '',
+      phonetic: '',
+      wordType: '',
+      meaningId: '',
+      category: categoryFilter || categoryOptions[0] || 'Umum',
+      script: (scriptFilter as JapaneseScript) || 'hiragana',
+      order: total + 1,
+    })
     setModalOpen(true)
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     const payload = {
-      ...(editingId ? { id: editingId } : {}),
+      ...(editingId ? { id: editingId } : { lang: selectedLang }),
       ...form,
       chars: form.chars.trim() ? form.chars.split(',').map((s) => s.trim()).filter(Boolean) : undefined,
     }
@@ -1095,7 +1341,13 @@ export function WordsTab({ onNotify }: ToastProps) {
   }
 
   const handleDelete = async (row: HiraganaWordRow) => {
-    if (!window.confirm(`Hapus kata "${row.word}"?`)) return
+    const ok = await confirm({
+      title: 'Hapus Kosakata',
+      message: `Hapus kata "${row.word}"?`,
+      confirmLabel: 'Ya, Hapus',
+      tone: 'danger',
+    })
+    if (!ok) return
     const res = await fetch(`/api/admin/hiragana-words?id=${encodeURIComponent(row.id)}`, {
       method: 'DELETE',
     })
@@ -1110,6 +1362,18 @@ export function WordsTab({ onNotify }: ToastProps) {
 
   return (
     <div className="space-y-4">
+      {languages.length > 0 && onSelectLang && (
+        <AdminLanguageBar
+          languages={languages}
+          selectedCode={selectedLang}
+          onChange={(code) => {
+            setPage(1)
+            setCategoryFilter('')
+            onSelectLang(code)
+          }}
+          contextLabel="Bank Kosakata untuk bahasa:"
+        />
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="relative flex-1 min-w-[200px]">
           <Search className="w-4 h-4 text-[#9a737c] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1123,6 +1387,23 @@ export function WordsTab({ onNotify }: ToastProps) {
             className={`${inputCls} pl-9`}
           />
         </div>
+        {selectedLang === 'ja' && (
+          <select
+            value={scriptFilter}
+            onChange={(e) => {
+              setScriptFilter(e.target.value)
+              setPage(1)
+            }}
+            className="rounded-xl border border-[#e7cdd2] bg-white px-3 py-2 text-sm text-[#2b171b]"
+          >
+            <option value="">Semua Aksara</option>
+            {JAPANESE_SCRIPTS.map((s) => (
+              <option key={s} value={s}>
+                {SCRIPT_META[s].label}
+              </option>
+            ))}
+          </select>
+        )}
         <select
           value={categoryFilter}
           onChange={(e) => {
@@ -1147,30 +1428,87 @@ export function WordsTab({ onNotify }: ToastProps) {
       <AdminModal
         open={modalOpen}
         title={editingId ? `Edit Kosakata "${form.word}"` : 'Tambah Kosakata Baru'}
-        subtitle="Isi kata Hiragana, romaji, arti Indonesia, dan kategori."
+        subtitle={
+          selectedLang === 'ja'
+            ? 'Mendukung Hiragana, Katakana, Kanji, atau Campuran — aksara terdeteksi otomatis saat mengetik.'
+            : 'Isi kata, fonetik/IPA (opsional), jenis kata (opsional), dan arti bahasa Indonesia.'
+        }
         onClose={resetForm}
       >
         <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="text-[11px] font-semibold text-[#6f4e56]">Kata (Hiragana)</label>
+            <label className="text-[11px] font-semibold text-[#6f4e56]">
+              {selectedLang === 'ja' ? 'Kata (Jepang)' : 'Kata / Frasa'}
+            </label>
             <input
               required
               value={form.word}
-              onChange={(e) => setForm({ ...form, word: e.target.value })}
-              placeholder="さくら"
-              className={`${inputCls} font-jp-serif`}
+              onChange={(e) => {
+                const nextWord = e.target.value
+                setForm({
+                  ...form,
+                  word: nextWord,
+                  script:
+                    selectedLang === 'ja'
+                      ? editingId
+                        ? form.script
+                        : detectJapaneseScript(nextWord)
+                      : form.script,
+                })
+              }}
+              placeholder={selectedLang === 'ja' ? 'さくら / パン / 日本' : 'apple / good morning'}
+              className={`${inputCls} ${selectedLang === 'ja' ? 'font-jp-serif' : ''}`}
             />
           </div>
-          <div>
-            <label className="text-[11px] font-semibold text-[#6f4e56]">Romaji</label>
-            <input
-              required
-              value={form.romaji}
-              onChange={(e) => setForm({ ...form, romaji: e.target.value })}
-              placeholder="sakura"
-              className={inputCls}
-            />
-          </div>
+          {selectedLang === 'ja' ? (
+            <>
+              <div>
+                <label className="text-[11px] font-semibold text-[#6f4e56]">Jenis Aksara</label>
+                <select
+                  value={form.script}
+                  onChange={(e) => setForm({ ...form, script: e.target.value as JapaneseScript })}
+                  className={inputCls}
+                >
+                  {JAPANESE_SCRIPTS.map((s) => (
+                    <option key={s} value={s}>
+                      {SCRIPT_META[s].label} — {SCRIPT_META[s].desc}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-[11px] font-semibold text-[#6f4e56]">Romaji</label>
+                <input
+                  required
+                  value={form.romaji}
+                  onChange={(e) => setForm({ ...form, romaji: e.target.value })}
+                  placeholder="sakura"
+                  className={inputCls}
+                />
+              </div>
+            </>
+          ) : (
+            <>
+              <div>
+                <label className="text-[11px] font-semibold text-[#6f4e56]">Fonetik / IPA (opsional)</label>
+                <input
+                  value={form.phonetic}
+                  onChange={(e) => setForm({ ...form, phonetic: e.target.value })}
+                  placeholder="/ˈæp.əl/"
+                  className={inputCls}
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-semibold text-[#6f4e56]">Jenis Kata (opsional)</label>
+                <input
+                  value={form.wordType}
+                  onChange={(e) => setForm({ ...form, wordType: e.target.value })}
+                  placeholder="noun / verb / adjective"
+                  className={inputCls}
+                />
+              </div>
+            </>
+          )}
           <div>
             <label className="text-[11px] font-semibold text-[#6f4e56]">Arti Indonesia</label>
             <input
@@ -1183,28 +1521,48 @@ export function WordsTab({ onNotify }: ToastProps) {
           </div>
           <div>
             <label className="text-[11px] font-semibold text-[#6f4e56]">Kategori</label>
-            <input
-              list="word-cat-modal"
-              value={form.category}
-              onChange={(e) => setForm({ ...form, category: e.target.value })}
-              placeholder="Alam"
+            <select
+              value={customCategoryMode ? '__custom__' : form.category}
+              onChange={(e) => {
+                if (e.target.value === '__custom__') {
+                  setCustomCategoryMode(true)
+                  setForm({ ...form, category: '' })
+                } else {
+                  setCustomCategoryMode(false)
+                  setForm({ ...form, category: e.target.value })
+                }
+              }}
               className={inputCls}
-            />
-            <datalist id="word-cat-modal">
-              {categories.map((c) => (
-                <option key={c} value={c} />
+            >
+              {categoryOptions.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
               ))}
-            </datalist>
+              <option value="__custom__">+ Tambah Kategori Baru...</option>
+            </select>
+            {customCategoryMode && (
+              <input
+                required
+                autoFocus
+                value={form.category}
+                onChange={(e) => setForm({ ...form, category: e.target.value })}
+                placeholder="Ketik nama kategori baru (mis. Alam)"
+                className={`${inputCls} mt-2`}
+              />
+            )}
           </div>
-          <div>
-            <label className="text-[11px] font-semibold text-[#6f4e56]">Pecahan (opsional, pisah koma)</label>
-            <input
-              value={form.chars}
-              onChange={(e) => setForm({ ...form, chars: e.target.value })}
-              placeholder="さ,く,ら"
-              className={inputCls}
-            />
-          </div>
+          {selectedLang === 'ja' && (
+            <div>
+              <label className="text-[11px] font-semibold text-[#6f4e56]">Pecahan (opsional, pisah koma)</label>
+              <input
+                value={form.chars}
+                onChange={(e) => setForm({ ...form, chars: e.target.value })}
+                placeholder="さ,く,ら"
+                className={inputCls}
+              />
+            </div>
+          )}
           <div>
             <label className="text-[11px] font-semibold text-[#6f4e56]">Urutan</label>
             <input
@@ -1232,8 +1590,9 @@ export function WordsTab({ onNotify }: ToastProps) {
             <tr>
               <th className="px-4 py-3">#</th>
               <th className="px-4 py-3">Kata</th>
-              <th className="px-4 py-3">Romaji</th>
+              <th className="px-4 py-3">{selectedLang === 'ja' ? 'Romaji' : 'Fonetik / IPA'}</th>
               <th className="px-4 py-3">Arti</th>
+              <th className="px-4 py-3">{selectedLang === 'ja' ? 'Aksara' : 'Jenis Kata'}</th>
               <th className="px-4 py-3">Kategori</th>
               <th className="px-4 py-3 text-right">Aksi</th>
             </tr>
@@ -1241,8 +1600,32 @@ export function WordsTab({ onNotify }: ToastProps) {
           <tbody className="divide-y divide-[#f5e6e9]">
             {loading ? (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-[#6f4e56]">
-                  Memuat...
+                <td colSpan={7} className="px-4 py-4">
+                  <JapanLoading message="Memuat daftar kosakata..." />
+                </td>
+              </tr>
+            ) : rows.length === 0 ? (
+              <tr>
+                <td colSpan={7} className="px-4 py-10 text-center space-y-2">
+                  <p className="text-xs font-semibold text-[#6f4e56]">
+                    {q.trim() || categoryFilter || scriptFilter
+                      ? 'Tidak ada kosakata yang cocok dengan filter.'
+                      : 'Belum ada data kosakata untuk bahasa ini.'}
+                  </p>
+                  {(q.trim() || categoryFilter || scriptFilter) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQ('')
+                        setCategoryFilter('')
+                        setScriptFilter('')
+                        setPage(1)
+                      }}
+                      className={btnSoft}
+                    >
+                      Reset Filter
+                    </button>
+                  )}
                 </td>
               </tr>
             ) : (
@@ -1252,8 +1635,17 @@ export function WordsTab({ onNotify }: ToastProps) {
                   <td className="px-4 py-2.5 font-jp-serif text-base font-bold text-[#9e2431]">
                     {r.word}
                   </td>
-                  <td className="px-4 py-2.5 font-semibold">{r.romaji}</td>
+                  <td className="px-4 py-2.5 font-semibold">
+                    {selectedLang === 'ja' ? r.romaji : r.phonetic || '—'}
+                  </td>
                   <td className="px-4 py-2.5 text-[#2b171b]">{r.meaningId}</td>
+                  <td className="px-4 py-2.5">
+                    {selectedLang === 'ja' ? (
+                      <ScriptBadge script={r.script} />
+                    ) : (
+                      <span className="text-[#6f4e56]">{r.wordType || '—'}</span>
+                    )}
+                  </td>
                   <td className="px-4 py-2.5">
                     <span className="rounded-full bg-[#f4e4e7] px-2 py-0.5 text-[11px] font-semibold">
                       {r.category}
@@ -1265,12 +1657,16 @@ export function WordsTab({ onNotify }: ToastProps) {
                         type="button"
                         onClick={() => {
                           setEditingId(r.id)
+                          setCustomCategoryMode(false)
                           setForm({
                             word: r.word,
                             chars: r.chars.join(', '),
                             romaji: r.romaji,
+                            phonetic: r.phonetic || '',
+                            wordType: r.wordType || '',
                             meaningId: r.meaningId,
                             category: r.category,
+                            script: r.script || 'hiragana',
                             order: r.order,
                           })
                           setModalOpen(true)
@@ -1310,10 +1706,12 @@ export function WordsTab({ onNotify }: ToastProps) {
   )
 }
 
-export function LevelsAndStagesTab({ onNotify }: ToastProps) {
+export function LevelsAndStagesTab({ onNotify, languages = [], selectedLang = 'ja', onSelectLang }: LangTabProps) {
+  const confirm = useAdminConfirm()
   const [stages, setStages] = useState<GameStageRow[]>([])
   const [levels, setLevels] = useState<GameLevelRow[]>([])
   const [availableGroups, setAvailableGroups] = useState<string[]>([])
+  const [availableScripts, setAvailableScripts] = useState<JapaneseScript[]>([])
   const [loading, setLoading] = useState(true)
   const [editingStageId, setEditingStageId] = useState<number | null>(null)
   const [stageForm, setStageForm] = useState({
@@ -1322,6 +1720,7 @@ export function LevelsAndStagesTab({ onNotify }: ToastProps) {
     title: '',
     subtitle: '',
     groups: [] as string[],
+    scripts: [] as string[],
     questionCount: 5,
     order: 1,
   })
@@ -1340,13 +1739,14 @@ export function LevelsAndStagesTab({ onNotify }: ToastProps) {
   const load = useCallback(async () => {
     setLoading(true)
     const [sRes, lRes] = await Promise.all([
-      fetch('/api/admin/stages').then((r) => r.json()),
-      fetch('/api/admin/levels').then((r) => r.json()),
+      fetch(`/api/admin/stages?lang=${encodeURIComponent(selectedLang)}`).then((r) => r.json()),
+      fetch(`/api/admin/levels?lang=${encodeURIComponent(selectedLang)}`).then((r) => r.json()),
     ])
     if (sRes.ok) {
       const nextStages: GameStageRow[] = sRes.data ?? []
       setStages(nextStages)
       setAvailableGroups(sRes.availableGroups ?? [])
+      setAvailableScripts(sRes.availableScripts ?? [])
       const nextStageId = nextStages.reduce((m, s) => Math.max(m, s.id), 0) + 1
       const nextOrder = nextStages.reduce((m, s) => Math.max(m, s.order), 0) + 1
       setStageForm((prev) =>
@@ -1360,7 +1760,7 @@ export function LevelsAndStagesTab({ onNotify }: ToastProps) {
       setLevelForm((prev) => (editingLevelNo === null ? { ...prev, level: nextLvl } : prev))
     }
     setLoading(false)
-  }, [editingStageId, editingLevelNo])
+  }, [editingStageId, editingLevelNo, selectedLang])
 
   useEffect(() => {
     load()
@@ -1373,28 +1773,41 @@ export function LevelsAndStagesTab({ onNotify }: ToastProps) {
     }))
   }
 
+  const toggleStageScript = (sc: string) => {
+    setStageForm((prev) => ({
+      ...prev,
+      scripts: prev.scripts.includes(sc) ? prev.scripts.filter((x) => x !== sc) : [...prev.scripts, sc],
+    }))
+  }
+
   const saveStage = async (e: React.FormEvent) => {
     e.preventDefault()
     if (stageForm.groups.length === 0) {
-      onNotify('Pilih minimal 1 grup huruf Hiragana untuk stage ini.', true)
+      onNotify('Pilih minimal 1 grup huruf untuk stage ini.', true)
       return
     }
     const res = await fetch('/api/admin/stages', {
       method: editingStageId ? 'PATCH' : 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(stageForm),
+      body: JSON.stringify(editingStageId ? stageForm : { ...stageForm, lang: selectedLang }),
     })
     const json = await res.json()
     if (json.ok) {
       onNotify(editingStageId ? 'Stage diperbarui.' : 'Stage ditambahkan.')
       setEditingStageId(null)
-      setStageForm({ id: stages.length + 2, type: 'learn', title: '', subtitle: '', groups: [], questionCount: 5, order: stages.length + 2 })
+      setStageForm({ id: stages.length + 2, type: 'learn', title: '', subtitle: '', groups: [], scripts: [], questionCount: 5, order: stages.length + 2 })
       load()
     } else onNotify(json.message || 'Gagal menyimpan stage.', true)
   }
 
   const deleteStage = async (s: GameStageRow) => {
-    if (!window.confirm(`Hapus Stage #${s.id} "${s.title}"?`)) return
+    const ok = await confirm({
+      title: 'Hapus Stage',
+      message: `Hapus Stage #${s.id} "${s.title}"?`,
+      confirmLabel: 'Ya, Hapus',
+      tone: 'danger',
+    })
+    if (!ok) return
     const res = await fetch(`/api/admin/stages?id=${encodeURIComponent(String(s.id))}`, {
       method: 'DELETE',
     })
@@ -1432,7 +1845,7 @@ export function LevelsAndStagesTab({ onNotify }: ToastProps) {
     const res = await fetch('/api/admin/levels', {
       method: editingLevelNo ? 'PATCH' : 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(levelForm),
+      body: JSON.stringify({ ...levelForm, lang: selectedLang }),
     })
     const json = await res.json()
     if (json.ok) {
@@ -1444,8 +1857,14 @@ export function LevelsAndStagesTab({ onNotify }: ToastProps) {
   }
 
   const deleteLevel = async (l: GameLevelRow) => {
-    if (!window.confirm(`Hapus Level ${l.level} "${l.title}"?`)) return
-    const res = await fetch(`/api/admin/levels?level=${encodeURIComponent(String(l.level))}`, {
+    const ok = await confirm({
+      title: 'Hapus Level',
+      message: `Hapus Level ${l.level} "${l.title}"?`,
+      confirmLabel: 'Ya, Hapus',
+      tone: 'danger',
+    })
+    if (!ok) return
+    const res = await fetch(`/api/admin/levels?level=${encodeURIComponent(String(l.level))}&lang=${encodeURIComponent(selectedLang)}`, {
       method: 'DELETE',
     })
     const json = await res.json()
@@ -1456,12 +1875,26 @@ export function LevelsAndStagesTab({ onNotify }: ToastProps) {
     } else onNotify(json.message || 'Gagal menghapus level.', true)
   }
 
-  if (loading) return <p className="py-10 text-center text-xs text-[#6f4e56]">Memuat stage &amp; level...</p>
+  if (loading) {
+    return (
+      <div className="rounded-3xl border border-[#f0dce0] bg-white p-6">
+        <JapanLoading message="Memuat level & stage..." />
+      </div>
+    )
+  }
 
   const groupSet = new Set(availableGroups)
 
   return (
     <div className="space-y-8">
+      {languages.length > 0 && onSelectLang && (
+        <AdminLanguageBar
+          languages={languages}
+          selectedCode={selectedLang}
+          onChange={onSelectLang}
+          contextLabel="Level & Stage untuk bahasa:"
+        />
+      )}
       <section className="space-y-3">
         <div>
           <h3 className="text-base font-bold text-[#2b171b]">Konfigurasi Level Utama ({levels.length})</h3>
@@ -1514,7 +1947,16 @@ export function LevelsAndStagesTab({ onNotify }: ToastProps) {
           </div>
         </form>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          {levels.map((l) => (
+          {loading ? (
+            <div className="md:col-span-3 rounded-2xl border border-[#f0dce0] bg-white p-6">
+              <JapanLoading message="Memuat daftar level..." />
+            </div>
+          ) : levels.length === 0 ? (
+            <div className="md:col-span-3 rounded-2xl border border-dashed border-[#e7cdd2] bg-white p-8 text-center text-xs font-semibold text-[#6f4e56]">
+              Belum ada level untuk bahasa ini. Tambahkan level melalui form di atas.
+            </div>
+          ) : (
+            levels.map((l) => (
             <div key={l.level} className="rounded-2xl border border-[#f0dce0] bg-white p-4 flex flex-col justify-between gap-3">
               <div>
                 <p className="text-[11px] font-bold uppercase text-[#9e2431]">Level {l.level} • {l.jpTitle}</p>
@@ -1538,7 +1980,8 @@ export function LevelsAndStagesTab({ onNotify }: ToastProps) {
                 </button>
               </div>
             </div>
-          ))}
+            ))
+          )}
         </div>
       </section>
 
@@ -1588,16 +2031,54 @@ export function LevelsAndStagesTab({ onNotify }: ToastProps) {
                 {editingStageId ? 'Simpan Stage' : 'Tambah Stage'}
               </button>
               {editingStageId && (
-                <button type="button" onClick={() => { setEditingStageId(null); setStageForm({ id: stages.reduce((m, s) => Math.max(m, s.id), 0) + 1, type: 'learn', title: '', subtitle: '', groups: [], questionCount: 5, order: stages.reduce((m, s) => Math.max(m, s.order), 0) + 1 }) }} className={btnSoft}>
+                <button type="button" onClick={() => { setEditingStageId(null); setStageForm({ id: stages.reduce((m, s) => Math.max(m, s.id), 0) + 1, type: 'learn', title: '', subtitle: '', groups: [], scripts: [], questionCount: 5, order: stages.reduce((m, s) => Math.max(m, s.order), 0) + 1 }) }} className={btnSoft}>
                   Batal
                 </button>
               )}
             </div>
           </div>
 
+          {availableScripts.length > 1 && (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#6f4e56]">
+                  Aksara Stage ({stageForm.scripts.length === 0 ? 'Semua aksara' : `${stageForm.scripts.length} dipilih`})
+                </p>
+                {stageForm.scripts.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setStageForm((prev) => ({ ...prev, scripts: [] }))}
+                    className="text-[10px] font-bold text-[#9e2431] hover:underline cursor-pointer"
+                  >
+                    Semua Aksara
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {availableScripts.map((sc) => {
+                  const selected = stageForm.scripts.includes(sc)
+                  return (
+                    <button
+                      key={sc}
+                      type="button"
+                      onClick={() => toggleStageScript(sc)}
+                      className={`rounded-full px-3 py-1 text-[11px] font-bold transition cursor-pointer ${
+                        selected
+                          ? 'bg-[#251818] text-white'
+                          : 'bg-[#f9eaed] text-[#6f4e56] hover:bg-[#f0d3d9]'
+                      }`}
+                    >
+                      {SCRIPT_META[sc].label}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+
           <div className="space-y-1.5">
             <p className="text-[10px] font-bold uppercase tracking-wider text-[#6f4e56]">
-              Pilih Grup Huruf Hiragana ({stageForm.groups.length} dipilih)
+              Pilih Grup Huruf ({stageForm.groups.length} dipilih)
             </p>
             <div className="flex flex-wrap gap-1.5">
               {availableGroups.map((g) => {
@@ -1634,7 +2115,20 @@ export function LevelsAndStagesTab({ onNotify }: ToastProps) {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#f5e6e9]">
-              {stages.map((s, idx) => {
+              {loading ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-4">
+                    <JapanLoading message="Memuat daftar stage..." />
+                  </td>
+                </tr>
+              ) : stages.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-10 text-center text-xs font-semibold text-[#6f4e56]">
+                    Belum ada stage untuk bahasa ini. Tambahkan stage melalui form di atas.
+                  </td>
+                </tr>
+              ) : (
+                stages.map((s, idx) => {
                 const invalidGroups = s.groups.filter((g) => groupSet.size > 0 && !groupSet.has(g))
                 return (
                   <tr key={s.id} className="hover:bg-[#fdf8f9]">
@@ -1652,7 +2146,28 @@ export function LevelsAndStagesTab({ onNotify }: ToastProps) {
                       </span>
                     </td>
                     <td className="px-4 py-2.5 text-[#6f4e56]">
-                      {s.groups.join(', ')}
+                      <div className="flex flex-wrap items-center gap-1">
+                        {(s.scripts ?? []).length > 0 ? (
+                          (s.scripts ?? []).map((sc) => {
+                            const meta = SCRIPT_META[sc as JapaneseScript]
+                            return (
+                              <span
+                                key={sc}
+                                className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                                  meta?.badgeCls ?? 'bg-gray-100 text-gray-700'
+                                }`}
+                              >
+                                {meta?.label ?? sc}
+                              </span>
+                            )
+                          })
+                        ) : availableScripts.length > 1 ? (
+                          <span className="rounded-full bg-[#f4e4e7] px-1.5 py-0.5 text-[10px] font-semibold text-[#6f4e56]">
+                            Semua
+                          </span>
+                        ) : null}
+                        <span>{s.groups.join(', ')}</span>
+                      </div>
                       {invalidGroups.length > 0 && (
                         <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
                           Grup tak cocok: {invalidGroups.join(',')}
@@ -1684,7 +2199,11 @@ export function LevelsAndStagesTab({ onNotify }: ToastProps) {
                           type="button"
                           onClick={() => {
                             setEditingStageId(s.id)
-                            setStageForm({ ...s, groups: [...s.groups] })
+                            setStageForm({
+                              ...s,
+                              groups: [...s.groups],
+                              scripts: [...(s.scripts ?? [])],
+                            })
                           }}
                           className={btnSoft}
                         >
@@ -1702,7 +2221,8 @@ export function LevelsAndStagesTab({ onNotify }: ToastProps) {
                     </td>
                   </tr>
                 )
-              })}
+              })
+              )}
             </tbody>
           </table>
         </div>
@@ -1711,10 +2231,12 @@ export function LevelsAndStagesTab({ onNotify }: ToastProps) {
   )
 }
 
-export function SentencesTab({ onNotify }: ToastProps) {
+export function SentencesTab({ onNotify, languages = [], selectedLang = 'ja', onSelectLang }: LangTabProps) {
+  const confirm = useAdminConfirm()
   const [rows, setRows] = useState<ReadingSentenceRow[]>([])
   const [q, setQ] = useState('')
   const [levelFilter, setLevelFilter] = useState('')
+  const [scriptFilter, setScriptFilter] = useState('')
   const [loading, setLoading] = useState(true)
   const [page, setPage] = useState(1)
   const [limit, setLimit] = useState(20)
@@ -1722,13 +2244,22 @@ export function SentencesTab({ onNotify }: ToastProps) {
   const [totalPages, setTotalPages] = useState(1)
   const [modalOpen, setModalOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
-  const [form, setForm] = useState({ sentence: '', romaji: '', meaningId: '', level: 1, order: 1 })
+  const [form, setForm] = useState({
+    sentence: '',
+    romaji: '',
+    phonetic: '',
+    meaningId: '',
+    script: 'hiragana' as JapaneseScript,
+    level: 1,
+    order: 1,
+  })
 
   const load = useCallback(async () => {
     setLoading(true)
-    const params = new URLSearchParams({ page: String(page), limit: String(limit) })
+    const params = new URLSearchParams({ lang: selectedLang, page: String(page), limit: String(limit) })
     if (q.trim()) params.set('q', q.trim())
     if (levelFilter) params.set('level', levelFilter)
+    if (scriptFilter) params.set('script', scriptFilter)
     const res = await fetch(`/api/admin/sentences?${params.toString()}`)
     const json = await res.json()
     if (json.ok) {
@@ -1737,7 +2268,7 @@ export function SentencesTab({ onNotify }: ToastProps) {
       setTotalPages(json.totalPages ?? 1)
     } else onNotify(json.message || 'Gagal memuat kalimat.', true)
     setLoading(false)
-  }, [page, limit, q, levelFilter, onNotify])
+  }, [page, limit, q, levelFilter, scriptFilter, onNotify, selectedLang])
 
   useEffect(() => {
     load()
@@ -1746,7 +2277,7 @@ export function SentencesTab({ onNotify }: ToastProps) {
   const closeModal = () => {
     setModalOpen(false)
     setEditingId(null)
-    setForm({ sentence: '', romaji: '', meaningId: '', level: 1, order: total + 1 })
+    setForm({ sentence: '', romaji: '', phonetic: '', meaningId: '', script: 'hiragana', level: 1, order: total + 1 })
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -1754,7 +2285,7 @@ export function SentencesTab({ onNotify }: ToastProps) {
     const res = await fetch('/api/admin/sentences', {
       method: editingId ? 'PATCH' : 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(editingId ? { id: editingId, ...form } : form),
+      body: JSON.stringify(editingId ? { id: editingId, ...form } : { ...form, lang: selectedLang }),
     })
     const json = await res.json()
     if (json.ok) {
@@ -1765,7 +2296,13 @@ export function SentencesTab({ onNotify }: ToastProps) {
   }
 
   const handleDelete = async (r: ReadingSentenceRow) => {
-    if (!window.confirm(`Hapus kalimat "${r.sentence}"?`)) return
+    const ok = await confirm({
+      title: 'Hapus Kalimat Baca',
+      message: `Hapus kalimat "${r.sentence}"?`,
+      confirmLabel: 'Ya, Hapus',
+      tone: 'danger',
+    })
+    if (!ok) return
     const res = await fetch(`/api/admin/sentences?id=${encodeURIComponent(r.id)}`, { method: 'DELETE' })
     const json = await res.json()
     if (json.ok) {
@@ -1776,6 +2313,17 @@ export function SentencesTab({ onNotify }: ToastProps) {
 
   return (
     <div className="space-y-4">
+      {languages.length > 0 && onSelectLang && (
+        <AdminLanguageBar
+          languages={languages}
+          selectedCode={selectedLang}
+          onChange={(code) => {
+            setPage(1)
+            onSelectLang(code)
+          }}
+          contextLabel="Kalimat Baca untuk bahasa:"
+        />
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="relative flex-1 min-w-[200px]">
           <Search className="w-4 h-4 text-[#9a737c] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1789,6 +2337,23 @@ export function SentencesTab({ onNotify }: ToastProps) {
             className={`${inputCls} pl-9`}
           />
         </div>
+        {selectedLang === 'ja' && (
+          <select
+            value={scriptFilter}
+            onChange={(e) => {
+              setScriptFilter(e.target.value)
+              setPage(1)
+            }}
+            className="rounded-xl border border-[#e7cdd2] bg-white px-3 py-2 text-sm text-[#2b171b]"
+          >
+            <option value="">Semua Aksara</option>
+            {JAPANESE_SCRIPTS.map((s) => (
+              <option key={s} value={s}>
+                {SCRIPT_META[s].label}
+              </option>
+            ))}
+          </select>
+        )}
         <select
           value={levelFilter}
           onChange={(e) => {
@@ -1807,7 +2372,15 @@ export function SentencesTab({ onNotify }: ToastProps) {
           type="button"
           onClick={() => {
             setEditingId(null)
-            setForm({ sentence: '', romaji: '', meaningId: '', level: 1, order: total + 1 })
+            setForm({
+              sentence: '',
+              romaji: '',
+              phonetic: '',
+              meaningId: '',
+              script: (scriptFilter as JapaneseScript) || 'hiragana',
+              level: 1,
+              order: total + 1,
+            })
             setModalOpen(true)
           }}
           className={btnPrimary}
@@ -1825,25 +2398,71 @@ export function SentencesTab({ onNotify }: ToastProps) {
       >
         <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="sm:col-span-2">
-            <label className="text-[11px] font-semibold text-[#6f4e56]">Kalimat Hiragana (pisahkan spasi)</label>
+            <label className="text-[11px] font-semibold text-[#6f4e56]">
+              {selectedLang === 'ja' ? 'Kalimat Jepang (pisahkan spasi)' : 'Kalimat (pisahkan spasi)'}
+            </label>
             <input
               required
               value={form.sentence}
-              onChange={(e) => setForm({ ...form, sentence: e.target.value })}
-              placeholder="わたし は がくせい です"
-              className={`${inputCls} font-jp-serif`}
+              onChange={(e) => {
+                const nextSentence = e.target.value
+                setForm({
+                  ...form,
+                  sentence: nextSentence,
+                  script:
+                    selectedLang === 'ja'
+                      ? editingId
+                        ? form.script
+                        : detectJapaneseScript(nextSentence)
+                      : form.script,
+                })
+              }}
+              placeholder={
+                selectedLang === 'ja'
+                  ? 'わたし は がくせい です / わたし は コーヒー を のみます'
+                  : 'I am a student'
+              }
+              className={`${inputCls} ${selectedLang === 'ja' ? 'font-jp-serif' : ''}`}
             />
           </div>
-          <div>
-            <label className="text-[11px] font-semibold text-[#6f4e56]">Romaji</label>
-            <input
-              required
-              value={form.romaji}
-              onChange={(e) => setForm({ ...form, romaji: e.target.value })}
-              placeholder="watashi wa gakusei desu"
-              className={inputCls}
-            />
-          </div>
+          {selectedLang === 'ja' ? (
+            <>
+              <div>
+                <label className="text-[11px] font-semibold text-[#6f4e56]">Jenis Aksara</label>
+                <select
+                  value={form.script}
+                  onChange={(e) => setForm({ ...form, script: e.target.value as JapaneseScript })}
+                  className={inputCls}
+                >
+                  {JAPANESE_SCRIPTS.map((s) => (
+                    <option key={s} value={s}>
+                      {SCRIPT_META[s].label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-[11px] font-semibold text-[#6f4e56]">Romaji</label>
+                <input
+                  required
+                  value={form.romaji}
+                  onChange={(e) => setForm({ ...form, romaji: e.target.value })}
+                  placeholder="watashi wa gakusei desu"
+                  className={inputCls}
+                />
+              </div>
+            </>
+          ) : (
+            <div className="sm:col-span-2">
+              <label className="text-[11px] font-semibold text-[#6f4e56]">Fonetik / IPA (opsional)</label>
+              <input
+                value={form.phonetic}
+                onChange={(e) => setForm({ ...form, phonetic: e.target.value })}
+                placeholder="/aɪ æm ə ˈstjuː.dənt/"
+                className={inputCls}
+              />
+            </div>
+          )}
           <div>
             <label className="text-[11px] font-semibold text-[#6f4e56]">Arti Indonesia</label>
             <input
@@ -1892,24 +2511,60 @@ export function SentencesTab({ onNotify }: ToastProps) {
             <tr>
               <th className="px-4 py-3">Lv</th>
               <th className="px-4 py-3">Kalimat</th>
-              <th className="px-4 py-3">Romaji</th>
+              <th className="px-4 py-3">{selectedLang === 'ja' ? 'Romaji' : 'Fonetik / IPA'}</th>
               <th className="px-4 py-3">Arti</th>
+              {selectedLang === 'ja' && <th className="px-4 py-3">Aksara</th>}
               <th className="px-4 py-3 text-right">Aksi</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#f5e6e9]">
             {loading ? (
-              <tr><td colSpan={5} className="px-4 py-8 text-center text-[#6f4e56]">Memuat...</td></tr>
+              <tr>
+                <td colSpan={6} className="px-4 py-4">
+                  <JapanLoading message="Memuat kalimat baca..." />
+                </td>
+              </tr>
+            ) : rows.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="px-4 py-10 text-center space-y-2">
+                  <p className="text-xs font-semibold text-[#6f4e56]">
+                    {q.trim() || levelFilter || scriptFilter
+                      ? 'Tidak ada kalimat yang cocok dengan filter.'
+                      : 'Belum ada kalimat baca untuk bahasa ini.'}
+                  </p>
+                  {(q.trim() || levelFilter || scriptFilter) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQ('')
+                        setLevelFilter('')
+                        setScriptFilter('')
+                        setPage(1)
+                      }}
+                      className={btnSoft}
+                    >
+                      Reset Filter
+                    </button>
+                  )}
+                </td>
+              </tr>
             ) : (
               rows.map((r) => (
                 <tr key={r.id} className="hover:bg-[#fdf8f9]">
                   <td className="px-4 py-2.5 font-bold tabular-nums text-[#9e2431]">Lv.{r.level}</td>
                   <td className="px-4 py-2.5 font-jp-serif text-sm font-bold">{r.sentence}</td>
-                  <td className="px-4 py-2.5 text-[#6f4e56]">{r.romaji}</td>
+                  <td className="px-4 py-2.5 text-[#6f4e56]">
+                    {selectedLang === 'ja' ? r.romaji : r.phonetic || '—'}
+                  </td>
                   <td className="px-4 py-2.5">{r.meaningId}</td>
+                  {selectedLang === 'ja' && (
+                    <td className="px-4 py-2.5">
+                      <ScriptBadge script={r.script} />
+                    </td>
+                  )}
                   <td className="px-4 py-2.5">
                     <div className="flex justify-end gap-1.5">
-                      <button type="button" onClick={() => { setEditingId(r.id); setForm({ sentence: r.sentence, romaji: r.romaji, meaningId: r.meaningId, level: r.level, order: r.order }); setModalOpen(true) }} className={btnSoft}><Pencil className="w-3.5 h-3.5" /></button>
+                      <button type="button" onClick={() => { setEditingId(r.id); setForm({ sentence: r.sentence, romaji: r.romaji, phonetic: r.phonetic || '', meaningId: r.meaningId, script: r.script || 'hiragana', level: r.level, order: r.order }); setModalOpen(true) }} className={btnSoft}><Pencil className="w-3.5 h-3.5" /></button>
                       <button type="button" onClick={() => handleDelete(r)} className="rounded-xl bg-red-50 px-2.5 py-1.5 text-red-700 hover:bg-red-100 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
                     </div>
                   </td>

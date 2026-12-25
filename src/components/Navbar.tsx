@@ -1,5 +1,19 @@
-import { AlertTriangle, BarChart3, Gamepad2, Heart, Info, LogIn, LogOut, PenTool, Settings2, Trophy, User } from 'lucide-react'
+import {
+  AlertTriangle,
+  BarChart3,
+  ChevronDown,
+  Gamepad2,
+  Heart,
+  Info,
+  LogIn,
+  LogOut,
+  PenTool,
+  Settings2,
+  Trophy,
+  User,
+} from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import type { PublicLanguageOption } from './LanguagePickerModal'
 import SoundControl from './SoundControl'
 
 function Navbar({
@@ -8,12 +22,28 @@ function Navbar({
   weakCount = 0,
   stopwatchLabel = '',
   authUser,
+  activeLanguage,
+  onOpenLanguagePicker,
   onOpenAuth,
   onOpenProfile,
   onOpenSupport,
   onOpenLeaderboard,
   onLogout,
   onNavigate,
+}: {
+  activeLevel: string | number | null
+  xp: number
+  weakCount?: number
+  stopwatchLabel?: string
+  authUser: { id: string; name: string; email: string } | null
+  activeLanguage?: PublicLanguageOption | null
+  onOpenLanguagePicker?: () => void
+  onOpenAuth: () => void
+  onOpenProfile: () => void
+  onOpenSupport: () => void
+  onOpenLeaderboard: () => void
+  onLogout: () => void
+  onNavigate: (level: string | number | null) => void
 }) {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const settingsMenuRef = useRef<HTMLDivElement>(null)
@@ -74,14 +104,14 @@ function Navbar({
           className="flex items-center gap-2 text-left cursor-pointer group shrink-0"
         >
           <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#c83e37] text-white font-jp-serif font-bold text-base sm:text-lg flex items-center justify-center shadow-sm group-hover:bg-[#b0342e] transition">
-            あ
+            {!activeLanguage || activeLanguage.code === 'ja' ? 'あ' : activeLanguage.flagEmoji}
           </span>
           <div>
             <p className="font-jp-serif text-xs sm:text-sm font-bold text-[#9e2431] leading-tight">
-              ひらがな道場
+              {!activeLanguage || activeLanguage.code === 'ja' ? 'ひらがな道場' : activeLanguage.name}
             </p>
             <p className="text-[10px] sm:text-[11px] font-semibold text-[#6f4e56] leading-tight">
-              AwanJapan
+              AwanNippon
             </p>
           </div>
         </button>
@@ -119,6 +149,18 @@ function Navbar({
 
         {/* XP and user settings */}
         <div className="flex items-center gap-1.5 sm:gap-2 order-2 lg:order-3">
+          {onOpenLanguagePicker && activeLanguage && (
+            <button
+              type="button"
+              onClick={onOpenLanguagePicker}
+              title="Ganti bahasa belajar"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border border-[#e7cdd2] bg-white hover:bg-[#f9eaed] text-[11px] sm:text-xs font-bold text-[#2b171b] transition cursor-pointer whitespace-nowrap"
+            >
+              <span>{activeLanguage.flagEmoji}</span>
+              <span className="uppercase">{activeLanguage.code}</span>
+              <ChevronDown className="w-3.5 h-3.5 text-[#6f4e56]" />
+            </button>
+          )}
           <div className="px-2.5 sm:px-3 py-1.5 rounded-full bg-[#f9eaed] text-[11px] sm:text-xs font-semibold text-[#9e2431] whitespace-nowrap">
             XP: <span className="font-bold text-[#c83e37]">{xp}</span>
           </div>

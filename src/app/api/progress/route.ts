@@ -5,6 +5,7 @@ import {
   isReservedUserPlayerKey,
   verifySameOrigin,
 } from '@/lib/auth'
+import { extractLanguageParam, resolveLanguage } from '@/lib/language'
 import prisma from '@/lib/prisma'
 
 function clampInt(value: unknown, min: number, max: number, fallback: number) {
@@ -114,7 +115,17 @@ export async function GET(request: Request) {
   }
 
   try {
-    const record = session
+    const language = await resolveLanguage(extractLanguageParam(request))
+    const langProgress = await prisma.userLanguageProgress.findUnique({
+      where: {
+        playerKey_languageId: {
+          playerKey,
+          languageId: language.id,
+        },
+      },
+    })
+
+    const globalRecord = session
       ? await prisma.playerProgress.findFirst({
           where: { OR: [{ userId: session.userId }, { playerKey }] },
         })
@@ -122,7 +133,40 @@ export async function GET(request: Request) {
           where: { playerKey },
         })
 
-    return NextResponse.json({ ok: true, data: record })
+    // Backward-compatible fallback for Japanese ('ja') if user_language_progress has not been created yet
+    const record = langProgress
+      ? {
+          ...langProgress,
+          playerName: globalRecord?.playerName ?? 'Pemain Dojo',
+          languageCode: language.code,
+          globalXp: globalRecord?.xp ?? langProgress.xp,
+          globalTotalScore: globalRecord?.totalScore ?? langProgress.totalScore,
+        }
+      : language.code === 'ja' && globalRecord
+        ? {
+            ...globalRecord,
+            languageId: language.id,
+            languageCode: language.code,
+            globalXp: globalRecord.xp,
+            globalTotalScore: globalRecord.totalScore,
+          }
+        : null
+
+    return NextResponse.json({
+      ok: true,
+      language,
+      data: record,
+      global: globalRecord
+        ? {
+            xp: globalRecord.xp,
+            totalScore: globalRecord.totalScore,
+            activeLanguageCode: globalRecord.activeLanguageCode,
+            streakFreezeCount: globalRecord.streakFreezeCount,
+            streakFrozenDates: globalRecord.streakFrozenDates,
+            energy: globalRecord.energy,
+          }
+        : null,
+    })
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Gagal mengambil data dari Supabase.'
     return NextResponse.json({ ok: false, message }, { status: 500 })
@@ -143,7 +187,8 @@ export async function POST(request: Request) {
 
   try {
     const session = await getSessionUser()
-    const body = await request.json()
+    const body = (await request.json()) as Record<string, unknown>
+    const language = await resolveLanguage(extractLanguageParam(request, body))
     const playerKey = session
       ? `user-${session.email}`
       : String(body.playerKey || '').trim().slice(0, 80)
@@ -172,7 +217,9 @@ export async function POST(request: Request) {
     const incomingStage = clampInt(body.unlockedStage, 1, 200, 1)
     const incomingScore = clampInt(body.totalScore, 0, 10_000_000, 0)
     const incomingXp =
-      Number.isSafeInteger(body.xp) && body.xp >= 0 ? Math.min(10_000_000, body.xp) : 0
+      typeof body.xp === 'number' && Number.isSafeInteger(body.xp) && body.xp >= 0
+        ? Math.min(10_000_000, body.xp)
+        : 0
     const incomingBestScores =
       body.bestScores && typeof body.bestScores === 'object'
         ? body.bestScores
@@ -199,21 +246,30 @@ export async function POST(request: Request) {
         ? body.playerName.trim().slice(0, 60)
         : 'Pemain Dojo'
 
-    const existing = await prisma.playerProgress.findUnique({
-      where: { playerKey },
+    const existing = await prisma.userLanguageProgress.findUnique({
+      where: {
+        playerKey_languageId: {
+          playerKey,
+          languageId: language.id,
+        },
+      },
     })
 
     // Idempotent guard: replay of an already-applied clientEventId returns existing row cleanly
     if (existing && clientEventId && existing.lastClientEventId === clientEventId) {
-      return NextResponse.json({ ok: true, deduplicated: true, data: existing })
+      return NextResponse.json({ ok: true, deduplicated: true, language, data: existing })
     }
 
+    const initialScore = Math.min(10_000_000, Math.max(incomingScore, scoreDelta))
+    const initialXp = Math.min(10_000_000, Math.max(incomingXp, xpDelta))
+
+    let savedLangProgress
     if (!existing) {
-      const created = await prisma.playerProgress.create({
+      savedLangProgress = await prisma.userLanguageProgress.create({
         data: {
           playerKey,
           userId: session ? session.userId : undefined,
-          playerName,
+          languageId: language.id,
           unlockedLevel: incomingLevel,
           unlockedStage: incomingStage,
           completedStages: incomingCompletedStages,
@@ -224,21 +280,17 @@ export async function POST(request: Request) {
           bestScores: incomingBestScores,
           completedLevels: incomingCompletedLevels,
           writtenChars: incomingWrittenChars,
-          totalScore: Math.min(10_000_000, Math.max(incomingScore, scoreDelta)),
-          xp: Math.min(10_000_000, Math.max(incomingXp, xpDelta)),
+          totalScore: initialScore,
+          xp: initialXp,
           lastClientEventId: clientEventId,
           lastSyncedAt: new Date(),
         },
       })
-      return NextResponse.json({ ok: true, data: created })
-    }
-
-    if (forceReset) {
-      const reset = await prisma.playerProgress.update({
-        where: { playerKey },
+    } else if (forceReset) {
+      savedLangProgress = await prisma.userLanguageProgress.update({
+        where: { id: existing.id },
         data: {
           userId: session ? session.userId : existing.userId,
-          playerName,
           unlockedLevel: incomingLevel,
           unlockedStage: incomingStage,
           completedStages: incomingCompletedStages,
@@ -255,60 +307,123 @@ export async function POST(request: Request) {
           lastSyncedAt: new Date(),
         },
       })
-      return NextResponse.json({ ok: true, data: reset })
+    } else {
+      const nextXp =
+        xpDelta > 0
+          ? Math.min(10_000_000, existing.xp + xpDelta)
+          : Math.max(existing.xp, incomingXp)
+      const nextScore =
+        scoreDelta > 0
+          ? Math.min(10_000_000, existing.totalScore + scoreDelta)
+          : Math.max(existing.totalScore, incomingScore)
+
+      savedLangProgress = await prisma.userLanguageProgress.update({
+        where: { id: existing.id },
+        data: {
+          userId: session ? session.userId : existing.userId,
+          unlockedLevel: mergeMode
+            ? Math.max(existing.unlockedLevel, incomingLevel)
+            : incomingLevel,
+          unlockedStage: mergeMode
+            ? Math.max(existing.unlockedStage, incomingStage)
+            : incomingStage,
+          completedStages: mergeMode
+            ? unionInts(existing.completedStages, incomingCompletedStages)
+            : incomingCompletedStages,
+          completedLevels: mergeMode
+            ? unionInts(existing.completedLevels, incomingCompletedLevels)
+            : incomingCompletedLevels,
+          completedSections: mergeMode
+            ? unionStrings(existing.completedSections, incomingCompletedSections)
+            : incomingCompletedSections,
+          writtenChars: mergeMode
+            ? unionStrings(existing.writtenChars, incomingWrittenChars)
+            : incomingWrittenChars,
+          bestScores: mergeMode
+            ? mergeNumericMap(existing.bestScores, incomingBestScores)
+            : incomingBestScores,
+          stageStreaks: mergeMode
+            ? mergeNumericMap(existing.stageStreaks, incomingStageStreaks)
+            : incomingStageStreaks,
+          weakChars: incomingWeakChars,
+          charMastery: mergeMode
+            ? mergeNumericMap(existing.charMastery, incomingCharMastery, 100)
+            : incomingCharMastery,
+          totalScore: nextScore,
+          xp: nextXp,
+          lastClientEventId: clientEventId ?? existing.lastClientEventId,
+          lastSyncedAt: new Date(),
+        },
+      })
     }
 
-    // Conflict-safe monotonic merge: never downgrade XP, score, level, stage, or unlocked items
-    const nextXp =
-      xpDelta > 0
-        ? Math.min(10_000_000, existing.xp + xpDelta)
-        : Math.max(existing.xp, incomingXp)
-    const nextScore =
-      scoreDelta > 0
-        ? Math.min(10_000_000, existing.totalScore + scoreDelta)
-        : Math.max(existing.totalScore, incomingScore)
-
-    const updated = await prisma.playerProgress.update({
+    // Keep global PlayerProgress in sync (aggregated XP/score + activeLanguageCode)
+    const allLangTotals = await prisma.userLanguageProgress.aggregate({
       where: { playerKey },
-      data: {
-        userId: session ? session.userId : existing.userId,
+      _sum: { xp: true, totalScore: true },
+    })
+    const globalXp = allLangTotals._sum.xp ?? savedLangProgress.xp
+    const globalScore = allLangTotals._sum.totalScore ?? savedLangProgress.totalScore
+
+    await prisma.playerProgress.upsert({
+      where: { playerKey },
+      create: {
+        playerKey,
+        userId: session ? session.userId : undefined,
         playerName,
-        unlockedLevel: mergeMode
-          ? Math.max(existing.unlockedLevel, incomingLevel)
-          : incomingLevel,
-        unlockedStage: mergeMode
-          ? Math.max(existing.unlockedStage, incomingStage)
-          : incomingStage,
-        completedStages: mergeMode
-          ? unionInts(existing.completedStages, incomingCompletedStages)
-          : incomingCompletedStages,
-        completedLevels: mergeMode
-          ? unionInts(existing.completedLevels, incomingCompletedLevels)
-          : incomingCompletedLevels,
-        completedSections: mergeMode
-          ? unionStrings(existing.completedSections, incomingCompletedSections)
-          : incomingCompletedSections,
-        writtenChars: mergeMode
-          ? unionStrings(existing.writtenChars, incomingWrittenChars)
-          : incomingWrittenChars,
-        bestScores: mergeMode
-          ? mergeNumericMap(existing.bestScores, incomingBestScores)
-          : incomingBestScores,
-        stageStreaks: mergeMode
-          ? mergeNumericMap(existing.stageStreaks, incomingStageStreaks)
-          : incomingStageStreaks,
-        weakChars: incomingWeakChars,
-        charMastery: mergeMode
-          ? mergeNumericMap(existing.charMastery, incomingCharMastery, 100)
-          : incomingCharMastery,
-        totalScore: nextScore,
-        xp: nextXp,
-        lastClientEventId: clientEventId ?? existing.lastClientEventId,
+        activeLanguageCode: language.code,
+        unlockedLevel: savedLangProgress.unlockedLevel,
+        unlockedStage: savedLangProgress.unlockedStage,
+        completedStages: savedLangProgress.completedStages,
+        stageStreaks: savedLangProgress.stageStreaks ?? {},
+        completedSections: savedLangProgress.completedSections,
+        weakChars: savedLangProgress.weakChars ?? {},
+        charMastery: savedLangProgress.charMastery ?? {},
+        bestScores: savedLangProgress.bestScores ?? { 1: 0, 2: 0, 3: 0 },
+        completedLevels: savedLangProgress.completedLevels,
+        writtenChars: savedLangProgress.writtenChars,
+        totalScore: globalScore,
+        xp: globalXp,
+        lastClientEventId: clientEventId,
         lastSyncedAt: new Date(),
+      },
+      update: {
+        userId: session ? session.userId : undefined,
+        playerName,
+        activeLanguageCode: language.code,
+        totalScore: globalScore,
+        xp: globalXp,
+        lastClientEventId: clientEventId ?? undefined,
+        lastSyncedAt: new Date(),
+        ...(language.code === 'ja'
+          ? {
+              unlockedLevel: savedLangProgress.unlockedLevel,
+              unlockedStage: savedLangProgress.unlockedStage,
+              completedStages: savedLangProgress.completedStages,
+              stageStreaks: savedLangProgress.stageStreaks ?? {},
+              completedSections: savedLangProgress.completedSections,
+              weakChars: savedLangProgress.weakChars ?? {},
+              charMastery: savedLangProgress.charMastery ?? {},
+              bestScores: savedLangProgress.bestScores ?? { 1: 0, 2: 0, 3: 0 },
+              completedLevels: savedLangProgress.completedLevels,
+              writtenChars: savedLangProgress.writtenChars,
+            }
+          : {}),
       },
     })
 
-    return NextResponse.json({ ok: true, merged: mergeMode, data: updated })
+    return NextResponse.json({
+      ok: true,
+      merged: mergeMode,
+      language,
+      data: {
+        ...savedLangProgress,
+        playerName,
+        languageCode: language.code,
+        globalXp,
+        globalTotalScore: globalScore,
+      },
+    })
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Gagal menyimpan progres ke Supabase.'
     return NextResponse.json({ ok: false, message }, { status: 500 })

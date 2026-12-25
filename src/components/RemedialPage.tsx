@@ -15,6 +15,8 @@ import { speakJapanese } from '../utils/sound'
 
 interface RemedialPageProps {
   weakChars: Record<string, number>
+  isJapanese?: boolean
+  languageName?: string
   onStartRemedialQuiz: () => void
   onPracticeWrite: (char: string) => void
   onClearChar: (char: string) => void
@@ -24,6 +26,8 @@ interface RemedialPageProps {
 
 function RemedialPage({
   weakChars,
+  isJapanese = true,
+  languageName = 'Bahasa Jepang',
   onStartRemedialQuiz,
   onPracticeWrite,
   onClearChar,
@@ -95,7 +99,9 @@ function RemedialPage({
               <span>Remedial • Evaluasi Kesalahan</span>
             </span>
             <h1 className="font-jp-serif text-2xl sm:text-3xl font-bold">
-              Daftar Huruf yang Sering Salah
+              {isJapanese
+                ? 'Daftar Huruf yang Sering Salah'
+                : `Daftar Materi ${languageName} yang Sering Salah`}
             </h1>
             <p className="text-xs sm:text-sm text-[#f9d7de] leading-relaxed">
               Pantau bagian mana saja yang paling sering salah saat bermain, dengarkan pelafalannya, latih menulisnya, atau ulangi khusus lewat Kuis Remedial.

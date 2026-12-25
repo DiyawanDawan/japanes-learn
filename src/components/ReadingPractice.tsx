@@ -6,13 +6,15 @@ import {
   ChevronRight,
   Eye,
   EyeOff,
+  Mic,
   Play,
   RotateCcw,
   Shuffle,
+  Square,
   Volume2,
   X,
 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   HIRAGANA_CHARS,
   HIRAGANA_WORDS,
@@ -30,6 +32,61 @@ interface ReadingPracticeProps {
 interface ReadingQuestion {
   target: HiraganaWordItem
   options: HiraganaWordItem[]
+}
+
+interface SpeechRecognitionResultLike {
+  0: { transcript: string }
+  isFinal: boolean
+}
+
+interface SpeechRecognitionEventLike {
+  results: ArrayLike<SpeechRecognitionResultLike>
+  resultIndex: number
+}
+
+interface SpeechRecognitionInstance {
+  lang: string
+  continuous: boolean
+  interimResults: boolean
+  start: () => void
+  stop: () => void
+  abort: () => void
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null
+  onerror: ((event: { error: string }) => void) | null
+  onend: (() => void) | null
+}
+
+type SpeechRecognitionConstructor = new () => SpeechRecognitionInstance
+
+function normalizeJapaneseText(text: string) {
+  return text
+    .replace(/[、。・、\s.,!?！？]/g, '')
+    .replace(/[\u30A1-\u30F6]/g, (char) =>
+      String.fromCharCode(char.charCodeAt(0) - 0x60),
+    )
+}
+
+function isPronunciationMatch(spoken: string, word: HiraganaWordItem) {
+  const normalizedSpoken = normalizeJapaneseText(spoken)
+  const normalizedTarget = normalizeJapaneseText(word.word)
+  if (!normalizedSpoken) return false
+
+  if (
+    normalizedSpoken === normalizedTarget ||
+    normalizedSpoken.includes(normalizedTarget) ||
+    normalizedTarget.includes(normalizedSpoken)
+  ) {
+    return true
+  }
+
+  const cleanLatinSpoken = spoken.toLowerCase().replace(/[^a-z]/g, '')
+  const cleanLatinTarget = word.romaji.toLowerCase().replace(/[^a-z]/g, '')
+  return (
+    cleanLatinSpoken.length > 0 &&
+    cleanLatinTarget.length > 0 &&
+    (cleanLatinSpoken === cleanLatinTarget ||
+      cleanLatinSpoken.includes(cleanLatinTarget))
+  )
 }
 
 function buildReadingQuestions(words: HiraganaWordItem[], count = 6): ReadingQuestion[] {
@@ -68,6 +125,12 @@ function ReadingPractice({
     message: string
   } | null>(null)
   const [isQuizFinished, setIsQuizFinished] = useState(false)
+  const [isListening, setIsListening] = useState(false)
+  const [recognizedText, setRecognizedText] = useState('')
+  const [speechStatus, setSpeechStatus] = useState<
+    'idle' | 'listening' | 'correct' | 'incorrect' | 'unsupported' | 'error'
+  >('idle')
+  const recognitionRef = useRef<SpeechRecognitionInstance | null>(null)
 
   const categories = useMemo(() => {
     const unique = Array.from(new Set(HIRAGANA_WORDS.map((w) => w.category).filter(Boolean)))
@@ -89,6 +152,98 @@ function ReadingPractice({
 
   const safeIndex = filteredWords.length > 0 ? currentIndex % filteredWords.length : 0
   const currentWord = filteredWords[safeIndex] ?? null
+
+  useEffect(() => {
+    recognitionRef.current?.abort()
+    recognitionRef.current = null
+    setIsListening(false)
+    setRecognizedText('')
+    setSpeechStatus('idle')
+  }, [categoryFilter, safeIndex])
+
+  useEffect(() => {
+    return () => recognitionRef.current?.abort()
+  }, [])
+
+  const stopVoiceNote = () => {
+    recognitionRef.current?.stop()
+  }
+
+  const startVoiceNote = () => {
+    if (isListening) {
+      stopVoiceNote()
+      return
+    }
+
+    if (!currentWord) return
+
+    const SpeechRecognitionApi =
+      (
+        window as unknown as {
+          SpeechRecognition?: SpeechRecognitionConstructor
+          webkitSpeechRecognition?: SpeechRecognitionConstructor
+        }
+      ).SpeechRecognition ||
+      (
+        window as unknown as {
+          webkitSpeechRecognition?: SpeechRecognitionConstructor
+        }
+      ).webkitSpeechRecognition
+
+    if (!SpeechRecognitionApi) {
+      setSpeechStatus('unsupported')
+      setRecognizedText('')
+      return
+    }
+
+    const recognition = new SpeechRecognitionApi()
+    recognition.lang = 'ja-JP'
+    recognition.continuous = false
+    recognition.interimResults = true
+    recognitionRef.current = recognition
+    let matched = false
+
+    recognition.onresult = (event) => {
+      let transcript = ''
+      for (let i = event.resultIndex; i < event.results.length; i += 1) {
+        transcript += event.results[i][0].transcript
+      }
+      const text = transcript.trim()
+      if (!text) return
+
+      setRecognizedText(text)
+      if (isPronunciationMatch(text, currentWord)) {
+        setSpeechStatus('correct')
+        if (!matched) {
+          matched = true
+          playFeedbackWithSpeech(true, currentWord.word)
+          recognition.stop()
+        }
+      } else if (event.results[event.results.length - 1]?.isFinal) {
+        setSpeechStatus('incorrect')
+      }
+    }
+
+    recognition.onerror = (event) => {
+      setIsListening(false)
+      setSpeechStatus(event.error === 'not-allowed' ? 'unsupported' : 'error')
+    }
+
+    recognition.onend = () => {
+      setIsListening(false)
+      setSpeechStatus((status) => (status === 'correct' ? 'correct' : status))
+    }
+
+    setRecognizedText('')
+    setSpeechStatus('listening')
+    setIsListening(true)
+    try {
+      recognition.start()
+    } catch {
+      setIsListening(false)
+      setSpeechStatus('error')
+    }
+  }
 
   const startQuiz = () => {
     const source = filteredWords.length >= 4 ? filteredWords : HIRAGANA_WORDS
@@ -296,6 +451,73 @@ function ReadingPractice({
                 <BookOpen className="w-4 h-4" />
                 <span>{showMeaning ? 'Sembunyikan Arti' : 'Tampilkan Arti'}</span>
               </button>
+            </div>
+
+            <div
+              className={`rounded-2xl border p-4 text-center transition ${
+                isListening
+                  ? 'border-[#c83e37] bg-[#fff1f3] shadow-[0_8px_24px_-12px_rgba(200,62,55,0.45)]'
+                  : speechStatus === 'correct'
+                    ? 'border-[#52b788] bg-[#edf8f2]'
+                    : speechStatus === 'incorrect'
+                      ? 'border-[#c83e37]/30 bg-[#fff1f1]'
+                      : 'border-[#e8c2ca] bg-[#fffafb]'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={startVoiceNote}
+                className={`mx-auto inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-bold shadow-md transition cursor-pointer ${
+                  isListening
+                    ? 'bg-[#c83e37] text-white'
+                    : 'bg-[#9e2431] text-white hover:bg-[#821c27]'
+                }`}
+              >
+                {isListening ? (
+                  <>
+                    <Square className="w-4 h-4 fill-current" />
+                    <span>Berhenti Merekam</span>
+                  </>
+                ) : (
+                  <>
+                    <Mic className="w-5 h-5" />
+                    <span>Latih Voice Note</span>
+                  </>
+                )}
+              </button>
+
+              <div className="mt-3 min-h-[40px] flex items-center justify-center">
+                {speechStatus === 'idle' && (
+                  <p className="text-xs font-semibold text-[#6f4e56]">
+                    Tekan mikrofon lalu ucapkan kata <strong>{currentWord.word}</strong>
+                  </p>
+                )}
+                {speechStatus === 'listening' && (
+                  <p className="text-xs font-bold text-[#c83e37] animate-pulse">
+                    Mendengarkan{recognizedText ? `: "${recognizedText}"` : '...'}
+                  </p>
+                )}
+                {speechStatus === 'correct' && (
+                  <p className="text-xs font-bold text-[#2d6a4f]">
+                    Benar! Suara terdeteksi: "{recognizedText}"
+                  </p>
+                )}
+                {speechStatus === 'incorrect' && (
+                  <p className="text-xs font-bold text-[#b83b4a]">
+                    Belum cocok: "{recognizedText}". Coba ucapkan lagi!
+                  </p>
+                )}
+                {speechStatus === 'unsupported' && (
+                  <p className="text-xs font-bold text-[#b83b4a]">
+                    Mikrofon atau pengenalan suara tidak tersedia di browser ini.
+                  </p>
+                )}
+                {speechStatus === 'error' && (
+                  <p className="text-xs font-bold text-[#b83b4a]">
+                    Gagal mengenali suara. Periksa izin mikrofon lalu coba lagi.
+                  </p>
+                )}
+              </div>
             </div>
           </div>
 
