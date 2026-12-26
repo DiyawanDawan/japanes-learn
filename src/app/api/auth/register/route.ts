@@ -96,6 +96,7 @@ export async function POST(request: Request) {
           name,
           email,
           passwordHash,
+          role: 'student',
           isVerified: false,
           progress: {
             create: {

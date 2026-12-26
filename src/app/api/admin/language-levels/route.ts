@@ -1,33 +1,38 @@
 import { NextResponse } from 'next/server'
-import { requireSuperAdmin, verifySameOrigin } from '@/lib/auth'
+import { requirePortalAccess, verifySameOrigin } from '@/lib/auth'
 import { ensureDefaultExamForLevel, LEVEL_PRESETS } from '@/lib/curriculum'
 import { extractLanguageParam, resolveLanguage } from '@/lib/language'
+import { canEditLanguage, forbiddenResponse, getLanguagePermissions } from '@/lib/rbac'
 import prisma from '@/lib/prisma'
 
 export async function GET(request: Request) {
-  const auth = await requireSuperAdmin()
+  const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
   try {
     const language = await resolveLanguage(extractLanguageParam(request), { allowInactive: true })
-    const levels = await prisma.languageLevel.findMany({
-      where: { languageId: language.id },
-      orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }],
-      include: {
-        exam: true,
-        units: {
-          orderBy: [{ sortOrder: 'asc' }, { unitNumber: 'asc' }],
-          include: {
-            _count: { select: { items: true, stages: true } },
+    const [levels, permissions] = await Promise.all([
+      prisma.languageLevel.findMany({
+        where: { languageId: language.id },
+        orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }],
+        include: {
+          exam: true,
+          units: {
+            orderBy: [{ sortOrder: 'asc' }, { unitNumber: 'asc' }],
+            include: {
+              _count: { select: { items: true, stages: true } },
+            },
           },
+          _count: { select: { units: true, unitItems: true, stages: true } },
         },
-        _count: { select: { units: true, unitItems: true, stages: true } },
-      },
-    })
+      }),
+      getLanguagePermissions(auth.user, language.id),
+    ])
 
     return NextResponse.json({
       ok: true,
       language,
+      permissions,
       data: levels,
     })
   } catch (error: unknown) {
@@ -40,12 +45,15 @@ export async function POST(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
+  const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
   try {
     const body = (await request.json()) as Record<string, unknown>
     const language = await resolveLanguage(extractLanguageParam(request, body), { allowInactive: true })
+    if (!(await canEditLanguage(auth.user, language.id))) {
+      return forbiddenResponse('Anda belum memiliki izin untuk menambahkan level pada bahasa ini.')
+    }
 
     // Support quick preset creation: { preset: 'jlpt' | 'cefr' }
     if (body.preset === 'jlpt' || body.preset === 'cefr') {
@@ -69,6 +77,7 @@ export async function POST(request: Request) {
             requireExam: def.requireExam,
             sortOrder: def.sortOrder,
             isActive: true,
+            createdBy: auth.user.id,
           },
         })
         await ensureDefaultExamForLevel({
@@ -125,6 +134,7 @@ export async function POST(request: Request) {
         requireExam,
         sortOrder,
         isActive,
+        createdBy: auth.user.id,
       },
     })
 
@@ -148,7 +158,7 @@ export async function PATCH(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
+  const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
   try {
@@ -156,6 +166,17 @@ export async function PATCH(request: Request) {
     const id = String(body.id || '').trim()
     if (!id) {
       return NextResponse.json({ ok: false, message: 'ID jenjang wajib diisi.' }, { status: 400 })
+    }
+
+    const existingLevel = await prisma.languageLevel.findUnique({
+      where: { id },
+      select: { languageId: true },
+    })
+    if (!existingLevel) {
+      return NextResponse.json({ ok: false, message: 'Jenjang tidak ditemukan.' }, { status: 404 })
+    }
+    if (!(await canEditLanguage(auth.user, existingLevel.languageId))) {
+      return forbiddenResponse('Anda belum memiliki izin untuk mengubah level ini.')
     }
 
     const updated = await prisma.languageLevel.update({
@@ -207,7 +228,7 @@ export async function DELETE(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
+  const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
   try {
@@ -215,6 +236,16 @@ export async function DELETE(request: Request) {
     const id = searchParams.get('id')?.trim() || ''
     if (!id) {
       return NextResponse.json({ ok: false, message: 'ID jenjang wajib diisi.' }, { status: 400 })
+    }
+    const existingLevel = await prisma.languageLevel.findUnique({
+      where: { id },
+      select: { languageId: true },
+    })
+    if (!existingLevel) {
+      return NextResponse.json({ ok: false, message: 'Jenjang tidak ditemukan.' }, { status: 404 })
+    }
+    if (!(await canEditLanguage(auth.user, existingLevel.languageId))) {
+      return forbiddenResponse('Anda belum memiliki izin untuk menghapus level ini.')
     }
     await prisma.languageLevel.delete({ where: { id } })
     return NextResponse.json({ ok: true })

@@ -1,10 +1,16 @@
 import { NextResponse } from 'next/server'
-import { requireSuperAdmin, verifySameOrigin } from '@/lib/auth'
+import { requirePortalAccess, verifySameOrigin } from '@/lib/auth'
 import { extractLanguageParam, resolveLanguage } from '@/lib/language'
+import {
+  canEditLevel,
+  canEditUnit,
+  forbiddenResponse,
+  getLanguagePermissions,
+} from '@/lib/rbac'
 import prisma from '@/lib/prisma'
 
 export async function GET(request: Request) {
-  const auth = await requireSuperAdmin()
+  const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
   try {
@@ -34,7 +40,17 @@ export async function GET(request: Request) {
       if (!unit) {
         return NextResponse.json({ ok: false, message: 'Unit kurikulum tidak ditemukan.' }, { status: 404 })
       }
-      return NextResponse.json({ ok: true, data: unit })
+      const permissions = await getLanguagePermissions(auth.user, unit.languageId)
+      const canEditThisUnit =
+        permissions.canEditLanguage ||
+        permissions.editableLevelIds.includes(unit.levelId) ||
+        permissions.editableUnitIds.includes(unit.id)
+      return NextResponse.json({
+        ok: true,
+        permissions,
+        canEditUnit: canEditThisUnit,
+        data: unit,
+      })
     }
 
     const levelId = searchParams.get('levelId')?.trim() || ''
@@ -92,9 +108,11 @@ export async function GET(request: Request) {
       },
     })
 
+    const permissions = await getLanguagePermissions(auth.user, language.id)
     return NextResponse.json({
       ok: true,
       language,
+      permissions,
       data: units,
     })
   } catch (error: unknown) {
@@ -107,7 +125,7 @@ export async function POST(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
+  const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
   try {
@@ -148,6 +166,9 @@ export async function POST(request: Request) {
     if (!level) {
       return NextResponse.json({ ok: false, message: 'Jenjang tidak ditemukan.' }, { status: 404 })
     }
+    if (!(await canEditLevel(auth.user, level.id))) {
+      return forbiddenResponse('Anda belum memiliki izin untuk menambahkan unit pada level ini.')
+    }
 
     const id = `cu-${level.code.toLowerCase()}-${unitNumber}-${Date.now().toString(36)}`
     const created = await prisma.curriculumUnit.create({
@@ -164,6 +185,7 @@ export async function POST(request: Request) {
         sequentialLock,
         sortOrder,
         isActive,
+        createdBy: auth.user.id,
       },
     })
 
@@ -218,7 +240,7 @@ export async function PATCH(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
+  const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
   try {
@@ -226,6 +248,20 @@ export async function PATCH(request: Request) {
     const id = String(body.id || '').trim()
     if (!id) {
       return NextResponse.json({ ok: false, message: 'ID unit wajib diisi.' }, { status: 400 })
+    }
+    if (body.action === 'reorderUnits') {
+      const firstUnit = await prisma.curriculumUnit.findUnique({
+        where: { id },
+        select: { levelId: true },
+      })
+      if (!firstUnit) {
+        return NextResponse.json({ ok: false, message: 'Unit tidak ditemukan.' }, { status: 404 })
+      }
+      if (!(await canEditLevel(auth.user, firstUnit.levelId))) {
+        return forbiddenResponse('Anda belum memiliki izin untuk mengurutkan unit pada level ini.')
+      }
+    } else if (!(await canEditUnit(auth.user, id))) {
+      return forbiddenResponse('Anda belum memiliki izin untuk mengubah unit ini.')
     }
 
     // Optional action: attach/detach existing item or stage directly to this unit
@@ -257,8 +293,8 @@ export async function PATCH(request: Request) {
     }
 
     if (body.action === 'detachItem' && typeof body.itemId === 'string') {
-      await prisma.learningUnitItem.update({
-        where: { id: body.itemId },
+      await prisma.learningUnitItem.updateMany({
+        where: { id: body.itemId, curriculumUnitId: id },
         data: { curriculumUnitId: null },
       })
       return NextResponse.json({ ok: true })
@@ -300,8 +336,8 @@ export async function PATCH(request: Request) {
       if (!Number.isInteger(stageId)) {
         return NextResponse.json({ ok: false, message: 'ID stage tidak valid.' }, { status: 400 })
       }
-      await prisma.gameStage.update({
-        where: { id: stageId },
+      await prisma.gameStage.updateMany({
+        where: { id: stageId, curriculumUnitId: id },
         data: { curriculumUnitId: null },
       })
       return NextResponse.json({ ok: true })
@@ -326,6 +362,17 @@ export async function PATCH(request: Request) {
       ])
       if (!currentUnit || !destLevel) {
         return NextResponse.json({ ok: false, message: 'Unit atau level tujuan tidak ditemukan.' }, { status: 404 })
+      }
+      if (destLevel.id !== currentUnit.levelId) {
+        const [canEditSrc, canEditDest] = await Promise.all([
+          canEditLevel(auth.user, currentUnit.levelId),
+          canEditLevel(auth.user, destLevel.id),
+        ])
+        if (!canEditSrc || !canEditDest) {
+          return forbiddenResponse(
+            'Anda belum memiliki izin untuk memindahkan unit ke level tujuan tersebut.',
+          )
+        }
       }
       if (currentUnit.languageId !== destLevel.languageId) {
         return NextResponse.json(
@@ -435,7 +482,7 @@ export async function DELETE(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
+  const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
   try {
@@ -443,6 +490,16 @@ export async function DELETE(request: Request) {
     const id = searchParams.get('id')?.trim() || ''
     if (!id) {
       return NextResponse.json({ ok: false, message: 'ID unit wajib diisi.' }, { status: 400 })
+    }
+    const existingUnit = await prisma.curriculumUnit.findUnique({
+      where: { id },
+      select: { levelId: true },
+    })
+    if (!existingUnit) {
+      return NextResponse.json({ ok: false, message: 'Unit tidak ditemukan.' }, { status: 404 })
+    }
+    if (!(await canEditLevel(auth.user, existingUnit.levelId))) {
+      return forbiddenResponse('Anda belum memiliki izin untuk menghapus unit ini.')
     }
     await prisma.curriculumUnit.delete({ where: { id } })
     return NextResponse.json({ ok: true })

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
-import { requireSuperAdmin, verifySameOrigin } from '@/lib/auth'
+import { requirePortalAccess, verifySameOrigin } from '@/lib/auth'
 import { CHEST_TIERS, QUEST_METRICS, QUEST_PERIODS } from '@/lib/quests'
+import { canEditLanguage, forbiddenResponse } from '@/lib/rbac'
 import prisma from '@/lib/prisma'
 
 function clampInt(val: unknown, min: number, max: number, fallback: number): number {
@@ -10,7 +11,7 @@ function clampInt(val: unknown, min: number, max: number, fallback: number): num
 }
 
 export async function GET(request: Request) {
-  const auth = await requireSuperAdmin()
+  const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
   try {
@@ -43,7 +44,42 @@ export async function GET(request: Request) {
       orderBy: [{ period: 'asc' }, { sortOrder: 'asc' }, { createdAt: 'asc' }],
     })
 
-    return NextResponse.json({ ok: true, data })
+    const isSuper = auth.user!.role === 'super_admin'
+    const uniqueLangIds = Array.from(
+      new Set<string>(data.map((q) => q.languageId).filter((id): id is string => Boolean(id))),
+    )
+    const editPermEntries = await Promise.all(
+      uniqueLangIds.map(async (lid) => [lid, await canEditLanguage(auth.user!, lid)] as const),
+    )
+    const canEditByLangId = new Map<string, boolean>(editPermEntries)
+    const enriched = data.map((q) => ({
+      ...q,
+      canEdit: q.languageId ? Boolean(canEditByLangId.get(q.languageId)) : isSuper,
+    }))
+    let canCreate = isSuper
+    if (!canCreate) {
+      const ownedOrCollab = await prisma.language.findFirst({
+        where: {
+          OR: [
+            { createdBy: auth.user!.id },
+            {
+              collaborators: {
+                some: {
+                  collaboratorUserId: auth.user!.id,
+                  status: 'accepted',
+                  canEdit: true,
+                  accessScope: 'full_language',
+                },
+              },
+            },
+          ],
+        },
+        select: { id: true },
+      })
+      canCreate = Boolean(ownedOrCollab)
+    }
+
+    return NextResponse.json({ ok: true, data: enriched, canCreate, canEditGlobal: isSuper })
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Gagal memuat daftar misi.'
     return NextResponse.json({ ok: false, message }, { status: 500 })
@@ -54,8 +90,8 @@ export async function POST(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
-  if (!auth.ok) return auth.response
+  const auth = await requirePortalAccess()
+  if (!auth.ok || !auth.user) return auth.response!
 
   try {
     const body = (await request.json()) as Record<string, unknown>
@@ -81,6 +117,13 @@ export async function POST(request: Request) {
         select: { id: true },
       })
       languageId = found?.id ?? null
+    }
+    if (languageId) {
+      if (!(await canEditLanguage(auth.user, languageId))) {
+        return forbiddenResponse('Anda belum memiliki izin untuk menambahkan misi pada bahasa ini.')
+      }
+    } else if (auth.user.role !== 'super_admin') {
+      return forbiddenResponse('Hanya Super Admin yang dapat membuat misi global semua bahasa.')
     }
 
     const rawCode = String(body.code || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '_')
@@ -118,14 +161,28 @@ export async function PATCH(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
-  if (!auth.ok) return auth.response
+  const auth = await requirePortalAccess()
+  if (!auth.ok || !auth.user) return auth.response!
 
   try {
     const body = (await request.json()) as Record<string, unknown>
     const id = String(body.id || '').trim()
     if (!id) {
       return NextResponse.json({ ok: false, message: 'ID misi wajib diisi.' }, { status: 400 })
+    }
+    const existing = await prisma.questTemplate.findUnique({
+      where: { id },
+      select: { languageId: true },
+    })
+    if (!existing) {
+      return NextResponse.json({ ok: false, message: 'Misi tidak ditemukan.' }, { status: 404 })
+    }
+    if (existing.languageId) {
+      if (!(await canEditLanguage(auth.user, existing.languageId))) {
+        return forbiddenResponse('Anda belum memiliki izin untuk mengubah misi pada bahasa ini.')
+      }
+    } else if (auth.user.role !== 'super_admin') {
+      return forbiddenResponse('Hanya Super Admin yang dapat mengubah misi global.')
     }
 
     const data: Record<string, unknown> = {}
@@ -185,14 +242,28 @@ export async function DELETE(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
-  if (!auth.ok) return auth.response
+  const auth = await requirePortalAccess()
+  if (!auth.ok || !auth.user) return auth.response!
 
   try {
     const { searchParams } = new URL(request.url)
     const id = searchParams.get('id')?.trim()
     if (!id) {
       return NextResponse.json({ ok: false, message: 'ID misi wajib diisi.' }, { status: 400 })
+    }
+    const existing = await prisma.questTemplate.findUnique({
+      where: { id },
+      select: { languageId: true },
+    })
+    if (!existing) {
+      return NextResponse.json({ ok: false, message: 'Misi tidak ditemukan.' }, { status: 404 })
+    }
+    if (existing.languageId) {
+      if (!(await canEditLanguage(auth.user, existing.languageId))) {
+        return forbiddenResponse('Anda belum memiliki izin untuk menghapus misi pada bahasa ini.')
+      }
+    } else if (auth.user.role !== 'super_admin') {
+      return forbiddenResponse('Hanya Super Admin yang dapat menghapus misi global.')
     }
     await prisma.questTemplate.delete({ where: { id } })
     return NextResponse.json({ ok: true })

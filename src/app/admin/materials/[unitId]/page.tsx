@@ -5,11 +5,14 @@ import {
   ArrowLeft,
   CheckCircle2,
   Layers,
+  MessageSquarePlus,
   X,
 } from 'lucide-react'
 import Link from 'next/link'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { Suspense, useCallback, useEffect, useState } from 'react'
+import { CommentQuickModal } from '@/components/admin/AdminCommentsPanel'
+import { RequestAccessModal } from '@/components/admin/AdminCollaboratorsTab'
 import AdminSectionTopicsPanel, { type SectionOption } from '@/components/admin/AdminSectionTopicsPanel'
 import AdminShell from '@/components/admin/AdminShell'
 import type { TopicOption } from '@/components/admin/AdminTopicMaterialsPanel'
@@ -41,6 +44,9 @@ function UnitMaterialsDetailInner() {
 
   const [loading, setLoading] = useState(true)
   const [unit, setUnit] = useState<UnitDetailData | null>(null)
+  const [canEditThisUnit, setCanEditThisUnit] = useState(true)
+  const [commentOpen, setCommentOpen] = useState(false)
+  const [requestAccessOpen, setRequestAccessOpen] = useState(false)
   const [languages, setLanguages] = useState<LanguageRow[]>([])
   const [allLevels, setAllLevels] = useState<LanguageLevelRow[]>([])
   const [allSections, setAllSections] = useState<UnitSectionRow[]>([])
@@ -78,6 +84,9 @@ function UnitMaterialsDetailInner() {
 
         const loaded: UnitDetailData = unitRes.data
         setUnit(loaded)
+        if (typeof unitRes.canEditUnit === 'boolean') {
+          setCanEditThisUnit(unitRes.canEditUnit)
+        }
         const secs = loaded.sections ?? []
         setSelectedSectionId((prev) => {
           if (prev && secs.some((s) => s.id === prev)) return prev
@@ -245,6 +254,32 @@ function UnitMaterialsDetailInner() {
         </div>
       ) : (
         <div className="space-y-5">
+          {!canEditThisUnit && (
+            <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
+              <span>
+                <strong>Mode Lihat Saja</strong> — Anda tidak memiliki izin edit pada unit ini.
+                Anda tetap dapat memberikan saran atau laporan kesalahan.
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRequestAccessOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#7d061d] px-3 py-1 text-xs font-semibold text-white hover:bg-[#9e2431] cursor-pointer"
+                >
+                  Minta Akses Edit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCommentOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-semibold text-[#7d061d] border border-amber-200 hover:bg-[#fff0ef] cursor-pointer"
+                >
+                  <MessageSquarePlus className="w-3.5 h-3.5" />
+                  Beri Komentar / Saran
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Pilihan Bagian (Node Peta) */}
           <div className="rounded-3xl bg-white p-5 shadow-sm space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -345,12 +380,39 @@ function UnitMaterialsDetailInner() {
                 }
                 availableSections={availableSectionsForMove}
                 availableTopics={availableTopicsForMove}
+                canEdit={canEditThisUnit}
                 onNotify={notify}
                 onChanged={() => void loadUnit(true)}
               />
             </div>
           )}
         </div>
+      )}
+
+      {unit && (
+        <>
+          <CommentQuickModal
+            open={commentOpen}
+            onClose={() => setCommentOpen(false)}
+            languageId={unit.language?.id ?? unit.languageId}
+            langCode={langCode}
+            targetType="unit"
+            targetId={unit.id}
+            targetLabel={stripUnitPrefix(unit.title)}
+            onNotify={notify}
+          />
+          <RequestAccessModal
+            open={requestAccessOpen}
+            onClose={() => setRequestAccessOpen(false)}
+            languageId={unit.language?.id ?? unit.languageId}
+            langCode={langCode}
+            languageName={unit.language?.name ?? langCode.toUpperCase()}
+            defaultScope="unit"
+            defaultTargetId={unit.id}
+            defaultTargetLabel={stripUnitPrefix(unit.title)}
+            onNotify={notify}
+          />
+        </>
       )}
     </AdminShell>
   )

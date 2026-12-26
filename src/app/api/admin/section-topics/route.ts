@@ -1,11 +1,17 @@
 import { NextResponse } from 'next/server'
-import { requireSuperAdmin, verifySameOrigin } from '@/lib/auth'
+import { requirePortalAccess, verifySameOrigin } from '@/lib/auth'
 import { normalizeExerciseTypes } from '@/lib/exerciseTypes'
 import { extractLanguageParam, resolveLanguageStrict } from '@/lib/language'
+import {
+  canEditSection,
+  canEditTopic,
+  forbiddenResponse,
+  getLanguagePermissions,
+} from '@/lib/rbac'
 import prisma from '@/lib/prisma'
 
 export async function GET(request: Request) {
-  const auth = await requireSuperAdmin()
+  const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
   try {
@@ -43,7 +49,16 @@ export async function GET(request: Request) {
       if (!topic) {
         return NextResponse.json({ ok: false, message: 'Pembahasan tidak ditemukan.' }, { status: 404 })
       }
-      return NextResponse.json({ ok: true, data: topic })
+      const [permissions, canEditThisTopic] = await Promise.all([
+        getLanguagePermissions(auth.user, topic.languageId),
+        canEditTopic(auth.user, topic.id),
+      ])
+      return NextResponse.json({
+        ok: true,
+        permissions,
+        canEditTopic: canEditThisTopic,
+        data: topic,
+      })
     }
 
     let languageId: string | undefined
@@ -80,7 +95,7 @@ export async function POST(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
+  const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
   try {
@@ -109,6 +124,9 @@ export async function POST(request: Request) {
     if (!parentSection) {
       return NextResponse.json({ ok: false, message: 'Bagian tujuan tidak ditemukan.' }, { status: 404 })
     }
+    if (!(await canEditSection(auth.user, parentSection.id))) {
+      return forbiddenResponse('Anda belum memiliki izin untuk menambahkan pembahasan pada bagian ini.')
+    }
 
     let sortOrder: number
     if (body.sortOrder !== undefined && Number(body.sortOrder) >= 1) {
@@ -133,6 +151,7 @@ export async function POST(request: Request) {
         xpReward,
         sortOrder,
         isActive,
+        createdBy: auth.user.id,
       },
     })
 
@@ -147,7 +166,7 @@ export async function PATCH(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
+  const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
   try {
@@ -164,8 +183,14 @@ export async function PATCH(request: Request) {
     if (!current) {
       return NextResponse.json({ ok: false, message: 'Pembahasan tidak ditemukan.' }, { status: 404 })
     }
+    if (!(await canEditTopic(auth.user, current.id))) {
+      return forbiddenResponse('Anda belum memiliki izin untuk mengubah pembahasan ini.')
+    }
 
     if (body.action === 'moveOrder' && (body.direction === 'up' || body.direction === 'down')) {
+      if (!(await canEditSection(auth.user, current.sectionId))) {
+        return forbiddenResponse('Anda belum memiliki izin untuk mengatur urutan pembahasan di bagian ini.')
+      }
       const siblings = await prisma.sectionTopic.findMany({
         where: { sectionId: current.sectionId },
         orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
@@ -205,6 +230,15 @@ export async function PATCH(request: Request) {
         return NextResponse.json(
           { ok: false, message: 'Tidak bisa memindahkan pembahasan ke bahasa yang berbeda.' },
           { status: 400 },
+        )
+      }
+      const [canEditSrc, canEditDest] = await Promise.all([
+        canEditSection(auth.user, current.sectionId),
+        canEditSection(auth.user, destSec.id),
+      ])
+      if (!canEditSrc || !canEditDest) {
+        return forbiddenResponse(
+          'Anda belum memiliki izin untuk memindahkan pembahasan ke bagian tujuan tersebut.',
         )
       }
       nextSectionId = destSec.id
@@ -258,7 +292,7 @@ export async function DELETE(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
+  const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
   try {
@@ -266,6 +300,16 @@ export async function DELETE(request: Request) {
     const id = searchParams.get('id')?.trim() || ''
     if (!id) {
       return NextResponse.json({ ok: false, message: 'ID pembahasan wajib diisi.' }, { status: 400 })
+    }
+    const current = await prisma.sectionTopic.findUnique({
+      where: { id },
+      select: { sectionId: true },
+    })
+    if (!current) {
+      return NextResponse.json({ ok: false, message: 'Pembahasan tidak ditemukan.' }, { status: 404 })
+    }
+    if (!(await canEditSection(auth.user, current.sectionId))) {
+      return forbiddenResponse('Anda belum memiliki izin untuk menghapus pembahasan ini.')
     }
     await prisma.sectionTopic.delete({ where: { id } })
     return NextResponse.json({ ok: true })

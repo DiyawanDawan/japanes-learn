@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server'
-import { requireSuperAdmin, verifySameOrigin } from '@/lib/auth'
+import { requirePortalAccess, verifySameOrigin } from '@/lib/auth'
 import { collectAvailableScripts, parseScriptList } from '@/lib/japaneseScript'
 import { extractLanguageParam, resolveLanguage } from '@/lib/language'
+import { canEditLanguage, forbiddenResponse, getLanguagePermissions } from '@/lib/rbac'
 import prisma from '@/lib/prisma'
 
 function parseGroups(value: unknown): string[] {
@@ -16,7 +17,7 @@ function parseGroups(value: unknown): string[] {
 }
 
 export async function GET(request: Request) {
-  const auth = await requireSuperAdmin()
+  const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
   try {
@@ -49,6 +50,7 @@ export async function GET(request: Request) {
       availableScripts: collectAvailableScripts(chars),
       availableLevels: languageLevels,
       availableCurriculumUnits: curriculumUnits,
+      permissions: await getLanguagePermissions(auth.user!, language.id),
       data,
     })
   } catch (error: unknown) {
@@ -61,12 +63,15 @@ export async function POST(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
-  if (!auth.ok) return auth.response
+  const auth = await requirePortalAccess()
+  if (!auth.ok || !auth.user) return auth.response!
 
   try {
     const body = (await request.json()) as Record<string, unknown>
     const language = await resolveLanguage(extractLanguageParam(request, body), { allowInactive: true })
+    if (!(await canEditLanguage(auth.user, language.id))) {
+      return forbiddenResponse('Anda belum memiliki izin untuk menambah stage pada bahasa ini.')
+    }
     const requestedId = Math.round(Number(body.id))
     let id = requestedId
     if (!Number.isInteger(id) || id <= 0) {
@@ -144,14 +149,24 @@ export async function PATCH(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
-  if (!auth.ok) return auth.response
+  const auth = await requirePortalAccess()
+  if (!auth.ok || !auth.user) return auth.response!
 
   try {
     const body = await request.json()
     const id = Math.round(Number(body.id))
     if (!Number.isInteger(id) || id <= 0) {
       return NextResponse.json({ ok: false, message: 'ID stage tidak valid.' }, { status: 400 })
+    }
+    const existingStage = await prisma.gameStage.findUnique({
+      where: { id },
+      select: { languageId: true },
+    })
+    if (!existingStage) {
+      return NextResponse.json({ ok: false, message: 'Stage tidak ditemukan.' }, { status: 404 })
+    }
+    if (!(await canEditLanguage(auth.user, existingStage.languageId))) {
+      return forbiddenResponse('Anda belum memiliki izin untuk mengubah stage pada bahasa ini.')
     }
 
     const updated = await prisma.gameStage.update({
@@ -195,14 +210,24 @@ export async function DELETE(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
-  if (!auth.ok) return auth.response
+  const auth = await requirePortalAccess()
+  if (!auth.ok || !auth.user) return auth.response!
 
   try {
     const { searchParams } = new URL(request.url)
     const id = Math.round(Number(searchParams.get('id')))
     if (!Number.isInteger(id) || id <= 0) {
       return NextResponse.json({ ok: false, message: 'ID stage tidak valid.' }, { status: 400 })
+    }
+    const existingStage = await prisma.gameStage.findUnique({
+      where: { id },
+      select: { languageId: true },
+    })
+    if (!existingStage) {
+      return NextResponse.json({ ok: false, message: 'Stage tidak ditemukan.' }, { status: 404 })
+    }
+    if (!(await canEditLanguage(auth.user, existingStage.languageId))) {
+      return forbiddenResponse('Anda belum memiliki izin untuk menghapus stage pada bahasa ini.')
     }
     await prisma.gameStage.delete({ where: { id } })
     return NextResponse.json({ ok: true })

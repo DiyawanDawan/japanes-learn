@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
+import { RequestAccessModal } from './AdminCollaboratorsTab'
 import { useAdminConfirm } from './AdminConfirmDialog'
 import { AdminLanguageBadge } from './AdminLanguageBar'
 import AdminModal from './AdminModal'
@@ -22,6 +23,7 @@ import { SCRIPT_META, type JapaneseScript } from '@/lib/japaneseScript'
 import type {
   CurriculumUnitRow,
   LanguageLevelRow,
+  LanguagePermissions,
   LanguageRow,
   LearningSectionRow,
   LearningUnitItemRow,
@@ -98,6 +100,8 @@ export default function AdminUnitsTab({
   const activeLanguage = languages.find((l) => l.code === selectedLang) ?? null
 
   const [units, setUnits] = useState<LearningUnitRow[]>([])
+  const [langPermissions, setLangPermissions] = useState<LanguagePermissions | null>(null)
+  const [requestAccessOpen, setRequestAccessOpen] = useState(false)
   const [sections, setSections] = useState<LearningSectionRow[]>([])
   const [curriculumLevels, setCurriculumLevels] = useState<LanguageLevelRow[]>([])
   const [curriculumUnits, setCurriculumUnits] = useState<CurriculumUnitRow[]>([])
@@ -217,6 +221,7 @@ export default function AdminUnitsTab({
       if (lvJson?.ok) setCurriculumLevels(lvJson.data ?? [])
       if (cuJson?.ok) setCurriculumUnits(cuJson.data ?? [])
       if (json.ok) {
+        if (json.permissions) setLangPermissions(json.permissions)
         const list: LearningUnitRow[] = json.data ?? []
         const secList: LearningSectionRow[] = json.sections ?? []
         setUnits(list)
@@ -685,19 +690,44 @@ export default function AdminUnitsTab({
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          {!isGameMode && (
-            <button type="button" onClick={openBagianModal} className={btnOutline}>
-              <FolderOpen className="w-4 h-4 text-[#584141]" />
-              <span>Kelola Bagian</span>
+        {!langPermissions || langPermissions.canEditLanguage ? (
+          <div className="flex items-center gap-2.5">
+            {!isGameMode && (
+              <button type="button" onClick={openBagianModal} className={btnOutline}>
+                <FolderOpen className="w-4 h-4 text-[#584141]" />
+                <span>Kelola Bagian</span>
+              </button>
+            )}
+            <button type="button" onClick={openNewUnitModal} className={btnPrimary}>
+              <Plus className="w-4 h-4" />
+              <span>{isGameMode ? 'Stage Baru' : 'Unit Baru'}</span>
             </button>
-          )}
-          <button type="button" onClick={openNewUnitModal} className={btnPrimary}>
-            <Plus className="w-4 h-4" />
-            <span>{isGameMode ? 'Stage Baru' : 'Unit Baru'}</span>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setRequestAccessOpen(true)}
+            className={btnPrimary}
+          >
+            Minta Akses Edit
+          </button>
+        )}
+      </div>
+
+      {langPermissions && !langPermissions.canEditLanguage && (
+        <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
+          <span>
+            <strong>Mode Lihat Saja</strong> — Anda belum memiliki izin untuk menambah atau mengubah {isGameMode ? 'Arena Game' : 'Unit Belajar'} pada bahasa ini.
+          </span>
+          <button
+            type="button"
+            onClick={() => setRequestAccessOpen(true)}
+            className="rounded-full bg-[#7d061d] px-3 py-1 text-xs font-semibold text-white hover:bg-[#9e2431] cursor-pointer"
+          >
+            Minta Akses Edit
           </button>
         </div>
-      </div>
+      )}
 
       {/* Stitch Compact Filter Tabs & Pill Search Row */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -786,12 +816,12 @@ export default function AdminUnitsTab({
             >
               Reset Filter
             </button>
-          ) : (
+          ) : !langPermissions || langPermissions.canEditLanguage ? (
             <button type="button" onClick={openNewUnitModal} className={btnPrimary}>
               <Plus className="w-4 h-4" />
               {isGameMode ? 'Buat Stage Pertama' : 'Buat Unit Pertama'}
             </button>
-          )}
+          ) : null}
         </div>
       ) : (
         <div className="flex flex-col gap-4">
@@ -838,6 +868,7 @@ export default function AdminUnitsTab({
                     </div>
                   </div>
 
+                  {(!langPermissions || langPermissions.canEditLanguage) && (
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
@@ -929,6 +960,7 @@ export default function AdminUnitsTab({
                       )}
                     </div>
                   </div>
+                  )}
                 </div>
 
                 {/* Divider-Separated Compact Materi Rows */}
@@ -939,10 +971,12 @@ export default function AdminUnitsTab({
                         ? 'Belum ada stage di arena ini.'
                         : 'Belum ada materi di unit ini.'}
                     </span>
-                    <button type="button" onClick={() => openNewItem(unit)} className={btnSoft}>
-                      <Plus className="w-3.5 h-3.5" />
-                      {isGameMode ? 'Tambah Stage' : 'Tambah Materi'}
-                    </button>
+                    {(!langPermissions || langPermissions.canEditLanguage) && (
+                      <button type="button" onClick={() => openNewItem(unit)} className={btnSoft}>
+                        <Plus className="w-3.5 h-3.5" />
+                        {isGameMode ? 'Tambah Stage' : 'Tambah Materi'}
+                      </button>
+                    )}
                   </div>
                 ) : (
                   <div className="divide-y divide-[#dfbfbe]/35">
@@ -1035,6 +1069,7 @@ export default function AdminUnitsTab({
                             >
                               Atur
                             </Link>
+                            {(!langPermissions || langPermissions.canEditLanguage) && (
                             <div className="relative" data-kebab-menu="true">
                               <button
                                 type="button"
@@ -1103,6 +1138,7 @@ export default function AdminUnitsTab({
                                 </div>
                               )}
                             </div>
+                            )}
                           </div>
                         </div>
                       )
@@ -1865,6 +1901,14 @@ export default function AdminUnitsTab({
           </div>
         </form>
       </AdminModal>
+      <RequestAccessModal
+        open={requestAccessOpen}
+        onClose={() => setRequestAccessOpen(false)}
+        langCode={selectedLang}
+        languageName={activeLanguage?.name ?? selectedLang.toUpperCase()}
+        defaultScope="full_language"
+        onNotify={onNotify}
+      />
     </div>
   )
 }

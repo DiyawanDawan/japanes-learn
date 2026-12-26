@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
-import { requireSuperAdmin, verifySameOrigin } from '@/lib/auth'
+import { requirePortalAccess, verifySameOrigin } from '@/lib/auth'
 import { extractLanguageParam, resolveLanguageStrict } from '@/lib/language'
+import { canEditMaterial, canEditTopic, forbiddenResponse } from '@/lib/rbac'
 import prisma from '@/lib/prisma'
 
 function cleanOptional(value: unknown, maxLen: number): string | null {
@@ -10,7 +11,7 @@ function cleanOptional(value: unknown, maxLen: number): string | null {
 }
 
 export async function GET(request: Request) {
-  const auth = await requireSuperAdmin()
+  const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
   try {
@@ -46,7 +47,7 @@ export async function POST(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
+  const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
   try {
@@ -63,6 +64,9 @@ export async function POST(request: Request) {
     })
     if (!parentTopic) {
       return NextResponse.json({ ok: false, message: 'Pembahasan tidak ditemukan.' }, { status: 404 })
+    }
+    if (!(await canEditTopic(auth.user, parentTopic.id))) {
+      return forbiddenResponse('Anda belum memiliki izin untuk menambahkan materi pada pembahasan ini.')
     }
 
     // Bulk insert from full-page bank selector
@@ -88,6 +92,7 @@ export async function POST(request: Request) {
         audioText: string | null
         sortOrder: number
         isActive: boolean
+        createdBy: string
       }> = []
       let skippedCount = 0
 
@@ -114,6 +119,7 @@ export async function POST(request: Request) {
           audioText: cleanOptional(raw.audioText, 300) ?? expr,
           sortOrder: nextOrder++,
           isActive: typeof raw.isActive === 'boolean' ? raw.isActive : true,
+          createdBy: auth.user.id,
         })
       }
 
@@ -180,6 +186,7 @@ export async function POST(request: Request) {
         audioText,
         sortOrder,
         isActive,
+        createdBy: auth.user.id,
       },
     })
 
@@ -194,7 +201,7 @@ export async function PATCH(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
+  const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
   try {
@@ -207,6 +214,16 @@ export async function PATCH(request: Request) {
       ).slice(0, 500)
       if (ids.length === 0) {
         return NextResponse.json({ ok: false, message: 'Pilih minimal 1 materi.' }, { status: 400 })
+      }
+      const targetMats = await prisma.topicMaterial.findMany({
+        where: { id: { in: ids } },
+        select: { topicId: true },
+      })
+      const uniqueTopicIds = Array.from(new Set<string>(targetMats.map((m) => m.topicId)))
+      for (const tId of uniqueTopicIds) {
+        if (!(await canEditTopic(auth.user, tId))) {
+          return forbiddenResponse('Anda belum memiliki izin untuk mengubah sebagian materi yang dipilih.')
+        }
       }
       if (body.action === 'setActive' && typeof body.isActive === 'boolean') {
         const res = await prisma.topicMaterial.updateMany({
@@ -225,6 +242,9 @@ export async function PATCH(request: Request) {
             { ok: false, message: 'Pembahasan tujuan tidak ditemukan.' },
             { status: 404 },
           )
+        }
+        if (!(await canEditTopic(auth.user, destTopic.id))) {
+          return forbiddenResponse('Anda belum memiliki izin untuk memindahkan materi ke pembahasan tujuan.')
         }
         const agg = await prisma.topicMaterial.aggregate({
           where: { topicId: destTopic.id },
@@ -258,6 +278,9 @@ export async function PATCH(request: Request) {
     })
     if (!current) {
       return NextResponse.json({ ok: false, message: 'Materi tidak ditemukan.' }, { status: 404 })
+    }
+    if (!(await canEditTopic(auth.user, current.topicId))) {
+      return forbiddenResponse('Anda belum memiliki izin untuk mengubah materi ini.')
     }
 
     if (body.action === 'moveOrder' && (body.direction === 'up' || body.direction === 'down')) {
@@ -300,6 +323,11 @@ export async function PATCH(request: Request) {
         return NextResponse.json(
           { ok: false, message: 'Tidak bisa memindahkan materi ke bahasa yang berbeda.' },
           { status: 400 },
+        )
+      }
+      if (!(await canEditTopic(auth.user, destTopic.id))) {
+        return forbiddenResponse(
+          'Anda belum memiliki izin untuk memindahkan materi ke pembahasan tujuan tersebut.',
         )
       }
       nextTopicId = destTopic.id
@@ -348,7 +376,7 @@ export async function DELETE(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
+  const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
   try {
@@ -363,6 +391,15 @@ export async function DELETE(request: Request) {
       if (ids.length === 0) {
         return NextResponse.json({ ok: false, message: 'Daftar ID materi kosong.' }, { status: 400 })
       }
+      const mats = await prisma.topicMaterial.findMany({
+        where: { id: { in: ids } },
+        select: { topicId: true },
+      })
+      for (const tId of Array.from(new Set<string>(mats.map((m) => m.topicId)))) {
+        if (!(await canEditTopic(auth.user, tId))) {
+          return forbiddenResponse('Anda belum memiliki izin untuk menghapus sebagian materi yang dipilih.')
+        }
+      }
       const deleted = await prisma.topicMaterial.deleteMany({
         where: { id: { in: ids } },
       })
@@ -370,6 +407,9 @@ export async function DELETE(request: Request) {
     }
 
     if (id) {
+      if (!(await canEditMaterial(auth.user, id))) {
+        return forbiddenResponse('Anda belum memiliki izin untuk menghapus materi ini.')
+      }
       await prisma.topicMaterial.delete({ where: { id } })
       return NextResponse.json({ ok: true, deletedCount: 1 })
     }
@@ -381,6 +421,15 @@ export async function DELETE(request: Request) {
       ).slice(0, 500)
       if (ids.length === 0) {
         return NextResponse.json({ ok: false, message: 'Pilih minimal 1 materi untuk dihapus.' }, { status: 400 })
+      }
+      const mats = await prisma.topicMaterial.findMany({
+        where: { id: { in: ids } },
+        select: { topicId: true },
+      })
+      for (const tId of Array.from(new Set<string>(mats.map((m) => m.topicId)))) {
+        if (!(await canEditTopic(auth.user, tId))) {
+          return forbiddenResponse('Anda belum memiliki izin untuk menghapus sebagian materi yang dipilih.')
+        }
       }
       const deleted = await prisma.topicMaterial.deleteMany({
         where: { id: { in: ids } },

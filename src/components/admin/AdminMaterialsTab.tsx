@@ -10,6 +10,7 @@ import {
   EyeOff,
   GripVertical,
   Layers,
+  MessageSquarePlus,
   Palette,
   Pencil,
   Plus,
@@ -17,6 +18,8 @@ import {
 } from 'lucide-react'
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
+import { CommentQuickModal } from './AdminCommentsPanel'
+import { RequestAccessModal } from './AdminCollaboratorsTab'
 import { useAdminConfirm } from './AdminConfirmDialog'
 import AdminModal from './AdminModal'
 import JapanLoading from './JapanLoading'
@@ -30,6 +33,7 @@ import {
 import type {
   CurriculumUnitRow,
   LanguageLevelRow,
+  LanguagePermissions,
   LanguageRow,
   UnitSectionRow,
 } from './types'
@@ -83,6 +87,13 @@ export default function AdminMaterialsTab({
   const [levels, setLevels] = useState<LanguageLevelRow[]>(() => cached?.levels ?? [])
   const [selectedLevelId, setSelectedLevelId] = useState<string>(initialLvl)
   const [units, setUnits] = useState<CurriculumUnitDetail[]>(initialUnits)
+  const [langPermissions, setLangPermissions] = useState<LanguagePermissions | null>(null)
+  const [commentTarget, setCommentTarget] = useState<{
+    targetType: 'language' | 'unit'
+    targetId: string
+    targetLabel: string
+  } | null>(null)
+  const [requestAccessOpen, setRequestAccessOpen] = useState(false)
   const [draggingUnitId, setDraggingUnitId] = useState<string | null>(null)
   const [dragOverUnitId, setDragOverUnitId] = useState<string | null>(null)
 
@@ -157,6 +168,7 @@ export default function AdminMaterialsTab({
       if (cuRes.ok) {
         const list: CurriculumUnitDetail[] = cuRes.data ?? []
         setUnits(list)
+        if (cuRes.permissions) setLangPermissions(cuRes.permissions)
         nextCache.unitsByLevel[selectedLevelId] = list
       }
       materialsTabCache.set(selectedLang, nextCache)
@@ -174,6 +186,15 @@ export default function AdminMaterialsTab({
   }, [loadUnits])
 
   const selectedLevel = levels.find((l) => l.id === selectedLevelId) ?? null
+  const canEditWholeLang = langPermissions
+    ? langPermissions.canEditLanguage ||
+      Boolean(selectedLevelId && langPermissions.editableLevelIds?.includes(selectedLevelId))
+    : true
+  const canEditUnitRow = (unitId: string) =>
+    !langPermissions ||
+    canEditWholeLang ||
+    langPermissions.editableUnitIds.includes(unitId)
+  const activeLanguageObj = languages.find((l) => l.code === selectedLang) ?? null
 
   const reorderUnitsByIds = async (orderedIds: string[]) => {
     if (orderedIds.length === 0) return
@@ -489,25 +510,66 @@ export default function AdminMaterialsTab({
             })}
           </div>
 
+          {langPermissions && !langPermissions.canEditLanguage && (
+            <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
+              <span>
+                <strong>
+                  {langPermissions.isCollaborator ? 'Akses Kolaborator Terbatas' : 'Mode Lihat Saja'}
+                </strong>{' '}
+                —{' '}
+                {langPermissions.isCollaborator
+                  ? 'Anda hanya dapat mengedit Unit / Bagian / Pembahasan yang diizinkan pemilik bahasa.'
+                  : 'Anda sedang melihat kurikulum milik guru lain. Anda dapat memberikan saran atau laporan kesalahan.'}
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRequestAccessOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#7d061d] px-3 py-1 text-xs font-semibold text-white hover:bg-[#9e2431] cursor-pointer"
+                >
+                  Minta Akses Edit
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCommentTarget({
+                      targetType: 'language',
+                      targetId: activeLanguageObj?.id ?? selectedLang,
+                      targetLabel: activeLanguageObj?.name ?? selectedLang.toUpperCase(),
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-semibold text-[#7d061d] border border-amber-200 hover:bg-[#fff0ef] cursor-pointer"
+                >
+                  <MessageSquarePlus className="w-3.5 h-3.5" />
+                  Beri Komentar / Saran
+                </button>
+              </div>
+            </div>
+          )}
+
           {units.length === 0 ? (
             <div className="rounded-3xl bg-white p-10 text-center shadow-sm space-y-3">
               <p className="text-sm font-bold text-[#251818]">
                 Belum ada Unit di level {selectedLevel?.code ?? 'terpilih'}.
               </p>
               <p className="text-xs text-[#584141]">
-                Tambahkan unit belajar baru langsung di sini atau atur dari menu Kurikulum.
+                {canEditWholeLang
+                  ? 'Tambahkan unit belajar baru langsung di sini atau atur dari menu Kurikulum.'
+                  : 'Belum ada unit yang tersedia pada level ini.'}
               </p>
-              <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                <button type="button" onClick={openNewUnit} className={btnPrimary}>
-                  <Plus className="w-3.5 h-3.5" />
-                  Tambah Unit
-                </button>
-                {onOpenCurriculum && (
-                  <button type="button" onClick={onOpenCurriculum} className={btnSoft}>
-                    Buat Unit di Kurikulum →
+              {canEditWholeLang && (
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  <button type="button" onClick={openNewUnit} className={btnPrimary}>
+                    <Plus className="w-3.5 h-3.5" />
+                    Tambah Unit
                   </button>
-                )}
-              </div>
+                  {onOpenCurriculum && (
+                    <button type="button" onClick={onOpenCurriculum} className={btnSoft}>
+                      Buat Unit di Kurikulum →
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           ) : (
             <div className="rounded-3xl bg-white shadow-sm overflow-hidden">
@@ -522,15 +584,17 @@ export default function AdminMaterialsTab({
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
-                  {units.length > 1 && (
+                  {canEditWholeLang && units.length > 1 && (
                     <p className="text-[11px] text-[#584141]">
                       Seret baris atau gunakan panah untuk mengatur urutan unit.
                     </p>
                   )}
-                  <button type="button" onClick={openNewUnit} className={btnPrimary}>
-                    <Plus className="w-3.5 h-3.5" />
-                    Tambah Unit
-                  </button>
+                  {canEditWholeLang && (
+                    <button type="button" onClick={openNewUnit} className={btnPrimary}>
+                      <Plus className="w-3.5 h-3.5" />
+                      Tambah Unit
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -569,7 +633,7 @@ export default function AdminMaterialsTab({
                       return (
                         <tr
                           key={u.id}
-                          draggable={units.length > 1}
+                          draggable={canEditWholeLang && units.length > 1}
                           onDragStart={(e) => {
                             setDraggingUnitId(u.id)
                             e.dataTransfer.effectAllowed = 'move'
@@ -600,7 +664,7 @@ export default function AdminMaterialsTab({
                         >
                           <td className="px-4 py-3.5 align-middle">
                             <div className="flex items-center gap-1">
-                              {units.length > 1 && (
+                              {canEditWholeLang && units.length > 1 && (
                                 <span
                                   title="Seret untuk mengurutkan unit"
                                   className="text-[#a38b8e] hover:text-[#7d061d] cursor-grab active:cursor-grabbing"
@@ -614,7 +678,7 @@ export default function AdminMaterialsTab({
                               >
                                 U{uIdx + 1}
                               </span>
-                              {units.length > 1 && (
+                              {canEditWholeLang && units.length > 1 && (
                                 <div className="flex items-center ml-0.5">
                                   <button
                                     type="button"
@@ -683,44 +747,65 @@ export default function AdminMaterialsTab({
 
                           <td className="px-4 py-3.5 align-middle text-right">
                             <div className="inline-flex items-center justify-end gap-1.5">
+                              {canEditUnitRow(u.id) && (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={togglingUnitId === u.id}
+                                    onClick={() => void toggleUnitActive(u)}
+                                    title={u.isActive ? 'Nonaktifkan unit' : 'Aktifkan unit'}
+                                    aria-label={u.isActive ? 'Nonaktifkan unit' : 'Aktifkan unit'}
+                                    className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#faf3f4] text-[#584141] hover:bg-[#fff0ef] hover:text-[#7d061d] disabled:opacity-40 transition cursor-pointer"
+                                  >
+                                    {u.isActive ? (
+                                      <Eye className="w-3.5 h-3.5" />
+                                    ) : (
+                                      <EyeOff className="w-3.5 h-3.5" />
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditUnit(u)}
+                                    title="Edit unit"
+                                    aria-label="Edit unit"
+                                    className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#faf3f4] text-[#584141] hover:bg-[#fff0ef] hover:text-[#7d061d] transition cursor-pointer"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5" />
+                                  </button>
+                                </>
+                              )}
+                              {canEditWholeLang && (
+                                <button
+                                  type="button"
+                                  disabled={deletingUnitId === u.id}
+                                  onClick={() => void deleteUnit(u)}
+                                  title="Hapus unit"
+                                  aria-label="Hapus unit"
+                                  className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-red-50 text-red-700 hover:bg-red-100 disabled:opacity-40 transition cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                               <button
                                 type="button"
-                                disabled={togglingUnitId === u.id}
-                                onClick={() => void toggleUnitActive(u)}
-                                title={u.isActive ? 'Nonaktifkan unit' : 'Aktifkan unit'}
-                                aria-label={u.isActive ? 'Nonaktifkan unit' : 'Aktifkan unit'}
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#faf3f4] text-[#584141] hover:bg-[#fff0ef] hover:text-[#7d061d] disabled:opacity-40 transition cursor-pointer"
-                              >
-                                {u.isActive ? (
-                                  <Eye className="w-3.5 h-3.5" />
-                                ) : (
-                                  <EyeOff className="w-3.5 h-3.5" />
-                                )}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => openEditUnit(u)}
-                                title="Edit unit"
-                                aria-label="Edit unit"
+                                onClick={() =>
+                                  setCommentTarget({
+                                    targetType: 'unit',
+                                    targetId: u.id,
+                                    targetLabel: stripUnitPrefix(u.title),
+                                  })
+                                }
+                                title="Beri komentar atau saran untuk unit ini"
+                                aria-label="Beri komentar atau saran untuk unit ini"
                                 className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#faf3f4] text-[#584141] hover:bg-[#fff0ef] hover:text-[#7d061d] transition cursor-pointer"
                               >
-                                <Pencil className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                disabled={deletingUnitId === u.id}
-                                onClick={() => void deleteUnit(u)}
-                                title="Hapus unit"
-                                aria-label="Hapus unit"
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-red-50 text-red-700 hover:bg-red-100 disabled:opacity-40 transition cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
+                                <MessageSquarePlus className="w-3.5 h-3.5" />
                               </button>
                               <Link
                                 href={`/admin/materials/${encodeURIComponent(u.id)}`}
                                 className="inline-flex items-center gap-1.5 rounded-full bg-[#7d061d] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#9e2431] transition whitespace-nowrap"
                               >
-                                Detail Materi
+                                {canEditUnitRow(u.id) ? 'Detail Materi' : 'Lihat Materi'}
                                 <ArrowRight className="w-3.5 h-3.5" />
                               </Link>
                             </div>
@@ -880,7 +965,7 @@ export default function AdminMaterialsTab({
           </div>
 
           <div className="flex items-center justify-between gap-2 pt-2">
-            {editingUnitId ? (
+            {editingUnitId && canEditWholeLang ? (
               <button
                 type="button"
                 onClick={() => {
@@ -912,6 +997,28 @@ export default function AdminMaterialsTab({
           </div>
         </form>
       </AdminModal>
+
+      <CommentQuickModal
+        open={Boolean(commentTarget)}
+        onClose={() => setCommentTarget(null)}
+        languageId={activeLanguageObj?.id}
+        langCode={selectedLang}
+        targetType={commentTarget?.targetType ?? 'language'}
+        targetId={commentTarget?.targetId ?? selectedLang}
+        targetLabel={commentTarget?.targetLabel ?? selectedLang.toUpperCase()}
+        onNotify={onNotify}
+      />
+      <RequestAccessModal
+        open={requestAccessOpen}
+        onClose={() => setRequestAccessOpen(false)}
+        languageId={activeLanguageObj?.id}
+        langCode={selectedLang}
+        languageName={activeLanguageObj?.name ?? selectedLang.toUpperCase()}
+        defaultScope={selectedLevelId ? 'level' : 'full_language'}
+        defaultTargetId={selectedLevelId}
+        defaultTargetLabel={selectedLevel ? `${selectedLevel.code} — ${selectedLevel.name}` : undefined}
+        onNotify={onNotify}
+      />
     </div>
   )
 }

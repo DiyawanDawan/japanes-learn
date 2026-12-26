@@ -1,0 +1,492 @@
+'use client'
+
+import {
+  CheckCircle2,
+  ChevronDown,
+  ExternalLink,
+  MessageSquareHeart,
+  MessageSquarePlus,
+  Quote,
+  RefreshCw,
+  Send,
+  Trash2,
+} from 'lucide-react'
+import Link from 'next/link'
+import { useCallback, useEffect, useState } from 'react'
+import { useAdminConfirm } from './AdminConfirmDialog'
+import AdminModal from './AdminModal'
+import JapanLoading from './JapanLoading'
+import LanguageFlagIcon from './LanguageFlagIcon'
+import type { LanguageRow } from './types'
+
+export type CommentTargetType = 'language' | 'unit' | 'section' | 'topic' | 'material'
+export type CommentKind = 'saran' | 'koreksi' | 'kesalahan' | 'umum'
+
+interface CommentItem {
+  id: string
+  languageId: string
+  targetType: CommentTargetType
+  targetId: string
+  targetLabel?: string
+  commentType: CommentKind
+  content: string
+  highlightedText?: string | null
+  sourceUrl?: string | null
+  status: 'open' | 'resolved'
+  createdAt: string
+  resolvedAt?: string | null
+  language: { id: string; code: string; name: string }
+  author: { id: string; name: string; email: string; role: string }
+  resolver?: { id: string; name: string } | null
+  canResolve?: boolean
+  canDelete?: boolean
+}
+
+function buildCommentLocationHref(c: CommentItem): string | null {
+  if (!c.sourceUrl) return null
+  const sep = c.sourceUrl.includes('?') ? '&' : '?'
+  return `${c.sourceUrl}${sep}commentId=${encodeURIComponent(c.id)}`
+}
+
+const inputCls =
+  'w-full rounded-xl bg-[#faf3f4] px-3.5 py-2.5 text-sm text-[#251818] outline-none transition focus:bg-white focus:ring-2 focus:ring-[#7d061d]/15'
+const btnPrimary =
+  'inline-flex items-center justify-center gap-1.5 rounded-full bg-[#7d061d] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#9e2431] disabled:opacity-50 cursor-pointer whitespace-nowrap'
+const btnSoft =
+  'inline-flex items-center justify-center gap-1.5 rounded-full bg-[#fff0ef] px-3.5 py-1.5 text-xs font-semibold text-[#251818] transition hover:bg-[#ffe4e2] cursor-pointer whitespace-nowrap'
+
+const COMMENT_TYPE_LABELS: Record<CommentKind, { label: string; badgeCls: string }> = {
+  saran: { label: 'Saran', badgeCls: 'bg-sky-50 text-sky-800' },
+  koreksi: { label: 'Koreksi', badgeCls: 'bg-amber-50 text-amber-800' },
+  kesalahan: { label: 'Laporan Kesalahan', badgeCls: 'bg-red-50 text-red-700' },
+  umum: { label: 'Catatan Umum', badgeCls: 'bg-slate-100 text-slate-700' },
+}
+
+const TARGET_TYPE_LABELS: Record<CommentTargetType, string> = {
+  language: 'Bahasa',
+  unit: 'Unit',
+  section: 'Bagian',
+  topic: 'Pembahasan',
+  material: 'Materi',
+}
+
+export function CommentQuickModal({
+  open,
+  onClose,
+  languageId,
+  langCode,
+  targetType,
+  targetId,
+  targetLabel,
+  onNotify,
+  onSubmitted,
+}: {
+  open: boolean
+  onClose: () => void
+  languageId?: string
+  langCode?: string
+  targetType: CommentTargetType
+  targetId: string
+  targetLabel: string
+  onNotify: (msg: string, isError?: boolean) => void
+  onSubmitted?: () => void
+}) {
+  const [commentType, setCommentType] = useState<CommentKind>('saran')
+  const [content, setContent] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (content.trim().length < 3) {
+      onNotify('Isi masukan minimal 3 karakter.', true)
+      return
+    }
+    setSaving(true)
+    try {
+      const res = await fetch('/api/admin/comments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          languageId,
+          lang: langCode,
+          targetType,
+          targetId,
+          commentType,
+          content: content.trim(),
+        }),
+      })
+      const json = await res.json()
+      if (!res.ok || !json.ok) {
+        onNotify(json.message || 'Gagal mengirim masukan.', true)
+        return
+      }
+      onNotify('Masukan berhasil dikirim. Pemilik bahasa akan menerima notifikasi.')
+      setContent('')
+      onSubmitted?.()
+      onClose()
+    } catch {
+      onNotify('Gagal terhubung ke server.', true)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <AdminModal
+      open={open}
+      title="Beri Komentar / Saran"
+      subtitle={`${TARGET_TYPE_LABELS[targetType]}: ${targetLabel}`}
+      onClose={() => {
+        if (!saving) onClose()
+      }}
+    >
+      <form onSubmit={handleSubmit} className="space-y-3">
+        <div>
+          <label className="text-[11px] font-semibold text-[#584141]">Jenis Masukan</label>
+          <select
+            value={commentType}
+            onChange={(e) => setCommentType(e.target.value as CommentKind)}
+            className={inputCls}
+          >
+            <option value="saran">Saran Perbaikan</option>
+            <option value="koreksi">Koreksi Materi / Terjemahan</option>
+            <option value="kesalahan">Laporan Kesalahan</option>
+            <option value="umum">Catatan Umum</option>
+          </select>
+        </div>
+        <div>
+          <label className="text-[11px] font-semibold text-[#584141]">Isi Masukan *</label>
+          <textarea
+            required
+            rows={4}
+            value={content}
+            onChange={(e) => setContent(e.target.value)}
+            placeholder="Tuliskan saran, koreksi, atau detail kesalahan agar pemilik bahasa mudah menindaklanjuti..."
+            className={inputCls}
+          />
+        </div>
+        <div className="flex justify-end gap-2 pt-1">
+          <button type="button" disabled={saving} onClick={onClose} className={btnSoft}>
+            Batal
+          </button>
+          <button type="submit" disabled={saving} className={btnPrimary}>
+            <Send className="w-3.5 h-3.5" />
+            {saving ? 'Mengirim...' : 'Kirim Masukan'}
+          </button>
+        </div>
+      </form>
+    </AdminModal>
+  )
+}
+
+export default function AdminCommentsPanel({
+  languages = [],
+  selectedLang = 'ja',
+  onSelectLang,
+  onNotify,
+}: {
+  languages?: LanguageRow[]
+  selectedLang?: string
+  onSelectLang?: (code: string) => void
+  onNotify: (msg: string, isError?: boolean) => void
+}) {
+  const confirm = useAdminConfirm()
+  const [loading, setLoading] = useState(true)
+  const [items, setItems] = useState<CommentItem[]>([])
+  const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'resolved'>('all')
+  const [typeFilter, setTypeFilter] = useState<'all' | CommentKind>('all')
+  const [quickOpen, setQuickOpen] = useState(false)
+  const [busyId, setBusyId] = useState<string | null>(null)
+
+  const currentLang = languages.find((l) => l.code === selectedLang) ?? null
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const qs = new URLSearchParams({ lang: selectedLang })
+      if (statusFilter !== 'all') qs.set('status', statusFilter)
+      if (typeFilter !== 'all') qs.set('commentType', typeFilter)
+      const res = await fetch(`/api/admin/comments?${qs.toString()}`)
+      const json = await res.json()
+      if (!res.ok || !json.ok) {
+        onNotify(json.message || 'Gagal memuat komentar.', true)
+        return
+      }
+      setItems(json.data ?? [])
+    } catch {
+      onNotify('Gagal terhubung ke server.', true)
+    } finally {
+      setLoading(false)
+    }
+  }, [selectedLang, statusFilter, typeFilter, onNotify])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const toggleResolve = async (item: CommentItem) => {
+    const nextStatus = item.status === 'resolved' ? 'open' : 'resolved'
+    setBusyId(item.id)
+    try {
+      const res = await fetch('/api/admin/comments', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: item.id, status: nextStatus }),
+      })
+      const json = await res.json()
+      if (!res.ok || !json.ok) {
+        onNotify(json.message || 'Gagal memperbarui status masukan.', true)
+        return
+      }
+      onNotify(
+        nextStatus === 'resolved'
+          ? 'Masukan ditandai Selesai. Pengirim akan menerima notifikasi.'
+          : 'Masukan dibuka kembali.',
+      )
+      await load()
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const handleDelete = async (item: CommentItem) => {
+    const ok = await confirm({
+      title: 'Hapus Masukan',
+      message: 'Hapus komentar/masukan ini secara permanen?',
+      confirmLabel: 'Ya, Hapus',
+      tone: 'danger',
+    })
+    if (!ok) return
+    setBusyId(item.id)
+    try {
+      const res = await fetch(`/api/admin/comments?id=${encodeURIComponent(item.id)}`, {
+        method: 'DELETE',
+      })
+      const json = await res.json()
+      if (!res.ok || !json.ok) {
+        onNotify(json.message || 'Gagal menghapus masukan.', true)
+        return
+      }
+      onNotify('Masukan dihapus.')
+      await load()
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-bold text-[#251818]">Komentar &amp; Masukan</h2>
+          <p className="text-xs text-[#584141]">
+            Saran, koreksi, dan laporan kesalahan dari sesama guru untuk peningkatan kualitas kurikulum.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {languages.length > 0 && onSelectLang && (
+            <div className="relative inline-flex items-center gap-2 rounded-full bg-white shadow-sm px-3.5 py-2">
+              <LanguageFlagIcon code={selectedLang} />
+              <select
+                aria-label="Pilih Bahasa"
+                value={selectedLang}
+                onChange={(e) => onSelectLang(e.target.value)}
+                className="appearance-none bg-transparent pr-5 text-xs font-semibold text-[#251818] outline-none cursor-pointer"
+              >
+                {languages.map((l) => (
+                  <option key={l.code} value={l.code}>
+                    {l.name} ({l.code.toUpperCase()})
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-[#584141] pointer-events-none -ml-4" />
+            </div>
+          )}
+          <button type="button" onClick={load} className={btnSoft}>
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            Muat Ulang
+          </button>
+          <button type="button" onClick={() => setQuickOpen(true)} className={btnPrimary}>
+            <MessageSquarePlus className="w-3.5 h-3.5" />
+            Tulis Masukan
+          </button>
+        </div>
+      </div>
+
+      {/* Filters */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-3.5 shadow-sm">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {(
+            [
+              { id: 'all', label: 'Semua' },
+              { id: 'open', label: 'Belum Selesai' },
+              { id: 'resolved', label: 'Selesai' },
+            ] as const
+          ).map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => setStatusFilter(f.id)}
+              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                statusFilter === f.id
+                  ? 'bg-[#7d061d] text-white'
+                  : 'bg-[#faf3f4] text-[#584141] hover:bg-[#fff0ef]'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+
+        <select
+          aria-label="Filter jenis masukan"
+          value={typeFilter}
+          onChange={(e) => setTypeFilter(e.target.value as 'all' | CommentKind)}
+          className="rounded-full bg-[#faf3f4] px-3.5 py-1.5 text-xs font-semibold text-[#251818] outline-none cursor-pointer"
+        >
+          <option value="all">Semua Kategori</option>
+          <option value="saran">Saran</option>
+          <option value="koreksi">Koreksi</option>
+          <option value="kesalahan">Laporan Kesalahan</option>
+          <option value="umum">Catatan Umum</option>
+        </select>
+      </div>
+
+      {/* Comments List */}
+      {loading ? (
+        <div className="rounded-3xl bg-white p-8 shadow-sm">
+          <JapanLoading message="Memuat daftar masukan..." />
+        </div>
+      ) : items.length === 0 ? (
+        <div className="rounded-3xl bg-white p-10 text-center shadow-sm space-y-3">
+          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-[#fff0ef] text-[#7d061d]">
+            <MessageSquareHeart className="w-5 h-5" />
+          </div>
+          <p className="text-sm font-bold text-[#251818]">Belum ada komentar atau masukan.</p>
+          <p className="text-xs text-[#584141]">
+            Gunakan tombol <strong>Tulis Masukan</strong> untuk mengirim saran atau koreksi pada kurikulum ini.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {items.map((c) => {
+            const typeInfo = COMMENT_TYPE_LABELS[c.commentType] ?? COMMENT_TYPE_LABELS.saran
+            return (
+              <div
+                key={c.id}
+                className={`rounded-3xl bg-white p-5 shadow-sm transition space-y-3 ${
+                  c.status === 'resolved' ? 'opacity-80' : ''
+                }`}
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${typeInfo.badgeCls}`}>
+                        {typeInfo.label}
+                      </span>
+                      <span className="rounded-full bg-[#faf3f4] px-2.5 py-0.5 text-[11px] font-semibold text-[#584141]">
+                        {TARGET_TYPE_LABELS[c.targetType]}: {c.targetLabel}
+                      </span>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                          c.status === 'resolved'
+                            ? 'bg-[#004441]/10 text-[#004441]'
+                            : 'bg-amber-50 text-amber-800'
+                        }`}
+                      >
+                        {c.status === 'resolved' ? '✓ Sudah Diperbaiki' : 'Belum Selesai'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#584141]">
+                      Oleh <strong>{c.author.name}</strong> ({c.author.email}) •{' '}
+                      {new Date(c.createdAt).toLocaleString('id-ID', {
+                        day: 'numeric',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    {c.canResolve && (
+                      <button
+                        type="button"
+                        disabled={busyId === c.id}
+                        onClick={() => void toggleResolve(c)}
+                        className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer disabled:opacity-50 ${
+                          c.status === 'resolved'
+                            ? 'bg-[#faf3f4] text-[#584141] hover:bg-[#fff0ef]'
+                            : 'bg-[#004441] text-white hover:bg-[#005e5a]'
+                        }`}
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        {c.status === 'resolved' ? 'Buka Kembali' : 'Tandai Selesai'}
+                      </button>
+                    )}
+                    {c.canDelete && (
+                      <button
+                        type="button"
+                        disabled={busyId === c.id}
+                        onClick={() => void handleDelete(c)}
+                        title="Hapus masukan"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-red-50 text-red-700 hover:bg-red-100 disabled:opacity-40 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {c.highlightedText && (
+                  <div className="rounded-2xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 flex items-start gap-2">
+                    <Quote className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" />
+                    <p className="text-xs font-medium text-amber-950 leading-relaxed">
+                      &ldquo;{c.highlightedText}&rdquo;
+                    </p>
+                  </div>
+                )}
+
+                <p className="text-sm text-[#251818] whitespace-pre-wrap leading-relaxed">
+                  {c.content}
+                </p>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  {c.status === 'resolved' ? (
+                    <p className="text-[11px] text-[#004441] font-medium">
+                      ✓ Sudah diperbaiki{c.resolver ? ` oleh ${c.resolver.name}` : ''}
+                    </p>
+                  ) : (
+                    <span />
+                  )}
+                  {buildCommentLocationHref(c) && (
+                    <Link
+                      href={buildCommentLocationHref(c)!}
+                      className="inline-flex items-center gap-1 rounded-full bg-[#fff0ef] px-3 py-1 text-[11px] font-semibold text-[#7d061d] hover:bg-[#ffe4e2] transition"
+                    >
+                      Buka Lokasi Catatan
+                      <ExternalLink className="w-3 h-3" />
+                    </Link>
+                  )}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+
+      <CommentQuickModal
+        open={quickOpen}
+        onClose={() => setQuickOpen(false)}
+        languageId={currentLang?.id}
+        langCode={selectedLang}
+        targetType="language"
+        targetId={currentLang?.id ?? selectedLang}
+        targetLabel={currentLang?.name ?? selectedLang.toUpperCase()}
+        onNotify={onNotify}
+        onSubmitted={() => void load()}
+      />
+    </div>
+  )
+}

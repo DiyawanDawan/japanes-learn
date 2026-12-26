@@ -9,10 +9,13 @@ export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url)
     const search = searchParams.get('q')?.trim() || ''
-    const roleFilter = searchParams.get('role')?.trim().toUpperCase() || ''
+    const roleFilter = searchParams.get('role')?.trim().toLowerCase() || ''
     const limit = Math.min(100, Math.max(5, Math.round(Number(searchParams.get('limit')) || 20)))
     const page = Math.max(1, Math.round(Number(searchParams.get('page')) || 1))
     const skip = (page - 1) * limit
+
+    const normalizedFilter =
+      roleFilter === 'user' ? 'student' : roleFilter
 
     const where = {
       ...(search
@@ -23,8 +26,10 @@ export async function GET(request: Request) {
             ],
           }
         : {}),
-      ...(roleFilter === 'USER' || roleFilter === 'SUPER_ADMIN'
-        ? { role: roleFilter as 'USER' | 'SUPER_ADMIN' }
+      ...(normalizedFilter === 'student' ||
+      normalizedFilter === 'teacher' ||
+      normalizedFilter === 'super_admin'
+        ? { role: normalizedFilter as 'student' | 'teacher' | 'super_admin' }
         : {}),
     }
 
@@ -102,17 +107,24 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ ok: false, message: 'User tidak ditemukan.' }, { status: 404 })
     }
 
+    const rawRole = typeof body.role === 'string' ? body.role.trim().toLowerCase() : ''
     const nextRole =
-      body.role === 'SUPER_ADMIN' || body.role === 'USER' ? body.role : undefined
+      rawRole === 'super_admin'
+        ? 'super_admin'
+        : rawRole === 'teacher'
+          ? 'teacher'
+          : rawRole === 'student' || rawRole === 'user'
+            ? 'student'
+            : undefined
 
-    if (nextRole === 'USER' && target.role === 'SUPER_ADMIN') {
+    if (nextRole && nextRole !== 'super_admin' && target.role === 'super_admin') {
       if (target.id === auth.user.id) {
         return NextResponse.json(
           { ok: false, message: 'Tidak dapat menurunkan role akun Anda sendiri.' },
           { status: 400 },
         )
       }
-      const adminCount = await prisma.user.count({ where: { role: 'SUPER_ADMIN' } })
+      const adminCount = await prisma.user.count({ where: { role: 'super_admin' } })
       if (adminCount <= 1) {
         return NextResponse.json(
           { ok: false, message: 'Minimal harus ada 1 Super Admin aktif.' },
@@ -184,8 +196,8 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ ok: false, message: 'User tidak ditemukan.' }, { status: 404 })
     }
 
-    if (target.role === 'SUPER_ADMIN') {
-      const adminCount = await prisma.user.count({ where: { role: 'SUPER_ADMIN' } })
+    if (target.role === 'super_admin') {
+      const adminCount = await prisma.user.count({ where: { role: 'super_admin' } })
       if (adminCount <= 1) {
         return NextResponse.json(
           { ok: false, message: 'Tidak dapat menghapus Super Admin terakhir.' },

@@ -22,6 +22,7 @@ interface QuestRow {
   iconKey: string
   isActive: boolean
   sortOrder: number
+  canEdit?: boolean
   language?: { id: string; code: string; name: string; flagEmoji: string } | null
 }
 
@@ -75,6 +76,7 @@ export default function AdminQuestsTab({
 }) {
   const confirm = useAdminConfirm()
   const [rows, setRows] = useState<QuestRow[]>([])
+  const [canCreateQuest, setCanCreateQuest] = useState(true)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [langFilter, setLangFilter] = useState('all')
@@ -110,6 +112,7 @@ export default function AdminQuestsTab({
         throw new Error(json.message || 'Gagal memuat daftar misi.')
       }
       setRows(json.data ?? [])
+      if (typeof json.canCreate === 'boolean') setCanCreateQuest(json.canCreate)
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Gagal terhubung ke server.')
     } finally {
@@ -243,11 +246,19 @@ export default function AdminQuestsTab({
           </p>
         </div>
 
-        <button type="button" onClick={openCreate} className={btnPrimary}>
-          <Plus className="w-4 h-4" />
-          Tambah Misi
-        </button>
+        {canCreateQuest && (
+          <button type="button" onClick={openCreate} className={btnPrimary}>
+            <Plus className="w-4 h-4" />
+            Tambah Misi
+          </button>
+        )}
       </div>
+
+      {!canCreateQuest && (
+        <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 text-xs text-amber-900">
+          <strong>Mode Lihat Saja</strong> — Anda hanya dapat menambah atau mengubah misi pada bahasa yang Anda miliki atau memiliki akses kolaborator penuh.
+        </div>
+      )}
 
       {/* Filter Periode (kiri) + Dropdown Bahasa (kanan) */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -316,10 +327,12 @@ export default function AdminQuestsTab({
           <p className="text-xs text-[#584141]">
             Buat misi harian atau bulanan untuk mendorong kebiasaan belajar di semua bahasa.
           </p>
-          <button type="button" onClick={openCreate} className={btnPrimary}>
-            <Plus className="w-4 h-4" />
-            Buat Misi Pertama
-          </button>
+          {canCreateQuest && (
+            <button type="button" onClick={openCreate} className={btnPrimary}>
+              <Plus className="w-4 h-4" />
+              Buat Misi Pertama
+            </button>
+          )}
         </div>
       ) : (
         <div className="rounded-3xl bg-white shadow-sm overflow-x-auto">
@@ -381,6 +394,13 @@ export default function AdminQuestsTab({
                   </td>
 
                   <td className="px-6 py-4">
+                    {q.canEdit === false ? (
+                      <div className="flex items-center justify-end">
+                        <span className="rounded-full bg-[#faf3f4] px-2.5 py-1 text-[10px] font-semibold text-[#584141]">
+                          {q.isActive ? 'Aktif • Lihat Saja' : 'Nonaktif • Lihat Saja'}
+                        </span>
+                      </div>
+                    ) : (
                     <div className="flex items-center justify-end gap-2.5">
                       <button
                         type="button"
@@ -417,6 +437,7 @@ export default function AdminQuestsTab({
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
+                    )}
                   </td>
                 </tr>
               ))}

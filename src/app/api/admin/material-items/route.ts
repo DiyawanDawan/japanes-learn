@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { requireSuperAdmin, verifySameOrigin } from '@/lib/auth'
+import { requirePortalAccess, requireSuperAdmin, verifySameOrigin } from '@/lib/auth'
 import { extractLanguageParam, resolveLanguageStrict } from '@/lib/language'
 import prisma from '@/lib/prisma'
 
@@ -16,7 +16,7 @@ function cleanOptional(value: unknown, maxLen: number): string | null {
 }
 
 export async function GET(request: Request) {
-  const auth = await requireSuperAdmin()
+  const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
   try {

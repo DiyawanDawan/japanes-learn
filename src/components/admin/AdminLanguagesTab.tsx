@@ -1,7 +1,8 @@
 'use client'
 
-import { ArrowDown, ArrowRight, ArrowUp, CheckCircle2, Eye, EyeOff, Globe, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUp, CheckCircle2, Eye, EyeOff, Globe, MessageSquarePlus, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
+import { CommentQuickModal } from './AdminCommentsPanel'
 import { useAdminConfirm } from './AdminConfirmDialog'
 import AdminModal from './AdminModal'
 import JapanLoading from './JapanLoading'
@@ -38,6 +39,7 @@ export default function AdminLanguagesTab({
   const [saving, setSaving] = useState(false)
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<LanguageRow | null>(null)
+  const [commentTarget, setCommentTarget] = useState<LanguageRow | null>(null)
   const [form, setForm] = useState({
     code: '',
     name: '',
@@ -379,6 +381,29 @@ export default function AdminLanguagesTab({
                                 Default
                               </span>
                             )}
+                            {lang.permissions && (
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                  lang.permissions.relation === 'owner' ||
+                                  lang.permissions.relation === 'super_admin'
+                                    ? 'bg-[#004441]/10 text-[#004441]'
+                                    : lang.permissions.relation === 'collaborator_full' ||
+                                        lang.permissions.relation === 'collaborator_scoped'
+                                      ? 'bg-sky-50 text-sky-800'
+                                      : 'bg-amber-50 text-amber-800'
+                                }`}
+                              >
+                                {lang.permissions.relation === 'super_admin'
+                                  ? 'Super Admin'
+                                  : lang.permissions.relation === 'owner'
+                                    ? 'Milik Anda'
+                                    : lang.permissions.relation === 'collaborator_full'
+                                      ? 'Kolaborator Penuh'
+                                      : lang.permissions.relation === 'collaborator_scoped'
+                                        ? 'Kolaborator Terbatas'
+                                        : 'Lihat Saja'}
+                              </span>
+                            )}
                           </div>
                           <p className="text-[11px] text-[#584141] mt-0.5">
                             {lang.nativeName}
@@ -429,46 +454,62 @@ export default function AdminLanguagesTab({
 
                     <td className="px-4 py-3.5 align-middle text-right">
                       <div className="inline-flex items-center justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => toggleActive(lang)}
-                          title={lang.isActive ? 'Nonaktifkan bahasa' : 'Aktifkan bahasa'}
-                          aria-label={lang.isActive ? 'Nonaktifkan bahasa' : 'Aktifkan bahasa'}
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#faf3f4] text-[#584141] hover:bg-[#fff0ef] hover:text-[#7d061d] transition cursor-pointer"
-                        >
-                          {lang.isActive ? (
-                            <Eye className="h-3.5 w-3.5" />
-                          ) : (
-                            <EyeOff className="h-3.5 w-3.5" />
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openEdit(lang)}
-                          title="Edit bahasa"
-                          aria-label="Edit bahasa"
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#faf3f4] text-[#584141] hover:bg-[#fff0ef] hover:text-[#7d061d] transition cursor-pointer"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                        {lang.code !== 'ja' && (
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(lang)}
-                            title="Hapus bahasa"
-                            aria-label="Hapus bahasa"
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-red-50 text-red-700 hover:bg-red-100 transition cursor-pointer"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                        {(!lang.permissions || lang.permissions.canEditLanguage) && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => toggleActive(lang)}
+                              title={lang.isActive ? 'Nonaktifkan bahasa' : 'Aktifkan bahasa'}
+                              aria-label={lang.isActive ? 'Nonaktifkan bahasa' : 'Aktifkan bahasa'}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#faf3f4] text-[#584141] hover:bg-[#fff0ef] hover:text-[#7d061d] transition cursor-pointer"
+                            >
+                              {lang.isActive ? (
+                                <Eye className="h-3.5 w-3.5" />
+                              ) : (
+                                <EyeOff className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEdit(lang)}
+                              title="Edit bahasa"
+                              aria-label="Edit bahasa"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#faf3f4] text-[#584141] hover:bg-[#fff0ef] hover:text-[#7d061d] transition cursor-pointer"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                          </>
                         )}
+                        {lang.code !== 'ja' &&
+                          (!lang.permissions || lang.permissions.canDeleteLanguage) && (
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(lang)}
+                              title="Hapus bahasa"
+                              aria-label="Hapus bahasa"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-red-50 text-red-700 hover:bg-red-100 transition cursor-pointer"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                        <button
+                          type="button"
+                          onClick={() => setCommentTarget(lang)}
+                          title="Beri komentar atau saran"
+                          aria-label="Beri komentar atau saran"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#faf3f4] text-[#584141] hover:bg-[#fff0ef] hover:text-[#7d061d] transition cursor-pointer"
+                        >
+                          <MessageSquarePlus className="h-3.5 w-3.5" />
+                        </button>
                         {onSelectLanguage && (
                           <button
                             type="button"
                             onClick={() => onSelectLanguage(lang.code)}
                             className="inline-flex items-center gap-1.5 rounded-full bg-[#7d061d] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#9e2431] transition whitespace-nowrap cursor-pointer"
                           >
-                            Kelola Materi
+                            {lang.permissions && !lang.permissions.canEditLanguage
+                              ? 'Lihat Kurikulum'
+                              : 'Kelola Materi'}
                             <ArrowRight className="h-3.5 w-3.5" />
                           </button>
                         )}
@@ -700,6 +741,17 @@ export default function AdminLanguagesTab({
           </div>
         </form>
       </AdminModal>
+
+      <CommentQuickModal
+        open={Boolean(commentTarget)}
+        onClose={() => setCommentTarget(null)}
+        languageId={commentTarget?.id}
+        langCode={commentTarget?.code}
+        targetType="language"
+        targetId={commentTarget?.id ?? ''}
+        targetLabel={commentTarget?.name ?? ''}
+        onNotify={onNotify}
+      />
     </div>
   )
 }

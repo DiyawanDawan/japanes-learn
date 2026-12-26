@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { requireSuperAdmin } from '@/lib/auth'
+import { requirePortalAccess } from '@/lib/auth'
 import { collectAvailableScripts } from '@/lib/japaneseScript'
 import prisma from '@/lib/prisma'
 
@@ -7,7 +7,7 @@ export async function GET(
   _request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  const auth = await requireSuperAdmin()
+  const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
   try {

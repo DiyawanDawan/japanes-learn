@@ -40,6 +40,7 @@ export default function AdminTopicMaterialsPanel({
   topicTitle,
   languageCode,
   availableTopics = [],
+  canEdit = true,
   onNotify,
   onChanged,
 }: {
@@ -47,6 +48,7 @@ export default function AdminTopicMaterialsPanel({
   topicTitle?: string
   languageCode?: string
   availableTopics?: TopicOption[]
+  canEdit?: boolean
   onNotify: (msg: string, isError?: boolean) => void
   onChanged?: (count: number) => void
 }) {
@@ -311,6 +313,7 @@ export default function AdminTopicMaterialsPanel({
             </span>
           </div>
         </div>
+        {canEdit && (
         <div className="flex flex-wrap items-center gap-1.5">
           {materials.length > 0 && (
             <>
@@ -377,9 +380,10 @@ export default function AdminTopicMaterialsPanel({
             Tambah Materi
           </Link>
         </div>
+        )}
       </div>
 
-      {selectMode && materials.length > 0 && (
+      {canEdit && selectMode && materials.length > 0 && (
         <div className="rounded-2xl bg-[#fff8f8] border border-[#dfbfbe]/60 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -498,12 +502,16 @@ export default function AdminTopicMaterialsPanel({
             Pembahasan ini belum memiliki materi.
           </p>
           <p className="text-[11px] text-[#584141]">
-            Tambahkan ungkapan, kosakata, atau kalimat contoh secara berurutan.
+            {canEdit
+              ? 'Tambahkan ungkapan, kosakata, atau kalimat contoh secara berurutan.'
+              : 'Belum ada materi pada pembahasan ini.'}
           </p>
-          <Link href={`/admin/topics/${encodeURIComponent(topicId)}`} className={btnSoft}>
-            <Plus className="w-3 h-3" />
-            Tambah Materi Pertama
-          </Link>
+          {canEdit && (
+            <Link href={`/admin/topics/${encodeURIComponent(topicId)}`} className={btnSoft}>
+              <Plus className="w-3 h-3" />
+              Tambah Materi Pertama
+            </Link>
+          )}
         </div>
       ) : (
         <div className="rounded-2xl bg-[#faf3f4]/70 divide-y divide-[#efe2e4] overflow-hidden">
@@ -574,6 +582,7 @@ export default function AdminTopicMaterialsPanel({
                 </div>
               </div>
 
+              {canEdit && (
               <div className="flex items-center gap-0.5 shrink-0">
                 <button
                   type="button"
@@ -637,6 +646,7 @@ export default function AdminTopicMaterialsPanel({
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
+              )}
             </div>
             )
           })}

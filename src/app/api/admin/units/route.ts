@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server'
-import { requireSuperAdmin, verifySameOrigin } from '@/lib/auth'
+import { requirePortalAccess, requireSuperAdmin, verifySameOrigin } from '@/lib/auth'
 import { collectAvailableScripts } from '@/lib/japaneseScript'
 import { extractLanguageParam, resolveLanguage } from '@/lib/language'
+import { getLanguagePermissions } from '@/lib/rbac'
 import prisma from '@/lib/prisma'
 
 export async function GET(request: Request) {
-  const auth = await requireSuperAdmin()
+  const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
   try {
@@ -81,9 +82,11 @@ export async function GET(request: Request) {
       (a, b) => Number(a) - Number(b),
     )
 
+    const permissions = await getLanguagePermissions(auth.user!, language.id)
     return NextResponse.json({
       ok: true,
       language,
+      permissions,
       sections,
       availableGroups,
       availableScripts,

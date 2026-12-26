@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Bell,
   Check,
+  CheckCheck,
   ChevronDown,
   ExternalLink,
   Globe,
@@ -18,16 +19,22 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { TAB_GROUPS, TAB_ITEMS } from './adminNav'
+import AdminHighlightNoteLayer from './AdminHighlightNoteLayer'
 import LanguageFlagIcon from './LanguageFlagIcon'
-import type { AdminTab, LanguageRow } from './types'
+import type { AdminTab, AppUserRole, LanguageRow } from './types'
 
 interface AdminNotificationItem {
   id: string
-  type: 'warning' | 'user' | 'activity'
+  type: 'comment_created' | 'comment_resolved' | 'collaborator_invited' | 'collaborator_updated' | string
   title: string
-  desc: string
+  message: string
+  targetType?: string | null
+  targetId?: string | null
   href: string
-  time?: string
+  isRead: boolean
+  createdAt?: string
+  collaboratorStatus?: 'pending' | 'accepted' | 'rejected' | null
+  isAccessRequest?: boolean
 }
 
 interface AdminShellProps {
@@ -35,6 +42,7 @@ interface AdminShellProps {
   title: string
   subtitle?: string
   adminEmail?: string
+  userRole?: AppUserRole
   languages?: LanguageRow[]
   selectedLang?: string
   onSelectLang?: (code: string) => void
@@ -52,6 +60,7 @@ export default function AdminShell({
   title,
   subtitle,
   adminEmail: propAdminEmail,
+  userRole: propUserRole,
   languages = [],
   selectedLang = 'ja',
   onSelectLang,
@@ -68,10 +77,15 @@ export default function AdminShell({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
-  const [fetchedUser, setFetchedUser] = useState<{ name: string; email: string } | null>(null)
+  const [fetchedUser, setFetchedUser] = useState<{
+    name: string
+    email: string
+    role: AppUserRole
+  } | null>(null)
   const [notifications, setNotifications] = useState<AdminNotificationItem[]>([])
   const [badgeCount, setBadgeCount] = useState(0)
   const [notifLoading, setNotifLoading] = useState(false)
+  const [notifBusyId, setNotifBusyId] = useState<string | null>(null)
 
   const notifRef = useRef<HTMLDivElement | null>(null)
   const profileRef = useRef<HTMLDivElement | null>(null)
@@ -83,7 +97,7 @@ export default function AdminShell({
       const json = await res.json()
       if (res.ok && json.ok) {
         setNotifications(json.items ?? [])
-        setBadgeCount(Number(json.badgeCount) || 0)
+        setBadgeCount(Number(json.unreadCount ?? json.badgeCount) || 0)
       }
     } catch {
       // ignore background notification errors
@@ -92,16 +106,85 @@ export default function AdminShell({
     }
   }, [])
 
+  const markNotificationRead = async (id: string) => {
+    try {
+      const res = await fetch('/api/admin/notifications', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'markRead', id }),
+      })
+      if (res.ok) {
+        setNotifications((prev) =>
+          prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)),
+        )
+        setBadgeCount((prev) => Math.max(0, prev - 1))
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  const markAllNotificationsRead = async () => {
+    setNotifBusyId('all')
+    try {
+      const res = await fetch('/api/admin/notifications', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'markAllRead' }),
+      })
+      if (res.ok) {
+        setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })))
+        setBadgeCount(0)
+      }
+    } finally {
+      setNotifBusyId(null)
+    }
+  }
+
+  const respondInvitationFromNotif = async (
+    notif: AdminNotificationItem,
+    decision: 'accepted' | 'rejected',
+  ) => {
+    if (!notif.targetId) return
+    setNotifBusyId(notif.id)
+    try {
+      const res = await fetch('/api/admin/collaborators', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: notif.targetId,
+          action: 'respond',
+          status: decision,
+        }),
+      })
+      if (res.ok) {
+        if (!notif.isRead) {
+          await markNotificationRead(notif.id)
+        }
+        await loadNotifications()
+      }
+    } finally {
+      setNotifBusyId(null)
+    }
+  }
+
   useEffect(() => {
     let active = true
-    if (!propAdminEmail) {
+    if (!propAdminEmail || !propUserRole) {
       fetch('/api/auth/me')
         .then((r) => r.json())
         .then((json) => {
           if (active && json?.ok && json?.user) {
+            const roleVal =
+              json.user.role === 'super_admin'
+                ? 'super_admin'
+                : json.user.role === 'teacher'
+                  ? 'teacher'
+                  : 'student'
             setFetchedUser({
-              name: String(json.user.name || 'Super Admin'),
+              name: String(json.user.name || 'Pengelola'),
               email: String(json.user.email || ''),
+              role: roleVal,
             })
           }
         })
@@ -111,7 +194,7 @@ export default function AdminShell({
     return () => {
       active = false
     }
-  }, [propAdminEmail, loadNotifications])
+  }, [propAdminEmail, propUserRole, loadNotifications])
 
   useEffect(() => {
     const onPointerDown = (e: MouseEvent) => {
@@ -137,8 +220,11 @@ export default function AdminShell({
     }
   }, [])
 
-  const displayEmail = propAdminEmail || fetchedUser?.email || 'Super Admin'
-  const displayName = fetchedUser?.name || displayEmail.split('@')[0] || 'Admin'
+  const effectiveRole: AppUserRole = propUserRole ?? fetchedUser?.role ?? 'super_admin'
+  const roleLabel =
+    effectiveRole === 'super_admin' ? 'Super Admin' : effectiveRole === 'teacher' ? 'Guru' : 'Siswa'
+  const displayEmail = propAdminEmail || fetchedUser?.email || roleLabel
+  const displayName = fetchedUser?.name || displayEmail.split('@')[0] || roleLabel
   const avatarInitial = displayName.charAt(0).toUpperCase() || 'A'
 
   const handleLogout = async () => {
@@ -152,14 +238,22 @@ export default function AdminShell({
   }
 
   const renderNavItems = (closeMobileOnClick: boolean, collapsed = false) =>
-    TAB_GROUPS.map((group) => (
-      <div key={group} className="flex flex-col gap-1">
-        {!collapsed && (
-          <p className="px-3 pt-1 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-[#584141]">
-            {group}
-          </p>
-        )}
-        {TAB_ITEMS.filter((i) => i.group === group && !i.sidebarHidden).map((item) => {
+    TAB_GROUPS.map((group) => {
+      const visibleItems = TAB_ITEMS.filter(
+        (i) =>
+          i.group === group &&
+          !i.sidebarHidden &&
+          (!i.allowedRoles || i.allowedRoles.includes(effectiveRole)),
+      )
+      if (visibleItems.length === 0) return null
+      return (
+        <div key={group} className="flex flex-col gap-1">
+          {!collapsed && (
+            <p className="px-3 pt-1 pb-0.5 text-[11px] font-semibold uppercase tracking-wider text-[#584141]">
+              {group}
+            </p>
+          )}
+          {visibleItems.map((item) => {
           const Icon = item.icon
           const active = activeTab === item.id
           const cls = `inline-flex shrink-0 items-center ${
@@ -206,7 +300,8 @@ export default function AdminShell({
           )
         })}
       </div>
-    ))
+      )
+    })
 
   return (
     <div className="min-h-screen bg-[#fff8f7] text-[#251818] flex flex-col">
@@ -229,10 +324,10 @@ export default function AdminShell({
               </span>
               <div className="min-w-0 leading-tight">
                 <p className="text-[15px] font-bold text-[#7d061d] truncate">
-                  AwanNippon Admin
+                  {effectiveRole === 'teacher' ? 'Portal Guru AwanNippon' : 'AwanNippon Admin'}
                 </p>
                 <p className="hidden sm:block text-xs font-medium text-[#584141]">
-                  Panel Kelola Kurikulum &amp; Game
+                  Panel Kelola Kurikulum &amp; Kolaborasi
                 </p>
               </div>
             </Link>
@@ -317,47 +412,135 @@ export default function AdminShell({
               </button>
 
               {notifOpen ? (
-                <div className="absolute right-0 mt-2 w-80 max-w-[90vw] rounded-2xl border border-[#f0dce0] bg-[#fffafb] shadow-[0_20px_50px_-15px_rgba(74,18,25,0.28)] overflow-hidden z-50">
-                  <div className="flex items-center justify-between px-4 py-3 border-b border-[#f0dce0]">
-                    <p className="text-xs font-bold text-[#2b171b]">Notifikasi</p>
-                    <button
-                      type="button"
-                      onClick={loadNotifications}
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#9e2431] hover:underline cursor-pointer"
-                    >
-                      <RefreshCw className={`w-3 h-3 ${notifLoading ? 'animate-spin' : ''}`} />
-                      Segarkan
-                    </button>
+                <div className="absolute right-0 mt-2 w-96 max-w-[92vw] rounded-2xl border border-[#f0dce0] bg-[#fffafb] shadow-[0_20px_50px_-15px_rgba(74,18,25,0.28)] overflow-hidden z-50">
+                  <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-[#f0dce0]">
+                    <div className="flex items-center gap-2">
+                      <p className="text-xs font-bold text-[#2b171b]">Notifikasi</p>
+                      {badgeCount > 0 && (
+                        <span className="rounded-full bg-[#fff0ef] px-2 py-0.5 text-[10px] font-bold text-[#7d061d] tabular-nums">
+                          {badgeCount} belum dibaca
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2.5">
+                      {badgeCount > 0 && (
+                        <button
+                          type="button"
+                          disabled={notifBusyId === 'all'}
+                          onClick={markAllNotificationsRead}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#004441] hover:underline disabled:opacity-50 cursor-pointer"
+                        >
+                          <CheckCheck className="w-3 h-3" />
+                          Tandai semua dibaca
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={loadNotifications}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#9e2431] hover:underline cursor-pointer"
+                      >
+                        <RefreshCw className={`w-3 h-3 ${notifLoading ? 'animate-spin' : ''}`} />
+                        Muat Ulang
+                      </button>
+                    </div>
                   </div>
-                  <div className="max-h-80 overflow-y-auto divide-y divide-[#f5e6e9]">
+                  <div className="max-h-96 overflow-y-auto divide-y divide-[#f5e6e9]">
                     {notifications.length === 0 ? (
                       <p className="px-4 py-8 text-center text-xs text-[#6f4e56]">
-                        {notifLoading ? 'Memuat notifikasi...' : 'Tidak ada notifikasi baru.'}
+                        {notifLoading ? 'Memuat notifikasi...' : 'Belum ada notifikasi untuk Anda.'}
                       </p>
                     ) : (
                       notifications.map((n) => (
-                        <Link
+                        <div
                           key={n.id}
-                          href={n.href}
-                          onClick={() => setNotifOpen(false)}
-                          className="block px-4 py-3 hover:bg-[#fdf4f5] transition"
+                          className={`px-4 py-3 transition ${
+                            n.isRead ? 'bg-white/60 hover:bg-[#fdf4f5]' : 'bg-[#fff5f5] hover:bg-[#ffecec]'
+                          }`}
                         >
                           <div className="flex items-start gap-2.5">
                             <span
-                              className={`mt-1 w-2 h-2 rounded-full shrink-0 ${
-                                n.type === 'warning'
-                                  ? 'bg-amber-500'
-                                  : n.type === 'user'
-                                    ? 'bg-[#9e2431]'
-                                    : 'bg-[#005e5a]'
+                              className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${
+                                n.isRead
+                                  ? 'bg-[#dfbfbe]'
+                                  : n.type === 'collaborator_invited'
+                                    ? 'bg-[#7d061d]'
+                                    : n.type === 'comment_resolved'
+                                      ? 'bg-[#004441]'
+                                      : 'bg-amber-600'
                               }`}
                             />
-                            <div className="min-w-0">
-                              <p className="text-xs font-bold text-[#2b171b] truncate">{n.title}</p>
-                              <p className="text-[11px] text-[#6f4e56] truncate">{n.desc}</p>
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <Link
+                                href={n.href}
+                                onClick={() => {
+                                  if (!n.isRead) void markNotificationRead(n.id)
+                                  if (onSelectTab && n.href.startsWith('/admin?')) {
+                                    try {
+                                      const parsed = new URL(n.href, 'http://localhost')
+                                      const targetTab = parsed.searchParams.get('tab') as AdminTab | null
+                                      if (targetTab) onSelectTab(targetTab)
+                                    } catch {
+                                      // ignore invalid href
+                                    }
+                                  }
+                                  setNotifOpen(false)
+                                }}
+                                className="block"
+                              >
+                                <p className="text-xs font-bold text-[#2b171b] leading-snug">
+                                  {n.title}
+                                </p>
+                                <p className="text-[11px] text-[#6f4e56] line-clamp-2 mt-0.5">
+                                  {n.message}
+                                </p>
+                              </Link>
+
+                              {n.type === 'collaborator_invited' &&
+                                n.collaboratorStatus === 'pending' && (
+                                  <div className="flex items-center gap-1.5 pt-1">
+                                    <button
+                                      type="button"
+                                      disabled={notifBusyId === n.id}
+                                      onClick={() => void respondInvitationFromNotif(n, 'accepted')}
+                                      className="rounded-full bg-[#004441] px-2.5 py-1 text-[10px] font-bold text-white hover:bg-[#005e5a] disabled:opacity-50 cursor-pointer"
+                                    >
+                                      {n.isAccessRequest ? 'Setujui' : 'Terima Undangan'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={notifBusyId === n.id}
+                                      onClick={() => void respondInvitationFromNotif(n, 'rejected')}
+                                      className="rounded-full bg-red-50 px-2.5 py-1 text-[10px] font-bold text-red-700 hover:bg-red-100 disabled:opacity-50 cursor-pointer"
+                                    >
+                                      Tolak
+                                    </button>
+                                  </div>
+                                )}
+
+                              <div className="flex items-center justify-between gap-2 pt-0.5">
+                                <span className="text-[10px] text-[#8c7170]">
+                                  {n.createdAt
+                                    ? new Date(n.createdAt).toLocaleString('id-ID', {
+                                        day: 'numeric',
+                                        month: 'short',
+                                        hour: '2-digit',
+                                        minute: '2-digit',
+                                      })
+                                    : ''}
+                                </span>
+                                {!n.isRead && (
+                                  <button
+                                    type="button"
+                                    onClick={() => void markNotificationRead(n.id)}
+                                    className="text-[10px] font-semibold text-[#7d061d] hover:underline cursor-pointer"
+                                  >
+                                    Tandai sudah dibaca
+                                  </button>
+                                )}
+                              </div>
                             </div>
                           </div>
-                        </Link>
+                        </div>
                       ))
                     )}
                   </div>
@@ -401,7 +584,7 @@ export default function AdminShell({
                     <p className="text-xs font-bold text-[#2b171b] truncate">{displayName}</p>
                     <p className="text-[11px] text-[#6f4e56] truncate">{displayEmail}</p>
                     <span className="mt-1 inline-block rounded-full bg-[#9e2431]/10 px-2 py-0.5 text-[10px] font-bold text-[#9e2431]">
-                      Super Admin
+                      {roleLabel}
                     </span>
                   </div>
                   {languages.length > 0 && onSelectLang && (
@@ -568,6 +751,9 @@ export default function AdminShell({
           <div className="max-w-6xl">{children}</div>
         </main>
       </div>
+
+      {/* Highlight-to-Note Overlay & Deep-Link Note Card */}
+      <AdminHighlightNoteLayer activeTab={activeTab} selectedLang={selectedLang} />
     </div>
   )
 }

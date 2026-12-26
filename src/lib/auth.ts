@@ -9,7 +9,14 @@ export const OTP_EXPIRY_MINUTES = 10
 export const OTP_RESEND_COOLDOWN_SECONDS = 60
 export const OTP_MAX_ATTEMPTS = 5
 
-export type UserRoleType = 'USER' | 'SUPER_ADMIN'
+export type UserRoleType = 'student' | 'teacher' | 'super_admin'
+
+export function normalizeUserRole(raw: unknown): UserRoleType {
+  const val = String(raw || '').trim().toLowerCase()
+  if (val === 'super_admin') return 'super_admin'
+  if (val === 'teacher') return 'teacher'
+  return 'student'
+}
 
 function getSecret(): string {
   const secret = process.env.AUTH_SECRET?.trim()
@@ -98,7 +105,7 @@ export interface SessionPayload {
 export function signSessionToken(payload: Omit<SessionPayload, 'exp'>): string {
   const fullPayload: SessionPayload = {
     ...payload,
-    role: payload.role ?? 'USER',
+    role: normalizeUserRole(payload.role),
     exp: Date.now() + 1000 * 60 * 60 * 24 * 14, // 14 days
   }
   const encoded = Buffer.from(JSON.stringify(fullPayload)).toString('base64url')
@@ -123,7 +130,7 @@ export function verifySessionToken(token: string | undefined): SessionPayload | 
     if (!parsed.userId || parsed.exp < Date.now()) return null
     return {
       ...parsed,
-      role: parsed.role === 'SUPER_ADMIN' ? 'SUPER_ADMIN' : 'USER',
+      role: normalizeUserRole(parsed.role),
     }
   } catch {
     return null
@@ -152,13 +159,15 @@ export interface VerifiedAdminUser {
   isVerified: boolean
 }
 
-export interface SuperAdminAuthResult {
+export interface PortalAuthResult {
   ok: boolean
   user?: VerifiedAdminUser
   response?: NextResponse
 }
 
-export async function requireSuperAdmin(): Promise<SuperAdminAuthResult> {
+export type SuperAdminAuthResult = PortalAuthResult
+
+async function loadVerifiedSessionUser(): Promise<PortalAuthResult> {
   if (!hasValidDatabaseUrl()) {
     return {
       ok: false,
@@ -191,7 +200,53 @@ export async function requireSuperAdmin(): Promise<SuperAdminAuthResult> {
     },
   })
 
-  if (!user || !user.isVerified || user.role !== 'SUPER_ADMIN') {
+  if (!user || !user.isVerified) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { ok: false, message: 'Akun belum terverifikasi atau tidak ditemukan.' },
+        { status: 403 },
+      ),
+    }
+  }
+
+  return {
+    ok: true,
+    user: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: normalizeUserRole(user.role),
+      isVerified: user.isVerified,
+    },
+  }
+}
+
+export async function requirePortalAccess(): Promise<PortalAuthResult> {
+  const base = await loadVerifiedSessionUser()
+  if (!base.ok || !base.user) return base
+
+  if (base.user.role !== 'teacher' && base.user.role !== 'super_admin') {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        {
+          ok: false,
+          message: 'Akses ditolak. Portal ini khusus untuk Guru dan Pengelola Kurikulum.',
+        },
+        { status: 403 },
+      ),
+    }
+  }
+
+  return base
+}
+
+export async function requireSuperAdmin(): Promise<SuperAdminAuthResult> {
+  const base = await loadVerifiedSessionUser()
+  if (!base.ok || !base.user) return base
+
+  if (base.user.role !== 'super_admin') {
     return {
       ok: false,
       response: NextResponse.json(
@@ -201,5 +256,5 @@ export async function requireSuperAdmin(): Promise<SuperAdminAuthResult> {
     }
   }
 
-  return { ok: true, user }
+  return base
 }

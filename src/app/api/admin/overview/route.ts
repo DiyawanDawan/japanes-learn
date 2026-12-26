@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server'
-import { requireSuperAdmin } from '@/lib/auth'
+import { requirePortalAccess } from '@/lib/auth'
 import prisma from '@/lib/prisma'
 
 export async function GET() {
-  const auth = await requireSuperAdmin()
+  const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
   try {
@@ -34,7 +34,7 @@ export async function GET() {
     ] = await Promise.all([
       prisma.user.count(),
       prisma.user.count({ where: { isVerified: true } }),
-      prisma.user.count({ where: { role: 'SUPER_ADMIN' } }),
+      prisma.user.count({ where: { role: 'super_admin' } }),
       prisma.playerProgress.count(),
       prisma.studyLog.count(),
       prisma.studyLog.aggregate({

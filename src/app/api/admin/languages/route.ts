@@ -1,5 +1,11 @@
 import { NextResponse } from 'next/server'
-import { requireSuperAdmin, verifySameOrigin } from '@/lib/auth'
+import { requirePortalAccess, verifySameOrigin } from '@/lib/auth'
+import {
+  canDeleteLanguage,
+  canEditLanguage,
+  forbiddenResponse,
+  getLanguagesPermissionsMap,
+} from '@/lib/rbac'
 import prisma from '@/lib/prisma'
 
 function normalizeCode(value: unknown): string {
@@ -11,13 +17,14 @@ function normalizeCode(value: unknown): string {
 }
 
 export async function GET() {
-  const auth = await requireSuperAdmin()
+  const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
   try {
     const languages = await prisma.language.findMany({
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
       include: {
+        creator: { select: { id: true, name: true, email: true } },
         _count: {
           select: {
             units: true,
@@ -29,7 +36,12 @@ export async function GET() {
         },
       },
     })
-    return NextResponse.json({ ok: true, data: languages })
+    const permMap = await getLanguagesPermissionsMap(auth.user, languages)
+    const enriched = languages.map((lang) => ({
+      ...lang,
+      permissions: permMap.get(lang.id),
+    }))
+    return NextResponse.json({ ok: true, data: enriched })
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Gagal memuat daftar bahasa.'
     return NextResponse.json({ ok: false, message }, { status: 500 })
@@ -40,7 +52,7 @@ export async function POST(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
+  const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
   try {
@@ -112,6 +124,7 @@ export async function POST(request: Request) {
         sortOrder,
         uiConfig,
         description,
+        createdBy: auth.user.id,
       },
     })
 
@@ -130,7 +143,7 @@ export async function PATCH(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
+  const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
   try {
@@ -143,6 +156,10 @@ export async function PATCH(request: Request) {
     const existing = await prisma.language.findUnique({ where: { id } })
     if (!existing) {
       return NextResponse.json({ ok: false, message: 'Bahasa tidak ditemukan.' }, { status: 404 })
+    }
+
+    if (!(await canEditLanguage(auth.user, existing.id))) {
+      return forbiddenResponse('Anda belum memiliki izin untuk mengubah bahasa ini.')
     }
 
     // Prevent disabling the default Japanese language if it's the only active language
@@ -239,7 +256,7 @@ export async function DELETE(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
+  const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
   try {
@@ -252,6 +269,9 @@ export async function DELETE(request: Request) {
     const target = await prisma.language.findUnique({ where: { id } })
     if (!target) {
       return NextResponse.json({ ok: false, message: 'Bahasa tidak ditemukan.' }, { status: 404 })
+    }
+    if (!(await canDeleteLanguage(auth.user, target.id))) {
+      return forbiddenResponse('Hanya pemilik bahasa atau Super Admin yang dapat menghapus bahasa ini.')
     }
     if (target.code === 'ja') {
       return NextResponse.json(

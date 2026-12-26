@@ -3,6 +3,8 @@ export type AdminTab =
   | 'languages'
   | 'curriculum'
   | 'units'
+  | 'collaborators'
+  | 'comments'
   | 'games'
   | 'quests'
   | 'challenge'
@@ -13,6 +15,29 @@ export type AdminTab =
   | 'sentences'
   | 'donation'
   | 'logs'
+
+export type AccessRelation =
+  | 'super_admin'
+  | 'owner'
+  | 'collaborator_full'
+  | 'collaborator_scoped'
+  | 'readonly_teacher'
+
+export interface LanguagePermissions {
+  relation: AccessRelation
+  isSuperAdmin: boolean
+  isOwner: boolean
+  isCollaborator: boolean
+  canEditLanguage: boolean
+  canDeleteLanguage: boolean
+  canManageCollaborators: boolean
+  canResolveComments: boolean
+  canComment: boolean
+  editableLevelIds?: string[]
+  editableUnitIds: string[]
+  editableSectionIds: string[]
+  editableTopicIds: string[]
+}
 
 export interface LanguageRow {
   id: string
@@ -35,6 +60,9 @@ export interface LanguageRow {
     enableWordShare?: boolean
   } | null
   description?: string | null
+  createdBy?: string | null
+  creator?: { id: string; name: string; email: string } | null
+  permissions?: LanguagePermissions
   createdAt?: string
   _count?: {
     units: number
@@ -45,11 +73,13 @@ export interface LanguageRow {
   }
 }
 
+export type AppUserRole = 'student' | 'teacher' | 'super_admin'
+
 export interface AdminUser {
   id: string
   name: string
   email: string
-  role: 'USER' | 'SUPER_ADMIN'
+  role: AppUserRole
 }
 
 export interface OverviewMetrics {
@@ -109,7 +139,7 @@ export interface OverviewData {
     id: string
     name: string
     email: string
-    role: 'USER' | 'SUPER_ADMIN'
+    role: AppUserRole
     isVerified: boolean
     createdAt: string
     progress: { xp: number; totalScore: number; unlockedLevel: number } | null
@@ -131,7 +161,7 @@ export interface ManagedUser {
   id: string
   name: string
   email: string
-  role: 'USER' | 'SUPER_ADMIN'
+  role: AppUserRole
   isVerified: boolean
   verifiedAt: string | null
   createdAt: string
@@ -167,7 +197,7 @@ export interface PlayerProgressAdminRow {
   totalScore: number
   xp: number
   updatedAt: string
-  user: { id: string; name: string; email: string; role: 'USER' | 'SUPER_ADMIN' } | null
+  user: { id: string; name: string; email: string; role: AppUserRole } | null
 }
 
 export interface HiraganaCharRow {

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
-import { requireSuperAdmin, verifySameOrigin } from '@/lib/auth'
+import { requirePortalAccess, verifySameOrigin } from '@/lib/auth'
 import { extractLanguageParam, resolveLanguageStrict } from '@/lib/language'
+import { canEditSection, canEditUnit, forbiddenResponse } from '@/lib/rbac'
 import prisma from '@/lib/prisma'
 
 const ALLOWED_NODE_TYPES = new Set(['star', 'book', 'headphone'])
@@ -11,7 +12,7 @@ function normalizeNodeType(raw: unknown): string {
 }
 
 export async function GET(request: Request) {
-  const auth = await requireSuperAdmin()
+  const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
   try {
@@ -56,7 +57,7 @@ export async function POST(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
+  const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
   try {
@@ -86,6 +87,9 @@ export async function POST(request: Request) {
     if (!parentUnit) {
       return NextResponse.json({ ok: false, message: 'Unit tujuan tidak ditemukan.' }, { status: 404 })
     }
+    if (!(await canEditUnit(auth.user, parentUnit.id))) {
+      return forbiddenResponse('Anda belum memiliki izin untuk menambahkan bagian pada unit ini.')
+    }
 
     let sortOrder: number
     if (body.sortOrder !== undefined && Number(body.sortOrder) >= 1) {
@@ -111,6 +115,7 @@ export async function POST(request: Request) {
         sequentialLock,
         sortOrder,
         isActive,
+        createdBy: auth.user.id,
       },
     })
 
@@ -125,7 +130,7 @@ export async function PATCH(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
+  const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
   try {
@@ -142,8 +147,14 @@ export async function PATCH(request: Request) {
     if (!current) {
       return NextResponse.json({ ok: false, message: 'Bagian tidak ditemukan.' }, { status: 404 })
     }
+    if (!(await canEditSection(auth.user, current.id))) {
+      return forbiddenResponse('Anda belum memiliki izin untuk mengubah bagian ini.')
+    }
 
     if (body.action === 'moveOrder' && (body.direction === 'up' || body.direction === 'down')) {
+      if (!(await canEditUnit(auth.user, current.unitId))) {
+        return forbiddenResponse('Anda belum memiliki izin untuk mengatur urutan bagian di unit ini.')
+      }
       const siblings = await prisma.unitSection.findMany({
         where: { unitId: current.unitId },
         orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
@@ -183,6 +194,15 @@ export async function PATCH(request: Request) {
         return NextResponse.json(
           { ok: false, message: 'Tidak bisa memindahkan bagian ke bahasa yang berbeda.' },
           { status: 400 },
+        )
+      }
+      const [canEditSrc, canEditDest] = await Promise.all([
+        canEditUnit(auth.user, current.unitId),
+        canEditUnit(auth.user, destUnit.id),
+      ])
+      if (!canEditSrc || !canEditDest) {
+        return forbiddenResponse(
+          'Anda belum memiliki izin untuk memindahkan bagian ke unit tujuan tersebut.',
         )
       }
       nextUnitId = destUnit.id
@@ -235,7 +255,7 @@ export async function DELETE(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
+  const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
   try {
@@ -243,6 +263,16 @@ export async function DELETE(request: Request) {
     const id = searchParams.get('id')?.trim() || ''
     if (!id) {
       return NextResponse.json({ ok: false, message: 'ID bagian wajib diisi.' }, { status: 400 })
+    }
+    const current = await prisma.unitSection.findUnique({
+      where: { id },
+      select: { unitId: true },
+    })
+    if (!current) {
+      return NextResponse.json({ ok: false, message: 'Bagian tidak ditemukan.' }, { status: 404 })
+    }
+    if (!(await canEditUnit(auth.user, current.unitId))) {
+      return forbiddenResponse('Anda belum memiliki izin untuk menghapus bagian ini.')
     }
     await prisma.unitSection.delete({ where: { id } })
     return NextResponse.json({ ok: true })

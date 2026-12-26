@@ -9,12 +9,14 @@ import {
   Languages,
   Layers,
   LayoutGrid,
+  MessageSquareHeart,
   MessageSquareText,
   SlidersHorizontal,
   Trophy,
+  UserPlus,
   Users,
 } from 'lucide-react'
-import type { AdminTab } from './types'
+import type { AdminTab, AppUserRole } from './types'
 
 export interface TabItemDef {
   id: AdminTab
@@ -23,6 +25,7 @@ export interface TabItemDef {
   icon: typeof LayoutGrid
   group: 'Utama' | 'Kurikulum & Game' | 'Pengguna & Sistem'
   sidebarHidden?: boolean
+  allowedRoles?: AppUserRole[]
 }
 
 export const TAB_ITEMS: TabItemDef[] = [
@@ -52,6 +55,20 @@ export const TAB_ITEMS: TabItemDef[] = [
     label: 'Materi Belajar',
     hint: 'Isi Pembahasan (Segmen Ring), jenis latihan, dan banyak Materi pada tiap Bagian.',
     icon: BookOpen,
+    group: 'Kurikulum & Game',
+  },
+  {
+    id: 'collaborators',
+    label: 'Kolaborator',
+    hint: 'Undang guru lain untuk membantu mengelola kurikulum atau tanggapi undangan masuk.',
+    icon: UserPlus,
+    group: 'Kurikulum & Game',
+  },
+  {
+    id: 'comments',
+    label: 'Komentar & Masukan',
+    hint: 'Lihat saran, koreksi, dan laporan kesalahan dari sesama guru pada kurikulum.',
+    icon: MessageSquareHeart,
     group: 'Kurikulum & Game',
   },
   {
@@ -106,9 +123,10 @@ export const TAB_ITEMS: TabItemDef[] = [
   {
     id: 'users',
     label: 'Pengguna & Progres',
-    hint: 'Kelola akun, role Super Admin, verifikasi, serta level & XP pemain.',
+    hint: 'Kelola akun, peran Siswa/Guru/Super Admin, verifikasi, serta level & XP pemain.',
     icon: Users,
     group: 'Pengguna & Sistem',
+    allowedRoles: ['super_admin'],
   },
   {
     id: 'donation',
@@ -116,6 +134,7 @@ export const TAB_ITEMS: TabItemDef[] = [
     hint: 'Atur nama penerima, tautan dukungan resmi, dan pesan donasi.',
     icon: Heart,
     group: 'Pengguna & Sistem',
+    allowedRoles: ['super_admin'],
   },
   {
     id: 'logs',
@@ -123,6 +142,7 @@ export const TAB_ITEMS: TabItemDef[] = [
     hint: 'Pantau riwayat sesi belajar dan bersihkan OTP email kedaluwarsa.',
     icon: ChartNoAxesCombined,
     group: 'Pengguna & Sistem',
+    allowedRoles: ['super_admin'],
   },
 ]
 

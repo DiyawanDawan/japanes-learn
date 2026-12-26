@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
-import { requireSuperAdmin, verifySameOrigin } from '@/lib/auth'
+import { requirePortalAccess, verifySameOrigin } from '@/lib/auth'
 import { ensureDefaultExamForLevel } from '@/lib/curriculum'
+import { canEditLevel, forbiddenResponse } from '@/lib/rbac'
 import prisma from '@/lib/prisma'
 
 function parseIdList(value: unknown): string[] {
@@ -9,7 +10,7 @@ function parseIdList(value: unknown): string[] {
 }
 
 export async function GET(request: Request) {
-  const auth = await requireSuperAdmin()
+  const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
   try {
@@ -79,8 +80,8 @@ export async function PUT(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
-  if (!auth.ok) return auth.response
+  const auth = await requirePortalAccess()
+  if (!auth.ok || !auth.user) return auth.response!
 
   try {
     const body = (await request.json()) as Record<string, unknown>
@@ -95,6 +96,9 @@ export async function PUT(request: Request) {
     })
     if (!level) {
       return NextResponse.json({ ok: false, message: 'Jenjang tidak ditemukan.' }, { status: 404 })
+    }
+    if (!(await canEditLevel(auth.user, level.id))) {
+      return forbiddenResponse('Anda belum memiliki izin untuk mengubah ujian pada level ini.')
     }
 
     const title = String(body.title || `Ujian Kelulusan ${level.code}`).trim().slice(0, 140)

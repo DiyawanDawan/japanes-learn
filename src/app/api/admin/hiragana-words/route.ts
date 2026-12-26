@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server'
-import { requireSuperAdmin, verifySameOrigin } from '@/lib/auth'
+import { requirePortalAccess, verifySameOrigin } from '@/lib/auth'
 import { extractLanguageParam, resolveLanguage } from '@/lib/language'
 import { isJapaneseScript, normalizeScript } from '@/lib/japaneseScript'
+import { canEditLanguage, forbiddenResponse, getLanguagePermissions } from '@/lib/rbac'
 import prisma from '@/lib/prisma'
 
 function parseChars(value: unknown, fallbackWord: string): string[] {
@@ -18,7 +19,7 @@ function parseChars(value: unknown, fallbackWord: string): string[] {
 }
 
 export async function GET(request: Request) {
-  const auth = await requireSuperAdmin()
+  const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
   try {
@@ -54,7 +55,7 @@ export async function GET(request: Request) {
         : {}),
     }
 
-    const [total, data, categoryRows] = await Promise.all([
+    const [total, data, categoryRows, permissions] = await Promise.all([
       prisma.hiraganaWord.count({ where }),
       prisma.hiraganaWord.findMany({
         where,
@@ -68,10 +69,12 @@ export async function GET(request: Request) {
         select: { category: true },
         orderBy: { category: 'asc' },
       }),
+      getLanguagePermissions(auth.user!, language.id),
     ])
     return NextResponse.json({
       ok: true,
       language,
+      permissions,
       categories: categoryRows.map((c) => c.category),
       page,
       limit,
@@ -89,12 +92,15 @@ export async function POST(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
-  if (!auth.ok) return auth.response
+  const auth = await requirePortalAccess()
+  if (!auth.ok || !auth.user) return auth.response!
 
   try {
     const body = (await request.json()) as Record<string, unknown>
     const language = await resolveLanguage(extractLanguageParam(request, body), { allowInactive: true })
+    if (!(await canEditLanguage(auth.user, language.id))) {
+      return forbiddenResponse('Anda belum memiliki izin untuk menambah kosakata pada bahasa ini.')
+    }
     const word = String(body.word || '').trim()
     const romaji = String(body.romaji || '').trim().toLowerCase()
     const phonetic =
@@ -143,8 +149,8 @@ export async function PATCH(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
-  if (!auth.ok) return auth.response
+  const auth = await requirePortalAccess()
+  if (!auth.ok || !auth.user) return auth.response!
 
   try {
     const body = (await request.json()) as Record<string, unknown>
@@ -154,9 +160,15 @@ export async function PATCH(request: Request) {
     }
     const current = await prisma.hiraganaWord.findUnique({
       where: { id },
-      select: { language: { select: { code: true } } },
+      select: { languageId: true, language: { select: { code: true } } },
     })
-    const isJa = !current || current.language.code === 'ja'
+    if (!current) {
+      return NextResponse.json({ ok: false, message: 'Kosakata tidak ditemukan.' }, { status: 404 })
+    }
+    if (!(await canEditLanguage(auth.user, current.languageId))) {
+      return forbiddenResponse('Anda belum memiliki izin untuk mengubah kosakata pada bahasa ini.')
+    }
+    const isJa = current.language.code === 'ja'
 
     const nextWord = typeof body.word === 'string' && body.word.trim() ? body.word.trim() : undefined
     const updated = await prisma.hiraganaWord.update({
@@ -213,14 +225,24 @@ export async function DELETE(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
-  if (!auth.ok) return auth.response
+  const auth = await requirePortalAccess()
+  if (!auth.ok || !auth.user) return auth.response!
 
   try {
     const { searchParams } = new URL(request.url)
     const id = searchParams.get('id')?.trim() || ''
     if (!id) {
       return NextResponse.json({ ok: false, message: 'ID kosakata wajib diisi.' }, { status: 400 })
+    }
+    const current = await prisma.hiraganaWord.findUnique({
+      where: { id },
+      select: { languageId: true },
+    })
+    if (!current) {
+      return NextResponse.json({ ok: false, message: 'Kosakata tidak ditemukan.' }, { status: 404 })
+    }
+    if (!(await canEditLanguage(auth.user, current.languageId))) {
+      return forbiddenResponse('Anda belum memiliki izin untuk menghapus kosakata pada bahasa ini.')
     }
     await prisma.hiraganaWord.delete({ where: { id } })
     return NextResponse.json({ ok: true })

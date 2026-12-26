@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { getSessionUser, hasValidDatabaseUrl } from '@/lib/auth'
+import { getSessionUser, hasValidDatabaseUrl, normalizeUserRole } from '@/lib/auth'
 import prisma from '@/lib/prisma'
 
 export async function GET() {
@@ -23,7 +23,7 @@ export async function GET() {
           id: dbUser.id,
           name: dbUser.name,
           email: dbUser.email,
-          role: dbUser.role,
+          role: normalizeUserRole(dbUser.role),
         },
       })
     } catch {
@@ -37,7 +37,7 @@ export async function GET() {
       id: session.userId,
       name: session.name,
       email: session.email,
-      role: session.role ?? 'USER',
+      role: normalizeUserRole(session.role),
     },
   })
 }

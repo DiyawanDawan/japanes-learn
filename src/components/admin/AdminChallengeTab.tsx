@@ -10,8 +10,9 @@ import {
   Save,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { RequestAccessModal } from './AdminCollaboratorsTab'
 import JapanLoading from './JapanLoading'
-import type { ChallengeConfigRow, LanguageRow } from './types'
+import type { ChallengeConfigRow, LanguagePermissions, LanguageRow } from './types'
 
 type ChallengeToggleKey =
   | 'enableChooseChar'
@@ -144,6 +145,8 @@ export default function AdminChallengeTab({
 
   const [words, setWords] = useState<Array<{ id: string; word: string; romaji: string; phonetic?: string | null; meaningId: string }>>([])
   const [sentences, setSentences] = useState<Array<{ id: string; sentence: string; romaji: string; meaningId: string }>>([])
+  const [langPermissions, setLangPermissions] = useState<LanguagePermissions | null>(null)
+  const [requestAccessOpen, setRequestAccessOpen] = useState(false)
   const [wordSearch, setWordSearch] = useState('')
   const [sentenceSearch, setSentenceSearch] = useState('')
   const [loading, setLoading] = useState(true)
@@ -158,6 +161,7 @@ export default function AdminChallengeTab({
     ])
       .then(([cfgJson, wordsJson, sentJson]) => {
         if (cfgJson.ok && cfgJson.data) {
+          if (cfgJson.permissions) setLangPermissions(cfgJson.permissions)
           setForm({
             id: cfgJson.data.id || 'default',
             enableChooseChar: Boolean(cfgJson.data.enableChooseChar ?? true),
@@ -214,9 +218,24 @@ export default function AdminChallengeTab({
   }
 
   const enabledCount = challengeItems.filter((i) => form[i.key]).length
+  const canEdit = !langPermissions || langPermissions.canEditLanguage
 
   return (
     <div className="space-y-4">
+      {!canEdit && (
+        <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
+          <span>
+            <strong>Mode Lihat Saja</strong> — Anda belum memiliki izin untuk mengubah pengaturan Challenge bahasa ini.
+          </span>
+          <button
+            type="button"
+            onClick={() => setRequestAccessOpen(true)}
+            className="rounded-full bg-[#7d061d] px-3 py-1 text-xs font-semibold text-white hover:bg-[#9e2431] cursor-pointer"
+          >
+            Minta Akses Edit
+          </button>
+        </div>
+      )}
       <div className="rounded-3xl border border-[#f0dce0] bg-white p-5 space-y-1">
         <p className="text-[11px] font-bold uppercase tracking-wider text-[#9e2431]">
           Pengaturan Sesi Challenge ({langName})
@@ -536,17 +555,28 @@ export default function AdminChallengeTab({
         })}
       </div>
 
-      <div className="flex justify-end">
-        <button
-          type="button"
-          disabled={saving}
-          onClick={handleSave}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#9e2431] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#821c27] disabled:opacity-50 cursor-pointer"
-        >
-          <Save className="w-4 h-4" />
-          {saving ? 'Menyimpan...' : 'Simpan Pengaturan Challenge'}
-        </button>
-      </div>
+      {canEdit && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            disabled={saving}
+            onClick={handleSave}
+            className="inline-flex items-center gap-2 rounded-xl bg-[#9e2431] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#821c27] disabled:opacity-50 cursor-pointer"
+          >
+            <Save className="w-4 h-4" />
+            {saving ? 'Menyimpan...' : 'Simpan Pengaturan Challenge'}
+          </button>
+        </div>
+      )}
+
+      <RequestAccessModal
+        open={requestAccessOpen}
+        onClose={() => setRequestAccessOpen(false)}
+        langCode={selectedLang}
+        languageName={langName}
+        defaultScope="full_language"
+        onNotify={onNotify}
+      />
     </div>
   )
 }

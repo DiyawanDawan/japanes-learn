@@ -15,7 +15,6 @@ import {
   RotateCcw,
   Search,
   Shield,
-  ShieldOff,
   SlidersHorizontal,
   Star,
   Trash2,
@@ -36,6 +35,7 @@ import {
   resolveLanguageLevelOptions,
   type LanguageLevelOption,
 } from '@/lib/levelLabels'
+import { RequestAccessModal } from './AdminCollaboratorsTab'
 import { useAdminConfirm } from './AdminConfirmDialog'
 import AdminModal from './AdminModal'
 import AdminPagination from './AdminPagination'
@@ -44,6 +44,7 @@ import type {
   GameStageRow,
   HiraganaCharRow,
   HiraganaWordRow,
+  LanguagePermissions,
   LanguageRow,
   ManagedUser,
   PlayerProgressAdminRow,
@@ -341,7 +342,7 @@ export function UsersTab({ currentAdminId, onNotify }: { currentAdminId: string 
   }, [load])
 
   const patchUser = async (
-    payload: { id: string; role?: 'USER' | 'SUPER_ADMIN'; isVerified?: boolean },
+    payload: { id: string; role?: 'student' | 'teacher' | 'super_admin'; isVerified?: boolean },
     confirmMsg?: string,
   ) => {
     if (busyKey) return
@@ -521,9 +522,10 @@ export function UsersTab({ currentAdminId, onNotify }: { currentAdminId: string 
             }}
             className="rounded-xl border border-[#e7cdd2] bg-white px-3 py-2 text-sm text-[#2b171b]"
           >
-            <option value="">Semua Role</option>
-            <option value="SUPER_ADMIN">Super Admin</option>
-            <option value="USER">User Biasa</option>
+            <option value="">Semua Peran</option>
+            <option value="super_admin">Super Admin</option>
+            <option value="teacher">Guru</option>
+            <option value="student">Siswa</option>
           </select>
         )}
         <button type="button" onClick={load} className={btnSoft}>
@@ -575,13 +577,19 @@ export function UsersTab({ currentAdminId, onNotify }: { currentAdminId: string 
                         <td className="px-4 py-3">
                           <span
                             className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-bold ${
-                              u.role === 'SUPER_ADMIN'
+                              u.role === 'super_admin'
                                 ? 'bg-[#9e2431] text-white'
-                                : 'bg-[#f4e4e7] text-[#6f4e56]'
+                                : u.role === 'teacher'
+                                  ? 'bg-[#005e5a]/15 text-[#005e5a]'
+                                  : 'bg-[#f4e4e7] text-[#6f4e56]'
                             }`}
                           >
-                            {u.role === 'SUPER_ADMIN' ? <Shield className="w-3 h-3" /> : null}
-                            {u.role}
+                            {u.role === 'super_admin' ? <Shield className="w-3 h-3" /> : null}
+                            {u.role === 'super_admin'
+                              ? 'Super Admin'
+                              : u.role === 'teacher'
+                                ? 'Guru'
+                                : 'Siswa'}
                           </span>
                         </td>
                         <td className="px-4 py-3">
@@ -628,26 +636,32 @@ export function UsersTab({ currentAdminId, onNotify }: { currentAdminId: string 
                               <SlidersHorizontal className="w-3.5 h-3.5" />
                             </button>
                             {!isSelf && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const nextRole = u.role === 'SUPER_ADMIN' ? 'USER' : 'SUPER_ADMIN'
+                              <select
+                                aria-label={`Ubah peran ${u.name}`}
+                                value={u.role}
+                                onChange={(e) => {
+                                  const nextRole = e.target.value as
+                                    | 'student'
+                                    | 'teacher'
+                                    | 'super_admin'
+                                  if (nextRole === u.role) return
+                                  const label =
+                                    nextRole === 'super_admin'
+                                      ? 'Super Admin'
+                                      : nextRole === 'teacher'
+                                        ? 'Guru'
+                                        : 'Siswa'
                                   patchUser(
                                     { id: u.id, role: nextRole },
-                                    nextRole === 'SUPER_ADMIN'
-                                      ? `Angkat "${u.name}" (${u.email}) menjadi Super Admin?`
-                                      : `Turunkan role "${u.name}" (${u.email}) menjadi user biasa?`,
+                                    `Ubah peran "${u.name}" (${u.email}) menjadi ${label}?`,
                                   )
                                 }}
-                                title={u.role === 'SUPER_ADMIN' ? 'Turunkan ke USER' : 'Jadikan SUPER_ADMIN'}
-                                className={btnSoft}
+                                className="rounded-lg border border-[#e7cdd2] bg-white px-2 py-1 text-[11px] font-semibold text-[#2b171b] cursor-pointer"
                               >
-                                {u.role === 'SUPER_ADMIN' ? (
-                                  <ShieldOff className="w-3.5 h-3.5" />
-                                ) : (
-                                  <Shield className="w-3.5 h-3.5" />
-                                )}
-                              </button>
+                                <option value="student">Siswa</option>
+                                <option value="teacher">Guru</option>
+                                <option value="super_admin">Super Admin</option>
+                              </select>
                             )}
                             {!isSelf && (
                               <button
@@ -929,6 +943,8 @@ export function CharsTab({
 }: LangTabProps) {
   const confirm = useAdminConfirm()
   const [rows, setRows] = useState<HiraganaCharRow[]>([])
+  const [langPermissions, setLangPermissions] = useState<LanguagePermissions | null>(null)
+  const [requestAccessOpen, setRequestAccessOpen] = useState(false)
   const [langLevels, setLangLevels] = useState<LanguageLevelOption[]>([])
   const [levelsLoaded, setLevelsLoaded] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -974,6 +990,7 @@ export function CharsTab({
     const json = await res.json()
     if (json.ok) {
       setRows(json.data ?? [])
+      if (json.permissions) setLangPermissions(json.permissions)
       setTotal(json.total ?? (json.data?.length ?? 0))
       setTotalPages(json.totalPages ?? 1)
     } else onNotify(json.message || 'Gagal memuat karakter.', true)
@@ -1111,11 +1128,36 @@ export function CharsTab({
             </button>
           ))}
         </div>
-        <button type="button" onClick={openCreateModal} className={btnPrimary}>
-          <Plus className="w-3.5 h-3.5" />
-          Tambah Huruf
-        </button>
+        {!langPermissions || langPermissions.canEditLanguage ? (
+          <button type="button" onClick={openCreateModal} className={btnPrimary}>
+            <Plus className="w-3.5 h-3.5" />
+            Tambah Huruf
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setRequestAccessOpen(true)}
+            className={btnPrimary}
+          >
+            Minta Akses Edit
+          </button>
+        )}
       </div>
+
+      {langPermissions && !langPermissions.canEditLanguage && (
+        <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
+          <span>
+            <strong>Mode Lihat Saja</strong> — Anda belum memiliki izin edit bank huruf pada bahasa ini.
+          </span>
+          <button
+            type="button"
+            onClick={() => setRequestAccessOpen(true)}
+            className="rounded-full bg-[#7d061d] px-3 py-1 text-xs font-semibold text-white hover:bg-[#9e2431] cursor-pointer"
+          >
+            Minta Akses Edit
+          </button>
+        </div>
+      )}
 
       <AdminModal
         open={modalOpen}
@@ -1300,34 +1342,38 @@ export function CharsTab({
                     {r.mnemonic || '—'}
                   </td>
                   <td className="px-4 py-2.5">
-                    <div className="flex justify-end gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingId(r.id)
-                          setForm({
-                            char: r.char,
-                            romaji: r.romaji,
-                            group: r.group,
-                            script: r.script || 'hiragana',
-                            isDakuten: r.isDakuten,
-                            mnemonic: r.mnemonic ?? '',
-                            order: r.order,
-                          })
-                          setModalOpen(true)
-                        }}
-                        className={btnSoft}
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(r)}
-                        className="rounded-xl bg-red-50 px-2.5 py-1.5 text-red-700 hover:bg-red-100 cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                    {!langPermissions || langPermissions.canEditLanguage ? (
+                      <div className="flex justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingId(r.id)
+                            setForm({
+                              char: r.char,
+                              romaji: r.romaji,
+                              group: r.group,
+                              script: r.script || 'hiragana',
+                              isDakuten: r.isDakuten,
+                              mnemonic: r.mnemonic ?? '',
+                              order: r.order,
+                            })
+                            setModalOpen(true)
+                          }}
+                          className={btnSoft}
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(r)}
+                          className="rounded-xl bg-red-50 px-2.5 py-1.5 text-red-700 hover:bg-red-100 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="text-[11px] text-[#8c7170] float-right">Lihat Saja</span>
+                    )}
                   </td>
                 </tr>
               ))
@@ -1349,6 +1395,15 @@ export function CharsTab({
       />
         </>
       )}
+      <RequestAccessModal
+        open={requestAccessOpen}
+        onClose={() => setRequestAccessOpen(false)}
+        languageId={languages.find((l) => l.code === selectedLang)?.id}
+        langCode={selectedLang}
+        languageName={languages.find((l) => l.code === selectedLang)?.name ?? selectedLang.toUpperCase()}
+        defaultScope="full_language"
+        onNotify={onNotify}
+      />
     </div>
   )
 }
@@ -1362,6 +1417,8 @@ export function WordsTab({
 }: LangTabProps) {
   const confirm = useAdminConfirm()
   const [rows, setRows] = useState<HiraganaWordRow[]>([])
+  const [langPermissions, setLangPermissions] = useState<LanguagePermissions | null>(null)
+  const [requestAccessOpen, setRequestAccessOpen] = useState(false)
   const [categories, setCategories] = useState<string[]>([])
   const [q, setQ] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('')
@@ -1410,6 +1467,7 @@ export function WordsTab({
     }
     if (json.ok) {
       setRows(json.data ?? [])
+      if (json.permissions) setLangPermissions(json.permissions)
       setCategories(json.categories ?? [])
       setTotal(json.total ?? (json.data?.length ?? 0))
       setTotalPages(json.totalPages ?? 1)
@@ -1596,21 +1654,46 @@ export function WordsTab({
             </option>
           ))}
         </select>
-        <button
-          type="button"
-          disabled={levelsLoaded && !wordsHasCurriculum}
-          title={
-            levelsLoaded && !wordsHasCurriculum
-              ? 'Atur jenjang Kurikulum bahasa ini terlebih dahulu'
-              : undefined
-          }
-          onClick={openCreateModal}
-          className={btnPrimary}
-        >
-          <Plus className="w-3.5 h-3.5" />
-          Tambah Kosakata
-        </button>
+        {!langPermissions || langPermissions.canEditLanguage ? (
+          <button
+            type="button"
+            disabled={levelsLoaded && !wordsHasCurriculum}
+            title={
+              levelsLoaded && !wordsHasCurriculum
+                ? 'Atur jenjang Kurikulum bahasa ini terlebih dahulu'
+                : undefined
+            }
+            onClick={openCreateModal}
+            className={btnPrimary}
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Tambah Kosakata
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setRequestAccessOpen(true)}
+            className={btnPrimary}
+          >
+            Minta Akses Edit
+          </button>
+        )}
       </div>
+
+      {langPermissions && !langPermissions.canEditLanguage && (
+        <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
+          <span>
+            <strong>Mode Lihat Saja</strong> — Anda belum memiliki izin edit bank kosakata pada bahasa ini.
+          </span>
+          <button
+            type="button"
+            onClick={() => setRequestAccessOpen(true)}
+            className="rounded-full bg-[#7d061d] px-3 py-1 text-xs font-semibold text-white hover:bg-[#9e2431] cursor-pointer"
+          >
+            Minta Akses Edit
+          </button>
+        </div>
+      )}
 
       <AdminModal
         open={modalOpen}
@@ -1860,38 +1943,42 @@ export function WordsTab({
                     </span>
                   </td>
                   <td className="px-4 py-2.5">
-                    <div className="flex justify-end gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingId(r.id)
-                          setCustomCategoryMode(false)
-                          setForm({
-                            word: r.word,
-                            chars: r.chars.join(', '),
-                            romaji: r.romaji,
-                            phonetic: r.phonetic || '',
-                            wordType: r.wordType || '',
-                            meaningId: r.meaningId,
-                            category: r.category,
-                            script: r.script || 'hiragana',
-                            level: r.level ?? 1,
-                            order: r.order,
-                          })
-                          setModalOpen(true)
-                        }}
-                        className={btnSoft}
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(r)}
-                        className="rounded-xl bg-red-50 px-2.5 py-1.5 text-red-700 hover:bg-red-100 cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                    {!langPermissions || langPermissions.canEditLanguage ? (
+                      <div className="flex justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingId(r.id)
+                            setCustomCategoryMode(false)
+                            setForm({
+                              word: r.word,
+                              chars: r.chars.join(', '),
+                              romaji: r.romaji,
+                              phonetic: r.phonetic || '',
+                              wordType: r.wordType || '',
+                              meaningId: r.meaningId,
+                              category: r.category,
+                              script: r.script || 'hiragana',
+                              level: r.level ?? 1,
+                              order: r.order,
+                            })
+                            setModalOpen(true)
+                          }}
+                          className={btnSoft}
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(r)}
+                          className="rounded-xl bg-red-50 px-2.5 py-1.5 text-red-700 hover:bg-red-100 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="text-[11px] text-[#8c7170] float-right">Lihat Saja</span>
+                    )}
                   </td>
                 </tr>
               ))
@@ -1913,6 +2000,15 @@ export function WordsTab({
       />
         </>
       )}
+      <RequestAccessModal
+        open={requestAccessOpen}
+        onClose={() => setRequestAccessOpen(false)}
+        languageId={languages.find((l) => l.code === selectedLang)?.id}
+        langCode={selectedLang}
+        languageName={languages.find((l) => l.code === selectedLang)?.name ?? selectedLang.toUpperCase()}
+        defaultScope="full_language"
+        onNotify={onNotify}
+      />
     </div>
   )
 }
@@ -1927,6 +2023,8 @@ export function LevelsAndStagesTab({
   const confirm = useAdminConfirm()
   const [stages, setStages] = useState<GameStageRow[]>([])
   const [levels, setLevels] = useState<GameLevelRow[]>([])
+  const [langPermissions, setLangPermissions] = useState<LanguagePermissions | null>(null)
+  const [requestAccessOpen, setRequestAccessOpen] = useState(false)
   const [availableGroups, setAvailableGroups] = useState<string[]>([])
   const [availableScripts, setAvailableScripts] = useState<JapaneseScript[]>([])
   const [availableCurriculumLevels, setAvailableCurriculumLevels] = useState<
@@ -1968,6 +2066,7 @@ export function LevelsAndStagesTab({
       fetch(`/api/admin/levels?lang=${encodeURIComponent(selectedLang)}`).then((r) => r.json()),
     ])
     if (sRes.ok) {
+      if (sRes.permissions) setLangPermissions(sRes.permissions)
       const nextStages: GameStageRow[] = sRes.data ?? []
       setStages(nextStages)
       setAvailableGroups(sRes.availableGroups ?? [])
@@ -2113,6 +2212,7 @@ export function LevelsAndStagesTab({
   const groupSet = new Set(availableGroups)
   const activeLangName =
     languages.find((l) => l.code === selectedLang)?.name || selectedLang.toUpperCase()
+  const canEdit = !langPermissions || langPermissions.canEditLanguage
 
   return (
     <div className="space-y-8">
@@ -2122,6 +2222,20 @@ export function LevelsAndStagesTab({
         onSelectLang={onSelectLang}
         onOpenCurriculum={onOpenCurriculum}
       />
+      {!canEdit && (
+        <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
+          <span>
+            <strong>Mode Lihat Saja</strong> — Anda belum memiliki izin untuk mengubah aturan kuis atau stage pada bahasa ini.
+          </span>
+          <button
+            type="button"
+            onClick={() => setRequestAccessOpen(true)}
+            className="rounded-full bg-[#7d061d] px-3 py-1 text-xs font-semibold text-white hover:bg-[#9e2431] cursor-pointer"
+          >
+            Minta Akses Edit
+          </button>
+        </div>
+      )}
       <section className="space-y-3">
         <div>
           <h3 className="text-base font-bold text-[#2b171b]">Konfigurasi Level Utama ({levels.length})</h3>
@@ -2129,6 +2243,7 @@ export function LevelsAndStagesTab({
             Atur jumlah soal, waktu per soal, skor minimal, dan syarat 0 salah — langsung aktif di web &amp; aplikasi mobile.
           </p>
         </div>
+        {canEdit && (
         <form onSubmit={saveLevel} className="rounded-2xl border border-[#f0dce0] bg-white p-4 grid grid-cols-2 sm:grid-cols-6 gap-3 items-end">
           <div>
             <label className="text-[10px] font-bold text-[#6f4e56]">No. Level</label>
@@ -2180,6 +2295,7 @@ export function LevelsAndStagesTab({
             )}
           </div>
         </form>
+        )}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {loading ? (
             <div className="md:col-span-3 rounded-2xl border border-[#f0dce0] bg-white p-6">
@@ -2200,6 +2316,7 @@ export function LevelsAndStagesTab({
                   {l.questionCount} soal • {l.timePerQuestion}s • Min {l.minScore} {l.requireZeroMistakes ? '• 0 salah' : ''}
                 </p>
               </div>
+              {canEdit && (
               <div className="flex justify-end gap-1.5">
                 <button type="button" onClick={() => { setEditingLevelNo(l.level); setLevelForm({ ...l }) }} className={btnSoft}>
                   <Pencil className="w-3.5 h-3.5" /> Edit
@@ -2213,6 +2330,7 @@ export function LevelsAndStagesTab({
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
+              )}
             </div>
             ))
           )}
@@ -2226,6 +2344,7 @@ export function LevelsAndStagesTab({
             Dipakai secara dinamis oleh Level 1 (Tebak Huruf Bertahap) dan stage KotoBlade RPG.
           </p>
         </div>
+        {canEdit && (
         <form onSubmit={saveStage} className="rounded-2xl border border-[#f0dce0] bg-white p-4 space-y-3">
           <div className="grid grid-cols-2 sm:grid-cols-6 gap-3 items-end">
             <div>
@@ -2384,6 +2503,7 @@ export function LevelsAndStagesTab({
             </div>
           </div>
         </form>
+        )}
 
         <div className="overflow-x-auto rounded-2xl border border-[#f0dce0] bg-white">
           <table className="w-full text-left text-xs">
@@ -2459,6 +2579,7 @@ export function LevelsAndStagesTab({
                     </td>
                     <td className="px-4 py-2.5 text-right tabular-nums">{s.questionCount}</td>
                     <td className="px-4 py-2.5">
+                      {canEdit ? (
                       <div className="flex justify-end gap-1">
                         <button
                           type="button"
@@ -2503,6 +2624,9 @@ export function LevelsAndStagesTab({
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
+                      ) : (
+                        <span className="block text-right text-[11px] text-[#8c7170]">Lihat Saja</span>
+                      )}
                     </td>
                   </tr>
                 )
@@ -2512,6 +2636,14 @@ export function LevelsAndStagesTab({
           </table>
         </div>
       </section>
+      <RequestAccessModal
+        open={requestAccessOpen}
+        onClose={() => setRequestAccessOpen(false)}
+        langCode={selectedLang}
+        languageName={activeLangName}
+        defaultScope="full_language"
+        onNotify={onNotify}
+      />
     </div>
   )
 }
@@ -2525,6 +2657,8 @@ export function SentencesTab({
 }: LangTabProps) {
   const confirm = useAdminConfirm()
   const [rows, setRows] = useState<ReadingSentenceRow[]>([])
+  const [langPermissions, setLangPermissions] = useState<LanguagePermissions | null>(null)
+  const [requestAccessOpen, setRequestAccessOpen] = useState(false)
   const [q, setQ] = useState('')
   const [levelFilter, setLevelFilter] = useState('')
   const [scriptFilter, setScriptFilter] = useState('')
@@ -2566,6 +2700,7 @@ export function SentencesTab({
     }
     if (json.ok) {
       setRows(json.data ?? [])
+      if (json.permissions) setLangPermissions(json.permissions)
       setTotal(json.total ?? (json.data?.length ?? 0))
       setTotalPages(json.totalPages ?? 1)
     } else onNotify(json.message || 'Gagal memuat kalimat.', true)
@@ -2691,33 +2826,58 @@ export function SentencesTab({
             </option>
           ))}
         </select>
-        <button
-          type="button"
-          disabled={levelsLoaded && !sentencesHasCurriculum}
-          title={
-            levelsLoaded && !sentencesHasCurriculum
-              ? 'Atur jenjang Kurikulum bahasa ini terlebih dahulu'
-              : undefined
-          }
-          onClick={() => {
-            setEditingId(null)
-            setForm({
-              sentence: '',
-              romaji: '',
-              phonetic: '',
-              meaningId: '',
-              script: (scriptFilter as JapaneseScript) || 'hiragana',
-              level: sentenceLevelOptions[0]?.sortOrder ?? 1,
-              order: total + 1,
-            })
-            setModalOpen(true)
-          }}
-          className={btnPrimary}
-        >
-          <Plus className="w-3.5 h-3.5" />
-          Tambah Kalimat
-        </button>
+        {!langPermissions || langPermissions.canEditLanguage ? (
+          <button
+            type="button"
+            disabled={levelsLoaded && !sentencesHasCurriculum}
+            title={
+              levelsLoaded && !sentencesHasCurriculum
+                ? 'Atur jenjang Kurikulum bahasa ini terlebih dahulu'
+                : undefined
+            }
+            onClick={() => {
+              setEditingId(null)
+              setForm({
+                sentence: '',
+                romaji: '',
+                phonetic: '',
+                meaningId: '',
+                script: (scriptFilter as JapaneseScript) || 'hiragana',
+                level: sentenceLevelOptions[0]?.sortOrder ?? 1,
+                order: total + 1,
+              })
+              setModalOpen(true)
+            }}
+            className={btnPrimary}
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Tambah Kalimat
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setRequestAccessOpen(true)}
+            className={btnPrimary}
+          >
+            Minta Akses Edit
+          </button>
+        )}
       </div>
+
+      {langPermissions && !langPermissions.canEditLanguage && (
+        <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
+          <span>
+            <strong>Mode Lihat Saja</strong> — Anda belum memiliki izin edit bank kalimat baca pada bahasa ini.
+          </span>
+          <button
+            type="button"
+            onClick={() => setRequestAccessOpen(true)}
+            className="rounded-full bg-[#7d061d] px-3 py-1 text-xs font-semibold text-white hover:bg-[#9e2431] cursor-pointer"
+          >
+            Minta Akses Edit
+          </button>
+        </div>
+      )}
 
       <AdminModal
         open={modalOpen}
@@ -2897,10 +3057,14 @@ export function SentencesTab({
                     </td>
                   )}
                   <td className="px-4 py-2.5">
-                    <div className="flex justify-end gap-1.5">
-                      <button type="button" onClick={() => { setEditingId(r.id); setForm({ sentence: r.sentence, romaji: r.romaji, phonetic: r.phonetic || '', meaningId: r.meaningId, script: r.script || 'hiragana', level: r.level, order: r.order }); setModalOpen(true) }} className={btnSoft}><Pencil className="w-3.5 h-3.5" /></button>
-                      <button type="button" onClick={() => handleDelete(r)} className="rounded-xl bg-red-50 px-2.5 py-1.5 text-red-700 hover:bg-red-100 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
-                    </div>
+                    {!langPermissions || langPermissions.canEditLanguage ? (
+                      <div className="flex justify-end gap-1.5">
+                        <button type="button" onClick={() => { setEditingId(r.id); setForm({ sentence: r.sentence, romaji: r.romaji, phonetic: r.phonetic || '', meaningId: r.meaningId, script: r.script || 'hiragana', level: r.level, order: r.order }); setModalOpen(true) }} className={btnSoft}><Pencil className="w-3.5 h-3.5" /></button>
+                        <button type="button" onClick={() => handleDelete(r)} className="rounded-xl bg-red-50 px-2.5 py-1.5 text-red-700 hover:bg-red-100 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
+                      </div>
+                    ) : (
+                      <span className="text-[11px] text-[#8c7170] float-right">Lihat Saja</span>
+                    )}
                   </td>
                 </tr>
               ))
@@ -2922,6 +3086,15 @@ export function SentencesTab({
       />
         </>
       )}
+      <RequestAccessModal
+        open={requestAccessOpen}
+        onClose={() => setRequestAccessOpen(false)}
+        languageId={languages.find((l) => l.code === selectedLang)?.id}
+        langCode={selectedLang}
+        languageName={languages.find((l) => l.code === selectedLang)?.name ?? selectedLang.toUpperCase()}
+        defaultScope="full_language"
+        onNotify={onNotify}
+      />
     </div>
   )
 }

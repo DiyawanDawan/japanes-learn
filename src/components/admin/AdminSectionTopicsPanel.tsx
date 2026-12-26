@@ -54,6 +54,7 @@ export default function AdminSectionTopicsPanel({
   initialTopicId,
   availableSections = [],
   availableTopics = [],
+  canEdit = true,
   onNotify,
   onChanged,
 }: {
@@ -64,6 +65,7 @@ export default function AdminSectionTopicsPanel({
   initialTopicId?: string
   availableSections?: SectionOption[]
   availableTopics?: TopicOption[]
+  canEdit?: boolean
   onNotify: (msg: string, isError?: boolean) => void
   onChanged?: () => void
 }) {
@@ -378,10 +380,12 @@ export default function AdminSectionTopicsPanel({
           </p>
         </div>
 
-        <button type="button" onClick={openCreate} className={btnPrimary}>
-          <Plus className="w-3.5 h-3.5" />
-          Tambah Pembahasan
-        </button>
+        {canEdit && (
+          <button type="button" onClick={openCreate} className={btnPrimary}>
+            <Plus className="w-3.5 h-3.5" />
+            Tambah Pembahasan
+          </button>
+        )}
       </div>
 
       {loading ? (
@@ -392,12 +396,16 @@ export default function AdminSectionTopicsPanel({
             Bagian ini belum punya pembahasan (segmen ring).
           </p>
           <p className="text-xs text-[#584141]">
-            Tambahkan pembahasan pertama agar node ini memiliki sesi belajar dan latihan di aplikasi.
+            {canEdit
+              ? 'Tambahkan pembahasan pertama agar node ini memiliki sesi belajar dan latihan di aplikasi.'
+              : 'Belum ada pembahasan yang ditambahkan oleh pemilik bahasa.'}
           </p>
-          <button type="button" onClick={openCreate} className={btnSoft}>
-            <Plus className="w-3.5 h-3.5" />
-            Tambah Pembahasan Pertama
-          </button>
+          {canEdit && (
+            <button type="button" onClick={openCreate} className={btnSoft}>
+              <Plus className="w-3.5 h-3.5" />
+              Tambah Pembahasan Pertama
+            </button>
+          )}
         </div>
       ) : (
         <div className="space-y-2.5">
@@ -486,60 +494,65 @@ export default function AdminSectionTopicsPanel({
                       className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-[#7d061d] hover:bg-[#fff0ef] cursor-pointer"
                     >
                       <BookOpen className="w-3 h-3" />
-                      {expanded ? 'Tutup Materi' : `Isi Materi (${matCount})`}
+                      {expanded ? 'Tutup Materi' : canEdit ? `Isi Materi (${matCount})` : `Lihat Materi (${matCount})`}
                     </button>
-                    <button
-                      type="button"
-                      disabled={idx === 0}
-                      onClick={() => moveOrder(topic, 'up')}
-                      title="Naikkan urutan"
-                      className="p-1.5 rounded-full text-[#584141] hover:bg-white disabled:opacity-30 cursor-pointer"
-                    >
-                      <ArrowUp className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={idx === topics.length - 1}
-                      onClick={() => moveOrder(topic, 'down')}
-                      title="Turunkan urutan"
-                      className="p-1.5 rounded-full text-[#584141] hover:bg-white disabled:opacity-30 cursor-pointer"
-                    >
-                      <ArrowDown className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => toggleActive(topic)}
-                      title={topic.isActive ? 'Sembunyikan' : 'Tampilkan'}
-                      className="p-1.5 rounded-full text-[#584141] hover:bg-white cursor-pointer"
-                    >
-                      {topic.isActive ? (
-                        <Eye className="w-3.5 h-3.5 text-[#004441]" />
-                      ) : (
-                        <EyeOff className="w-3.5 h-3.5" />
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openEdit(topic)}
-                      title="Edit pembahasan & jenis latihan"
-                      className="p-1.5 rounded-full text-[#584141] hover:bg-white cursor-pointer"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => deleteTopic(topic)}
-                      title="Hapus pembahasan"
-                      className="p-1.5 rounded-full text-[#8f7477] hover:bg-red-50 hover:text-red-700 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    {canEdit && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => moveOrder(topic, 'up')}
+                          title="Naikkan urutan"
+                          className="p-1.5 rounded-full text-[#584141] hover:bg-white disabled:opacity-30 cursor-pointer"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === topics.length - 1}
+                          onClick={() => moveOrder(topic, 'down')}
+                          title="Turunkan urutan"
+                          className="p-1.5 rounded-full text-[#584141] hover:bg-white disabled:opacity-30 cursor-pointer"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => toggleActive(topic)}
+                          title={topic.isActive ? 'Sembunyikan' : 'Tampilkan'}
+                          className="p-1.5 rounded-full text-[#584141] hover:bg-white cursor-pointer"
+                        >
+                          {topic.isActive ? (
+                            <Eye className="w-3.5 h-3.5 text-[#004441]" />
+                          ) : (
+                            <EyeOff className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEdit(topic)}
+                          title="Edit pembahasan & jenis latihan"
+                          className="p-1.5 rounded-full text-[#584141] hover:bg-white cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteTopic(topic)}
+                          title="Hapus pembahasan"
+                          className="p-1.5 rounded-full text-[#8f7477] hover:bg-red-50 hover:text-red-700 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
 
                 {expanded && (
                   <div className="px-4 pb-4 pt-1 space-y-3">
                     {/* Pilihan Cepat Jenis Latihan */}
+                    {canEdit && (
                     <div className="rounded-2xl bg-white/90 px-3.5 py-2.5 space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-[11px] font-bold text-[#251818]">
@@ -622,6 +635,7 @@ export default function AdminSectionTopicsPanel({
                         </div>
                       )}
                     </div>
+                    )}
 
                     <div className="rounded-2xl bg-white p-3.5">
                       <AdminTopicMaterialsPanel
@@ -629,6 +643,7 @@ export default function AdminSectionTopicsPanel({
                         topicTitle={topic.title}
                         languageCode={languageCode}
                         availableTopics={availableTopics}
+                        canEdit={canEdit}
                         onNotify={onNotify}
                         onChanged={() => loadTopics(true)}
                       />

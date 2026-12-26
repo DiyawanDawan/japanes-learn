@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
-import { requireSuperAdmin, verifySameOrigin } from '@/lib/auth'
+import { requirePortalAccess, verifySameOrigin } from '@/lib/auth'
 import { extractLanguageParam, resolveLanguage } from '@/lib/language'
+import { canEditLanguage, forbiddenResponse, getLanguagePermissions } from '@/lib/rbac'
 import prisma from '@/lib/prisma'
 
 const DEFAULT_CONFIG = {
@@ -25,7 +26,7 @@ function parseIdList(value: unknown): string[] {
 }
 
 export async function GET(request: Request) {
-  const auth = await requireSuperAdmin()
+  const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
   try {
@@ -49,9 +50,11 @@ export async function GET(request: Request) {
       }>
     >`SELECT id, "languageId", "enableChooseChar", "enableMatchPairs", "enableDrawChar", "enableArrangeWord", "enableTypeRomaji", "enableArrangeSentence", "focusQuestionCount", "lessonCharCount", "wordQuestionCount", "sentenceQuestionCount", "selectedWordIds", "selectedSentenceIds" FROM "ChallengeConfig" WHERE "languageId" = ${language.id} OR (id = 'default' AND ${language.code} = 'ja') ORDER BY CASE WHEN "languageId" = ${language.id} THEN 0 ELSE 1 END LIMIT 1`
 
+    const permissions = await getLanguagePermissions(auth.user!, language.id)
     return NextResponse.json({
       ok: true,
       language,
+      permissions,
       data: rows[0] ?? { ...DEFAULT_CONFIG, id: `challenge-${language.code}`, languageId: language.id },
     })
   } catch (error: unknown) {
@@ -64,12 +67,15 @@ export async function PUT(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
-  if (!auth.ok) return auth.response
+  const auth = await requirePortalAccess()
+  if (!auth.ok || !auth.user) return auth.response!
 
   try {
     const body = (await request.json()) as Record<string, unknown>
     const language = await resolveLanguage(extractLanguageParam(request, body), { allowInactive: true })
+    if (!(await canEditLanguage(auth.user, language.id))) {
+      return forbiddenResponse('Anda belum memiliki izin untuk mengubah pengaturan challenge bahasa ini.')
+    }
     const configId = language.code === 'ja' ? 'default' : `challenge-${language.code}`
     const enableChooseChar = Boolean(body.enableChooseChar ?? true)
     const enableMatchPairs = Boolean(body.enableMatchPairs ?? true)

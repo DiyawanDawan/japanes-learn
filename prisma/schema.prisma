@@ -9,8 +9,9 @@ datasource db {
 }
 
 enum UserRole {
-  USER
-  SUPER_ADMIN
+  student
+  teacher
+  super_admin
 }
 
 enum OtpPurpose {
@@ -30,6 +31,8 @@ model Language {
   sortOrder    Int                    @default(1) @map("sort_order")
   uiConfig     Json                   @default("{\"enableWritingCanvas\":true,\"enableGojuon\":true,\"enableKotoBlade\":true}") @map("ui_config")
   description  String?
+  createdBy    String?                @map("created_by")
+  creator      User?                  @relation("LanguageCreator", fields: [createdBy], references: [id], onDelete: SetNull)
   createdAt    DateTime               @default(now()) @map("created_at")
   updatedAt    DateTime               @updatedAt @map("updated_at")
 
@@ -54,28 +57,44 @@ model Language {
   studyLogs      StudyLog[]
   userProgress   UserLanguageProgress[]
   questTemplates QuestTemplate[]
+  collaborators  CurriculumCollaborator[]
+  comments       CurriculumComment[]
 
   @@index([isActive, sortOrder])
+  @@index([createdBy])
   @@map("languages")
 }
 
 model User {
-  id               String                 @id @default(cuid())
-  name             String
-  email            String                 @unique
-  passwordHash     String
-  role             UserRole               @default(USER)
-  isVerified       Boolean                @default(false)
-  verifiedAt       DateTime?
-  progress         PlayerProgress?
-  languageProgress UserLanguageProgress[]
-  questProgress    UserQuestProgress[]
-  otps             EmailOtp[]
-  studyLogs        StudyLog[]
-  examAttempts     UserLevelExamAttempt[]
-  topicProgress    UserTopicProgress[]
-  createdAt        DateTime               @default(now())
-  updatedAt        DateTime               @updatedAt
+  id                     String                   @id @default(cuid())
+  name                   String
+  email                  String                   @unique
+  passwordHash           String
+  role                   UserRole                 @default(student)
+  isVerified             Boolean                  @default(false)
+  verifiedAt             DateTime?
+  progress               PlayerProgress?
+  languageProgress       UserLanguageProgress[]
+  questProgress          UserQuestProgress[]
+  otps                   EmailOtp[]
+  studyLogs              StudyLog[]
+  examAttempts           UserLevelExamAttempt[]
+  topicProgress          UserTopicProgress[]
+  createdLanguages       Language[]               @relation("LanguageCreator")
+  createdLevels          LanguageLevel[]          @relation("LevelCreator")
+  createdUnits           CurriculumUnit[]         @relation("UnitCreator")
+  createdSections        UnitSection[]            @relation("SectionCreator")
+  createdTopics          SectionTopic[]           @relation("TopicCreator")
+  createdMaterials       TopicMaterial[]          @relation("MaterialCreator")
+  ownedCollaborations    CurriculumCollaborator[] @relation("CollaborationOwner")
+  collaborations         CurriculumCollaborator[] @relation("CollaboratorUser")
+  sentInvitations        CurriculumCollaborator[] @relation("CollaborationInviter")
+  authoredComments       CurriculumComment[]      @relation("CommentAuthor")
+  resolvedComments       CurriculumComment[]      @relation("CommentResolver")
+  notifications          Notification[]           @relation("NotificationRecipient")
+  triggeredNotifications Notification[]           @relation("NotificationActor")
+  createdAt              DateTime                 @default(now())
+  updatedAt              DateTime                 @updatedAt
 }
 
 model EmailOtp {
@@ -469,6 +488,8 @@ model LanguageLevel {
   requireExam     Boolean                @default(true) @map("require_exam")
   sortOrder       Int                    @default(1) @map("sort_order")
   isActive        Boolean                @default(true) @map("is_active")
+  createdBy       String?                @map("created_by")
+  creator         User?                  @relation("LevelCreator", fields: [createdBy], references: [id], onDelete: SetNull)
   units           CurriculumUnit[]
   unitItems       LearningUnitItem[]
   stages          GameStage[]
@@ -480,6 +501,7 @@ model LanguageLevel {
 
   @@unique([languageId, code])
   @@index([languageId, isActive, sortOrder])
+  @@index([createdBy])
   @@map("language_levels")
 }
 
@@ -500,6 +522,8 @@ model CurriculumUnit {
   sequentialLock Boolean            @default(true) @map("sequential_lock")
   sortOrder      Int                @default(1) @map("sort_order")
   isActive       Boolean            @default(true) @map("is_active")
+  createdBy      String?            @map("created_by")
+  creator        User?              @relation("UnitCreator", fields: [createdBy], references: [id], onDelete: SetNull)
   sections       UnitSection[]
   items          LearningUnitItem[]
   stages         GameStage[]
@@ -508,6 +532,7 @@ model CurriculumUnit {
 
   @@index([levelId, isActive, sortOrder])
   @@index([languageId, sortOrder])
+  @@index([createdBy])
   @@map("curriculum_units")
 }
 
@@ -578,12 +603,15 @@ model UnitSection {
   sequentialLock Boolean        @default(true) @map("sequential_lock")
   sortOrder      Int            @default(1) @map("sort_order")
   isActive       Boolean        @default(true) @map("is_active")
+  createdBy      String?        @map("created_by")
+  creator        User?          @relation("SectionCreator", fields: [createdBy], references: [id], onDelete: SetNull)
   topics         SectionTopic[]
   createdAt      DateTime       @default(now()) @map("created_at")
   updatedAt      DateTime       @updatedAt @map("updated_at")
 
   @@index([unitId, isActive, sortOrder])
   @@index([languageId, sortOrder])
+  @@index([createdBy])
   @@map("unit_sections")
 }
 
@@ -599,6 +627,8 @@ model SectionTopic {
   xpReward      Int                 @default(20) @map("xp_reward")
   sortOrder     Int                 @default(1) @map("sort_order")
   isActive      Boolean             @default(true) @map("is_active")
+  createdBy     String?             @map("created_by")
+  creator       User?               @relation("TopicCreator", fields: [createdBy], references: [id], onDelete: SetNull)
   materials     TopicMaterial[]
   progressRows  UserTopicProgress[]
   createdAt     DateTime            @default(now()) @map("created_at")
@@ -606,6 +636,7 @@ model SectionTopic {
 
   @@index([sectionId, isActive, sortOrder])
   @@index([languageId, sortOrder])
+  @@index([createdBy])
   @@map("section_topics")
 }
 
@@ -623,11 +654,14 @@ model TopicMaterial {
   audioText   String?      @map("audio_text")
   sortOrder   Int          @default(1) @map("sort_order")
   isActive    Boolean      @default(true) @map("is_active")
+  createdBy   String?      @map("created_by")
+  creator     User?        @relation("MaterialCreator", fields: [createdBy], references: [id], onDelete: SetNull)
   createdAt   DateTime     @default(now()) @map("created_at")
   updatedAt   DateTime     @updatedAt @map("updated_at")
 
   @@index([topicId, isActive, sortOrder])
   @@index([languageId, isActive])
+  @@index([createdBy])
   @@map("topic_materials")
 }
 
@@ -650,4 +684,72 @@ model UserTopicProgress {
   @@unique([playerKey, topicId])
   @@index([playerKey, languageId, isCompleted])
   @@map("user_topic_progress")
+}
+
+model CurriculumCollaborator {
+  id                 String   @id @default(cuid())
+  languageId         String   @map("language_id")
+  language           Language @relation(fields: [languageId], references: [id], onDelete: Cascade)
+  ownerId            String   @map("owner_id")
+  owner              User     @relation("CollaborationOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  collaboratorUserId String   @map("collaborator_user_id")
+  collaborator       User     @relation("CollaboratorUser", fields: [collaboratorUserId], references: [id], onDelete: Cascade)
+  accessScope        String   @default("unit") @map("access_scope")
+  scopeTargetId      String?  @map("scope_target_id")
+  canEdit            Boolean  @default(true) @map("can_edit")
+  invitedBy          String   @map("invited_by")
+  inviter            User     @relation("CollaborationInviter", fields: [invitedBy], references: [id], onDelete: Cascade)
+  status             String   @default("pending")
+  requestNote        String?  @map("request_note")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  @@index([collaboratorUserId, status, languageId])
+  @@index([ownerId, languageId])
+  @@map("curriculum_collaborators")
+}
+
+model CurriculumComment {
+  id          String    @id @default(cuid())
+  languageId  String    @map("language_id")
+  language    Language  @relation(fields: [languageId], references: [id], onDelete: Cascade)
+  targetType  String    @map("target_type")
+  targetId    String    @map("target_id")
+  authorId    String    @map("author_id")
+  author      User      @relation("CommentAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  commentType     String    @default("saran") @map("comment_type")
+  content         String
+  highlightedText String?   @map("highlighted_text")
+  sourceUrl       String?   @map("source_url")
+  status          String    @default("open")
+  resolvedBy  String?   @map("resolved_by")
+  resolver    User?     @relation("CommentResolver", fields: [resolvedBy], references: [id], onDelete: SetNull)
+  resolvedAt  DateTime? @map("resolved_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  @@index([languageId, status, createdAt(sort: Desc)])
+  @@index([targetType, targetId])
+  @@index([authorId, status])
+  @@map("curriculum_comments")
+}
+
+model Notification {
+  id              String    @id @default(cuid())
+  recipientUserId String    @map("recipient_user_id")
+  recipient       User      @relation("NotificationRecipient", fields: [recipientUserId], references: [id], onDelete: Cascade)
+  actorUserId     String?   @map("actor_user_id")
+  actor           User?     @relation("NotificationActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  type            String
+  title           String
+  message         String
+  targetType      String?   @map("target_type")
+  targetId        String?   @map("target_id")
+  actionHref      String?   @map("action_href")
+  isRead          Boolean   @default(false) @map("is_read")
+  readAt          DateTime? @map("read_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  @@index([recipientUserId, isRead, createdAt(sort: Desc)])
+  @@map("notifications")
 }

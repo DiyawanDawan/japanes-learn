@@ -22,6 +22,8 @@ import {
   WordsTab,
 } from './AdminContentTabs'
 import AdminChallengeTab from './AdminChallengeTab'
+import AdminCollaboratorsTab from './AdminCollaboratorsTab'
+import AdminCommentsPanel from './AdminCommentsPanel'
 import { useAdminConfirm } from './AdminConfirmDialog'
 import AdminCurriculumTab from './AdminCurriculumTab'
 import AdminLanguagesTab from './AdminLanguagesTab'
@@ -749,6 +751,8 @@ export default function AdminDashboard() {
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login')
+  const [registerName, setRegisterName] = useState('')
   const [loginEmail, setLoginEmail] = useState('')
   const [loginPassword, setLoginPassword] = useState('')
   const [loginLoading, setLoginLoading] = useState(false)
@@ -814,14 +818,14 @@ export default function AdminDashboard() {
       const json = await res.json()
       if (json.ok && json.user) {
         setAdminUser(json.user)
-        if (json.user.role === 'SUPER_ADMIN') {
+        if (json.user.role === 'super_admin' || json.user.role === 'teacher') {
           clientCachedAdminUser = json.user
           setDeniedMessage('')
           setAuthLoading(false)
           void loadOverview()
         } else {
           clientCachedAdminUser = null
-          setDeniedMessage('Akun Anda bukan Super Admin.')
+          setDeniedMessage('Portal ini khusus untuk Guru dan Pengelola Kurikulum.')
         }
       } else {
         clientCachedAdminUser = null
@@ -859,6 +863,35 @@ export default function AdminDashboard() {
     }
   }
 
+  const handleRegisterTeacher = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setLoginError('')
+    setLoginLoading(true)
+    try {
+      const res = await fetch('/api/auth/register-teacher', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: registerName,
+          email: loginEmail,
+          password: loginPassword,
+        }),
+      })
+      const json = await res.json()
+      if (!res.ok || !json.ok) {
+        setLoginError(json.message || 'Gagal mendaftar sebagai Guru.')
+      } else {
+        setRegisterName('')
+        setLoginPassword('')
+        await checkSession()
+      }
+    } catch {
+      setLoginError('Gagal terhubung ke server.')
+    } finally {
+      setLoginLoading(false)
+    }
+  }
+
   const handleLogout = async () => {
     await fetch('/api/auth/logout', { method: 'POST' })
     clientCachedAdminUser = null
@@ -879,7 +912,10 @@ export default function AdminDashboard() {
     )
   }
 
-  if (!adminUser || adminUser.role !== 'SUPER_ADMIN' || deniedMessage) {
+  const hasPortalRole =
+    adminUser?.role === 'super_admin' || adminUser?.role === 'teacher'
+
+  if (!adminUser || !hasPortalRole || deniedMessage) {
     return (
       <div className="min-h-screen bg-washi flex items-center justify-center p-4">
         <div className="w-full max-w-md rounded-3xl bg-[#fffafb] p-7 shadow-[0_24px_60px_-20px_rgba(74,18,25,0.28)] border border-[#f0dce0] space-y-5">
@@ -891,18 +927,18 @@ export default function AdminDashboard() {
               <p className="text-[11px] font-bold uppercase tracking-widest text-[#9e2431]">
                 ひらがな道場 • Panel Kontrol
               </p>
-              <h1 className="text-xl font-bold text-[#2b171b]">Dashboard Super Admin</h1>
+              <h1 className="text-xl font-bold text-[#2b171b]">Portal Guru &amp; Admin</h1>
             </div>
           </div>
 
-          {adminUser && adminUser.role !== 'SUPER_ADMIN' ? (
+          {adminUser && !hasPortalRole ? (
             <div className="space-y-4">
               <div className="rounded-2xl bg-red-50 border border-red-200 p-4 text-xs text-red-800 space-y-1">
-                <p className="font-bold">Akses Ditolak (403)</p>
+                <p className="font-bold">Akses Terbatas</p>
                 <p>
-                  Anda masuk sebagai <strong>{adminUser.email}</strong> dengan role{' '}
-                  <strong>{adminUser.role}</strong>. Hanya akun <strong>SUPER_ADMIN</strong> yang
-                  dapat mengakses dashboard ini.
+                  Anda masuk sebagai <strong>{adminUser.email}</strong> (Siswa). Portal ini khusus
+                  untuk <strong>Guru</strong> dan <strong>Super Admin</strong>. Silakan kembali ke
+                  halaman belajar atau masuk dengan akun Guru/Admin.
                 </p>
               </div>
               <div className="flex gap-2">
@@ -923,47 +959,111 @@ export default function AdminDashboard() {
               </div>
             </div>
           ) : (
-            <form onSubmit={handleLogin} className="space-y-3.5">
-              {loginError ? (
-                <p className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
-                  {loginError}
-                </p>
-              ) : null}
-              <div>
-                <label className="text-xs font-bold text-[#6f4e56]">Email Super Admin</label>
-                <input
-                  type="email"
-                  required
-                  value={loginEmail}
-                  onChange={(e) => setLoginEmail(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-[#e7cdd2] bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#9e2431]"
-                />
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 rounded-2xl bg-[#f9eaed] p-1 text-xs font-bold">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('login')
+                    setLoginError('')
+                  }}
+                  className={`rounded-xl py-2 transition cursor-pointer ${
+                    authMode === 'login'
+                      ? 'bg-[#7d061d] text-white shadow-xs'
+                      : 'text-[#584141] hover:text-[#251818]'
+                  }`}
+                >
+                  Masuk
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('register')
+                    setLoginError('')
+                  }}
+                  className={`rounded-xl py-2 transition cursor-pointer ${
+                    authMode === 'register'
+                      ? 'bg-[#7d061d] text-white shadow-xs'
+                      : 'text-[#584141] hover:text-[#251818]'
+                  }`}
+                >
+                  Daftar sebagai Guru
+                </button>
               </div>
-              <div>
-                <label className="text-xs font-bold text-[#6f4e56]">Password</label>
-                <input
-                  type="password"
-                  required
-                  value={loginPassword}
-                  onChange={(e) => setLoginPassword(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-[#e7cdd2] bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#9e2431]"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={loginLoading}
-                className="w-full rounded-xl bg-[#9e2431] py-2.5 text-sm font-bold text-white hover:bg-[#821c27] disabled:opacity-50 cursor-pointer"
+
+              <form
+                onSubmit={authMode === 'login' ? handleLogin : handleRegisterTeacher}
+                className="space-y-3.5"
               >
-                {loginLoading ? 'Memproses...' : 'Masuk ke Super Admin'}
-              </button>
-              <Link
-                href="/"
-                className="flex items-center justify-center gap-1.5 text-xs font-semibold text-[#6f4e56] hover:text-[#9e2431]"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                Kembali ke AwanNippon
-              </Link>
-            </form>
+                {loginError ? (
+                  <p className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
+                    {loginError}
+                  </p>
+                ) : null}
+                {authMode === 'register' && (
+                  <div>
+                    <label className="text-xs font-bold text-[#6f4e56]">Nama Lengkap Guru</label>
+                    <input
+                      type="text"
+                      required
+                      minLength={2}
+                      placeholder="misal: Guru Hamdai"
+                      value={registerName}
+                      onChange={(e) => setRegisterName(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-[#e7cdd2] bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#9e2431]"
+                    />
+                  </div>
+                )}
+                <div>
+                  <label className="text-xs font-bold text-[#6f4e56]">
+                    {authMode === 'login' ? 'Email Guru / Super Admin' : 'Email Guru'}
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    placeholder="guru@awannippon.test"
+                    value={loginEmail}
+                    onChange={(e) => setLoginEmail(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-[#e7cdd2] bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#9e2431]"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-[#6f4e56]">Password</label>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    placeholder="Minimal 6 karakter"
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-[#e7cdd2] bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#9e2431]"
+                  />
+                </div>
+                {authMode === 'register' && (
+                  <p className="text-[11px] text-[#6f4e56]">
+                    Akun Guru akan langsung aktif dan dapat membuat bahasa, menyusun kurikulum, serta berkolaborasi di Portal Guru.
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  disabled={loginLoading}
+                  className="w-full rounded-xl bg-[#7d061d] py-2.5 text-sm font-bold text-white hover:bg-[#9e2431] disabled:opacity-50 cursor-pointer"
+                >
+                  {loginLoading
+                    ? 'Memproses...'
+                    : authMode === 'login'
+                      ? 'Masuk ke Portal Guru & Admin'
+                      : 'Daftar & Masuk sebagai Guru'}
+                </button>
+                <Link
+                  href="/"
+                  className="flex items-center justify-center gap-1.5 text-xs font-semibold text-[#6f4e56] hover:text-[#9e2431]"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  Kembali ke AwanNippon
+                </Link>
+              </form>
+            </div>
           )}
         </div>
       </div>
@@ -1004,9 +1104,15 @@ export default function AdminDashboard() {
         title={activeTabInfo?.label ?? 'Ringkasan'}
         subtitle={activeTabInfo?.hint}
         hidePageHeader={
-          tab === 'units' || tab === 'games' || tab === 'curriculum' || tab === 'quests'
+          tab === 'units' ||
+          tab === 'games' ||
+          tab === 'curriculum' ||
+          tab === 'quests' ||
+          tab === 'collaborators' ||
+          tab === 'comments'
         }
         adminEmail={adminUser.email}
+        userRole={adminUser.role}
         languages={languages}
         selectedLang={selectedLang}
         onSelectLang={handleSelectLang}
@@ -1243,6 +1349,24 @@ export default function AdminDashboard() {
               onNotify={notify}
             />
           )}
+          {tab === 'collaborators' && (
+            <AdminCollaboratorsTab
+              key={`collab-${selectedLang}`}
+              languages={languages}
+              selectedLang={selectedLang}
+              onSelectLang={handleSelectLang}
+              onNotify={notify}
+            />
+          )}
+          {tab === 'comments' && (
+            <AdminCommentsPanel
+              key={`comments-${selectedLang}`}
+              languages={languages}
+              selectedLang={selectedLang}
+              onSelectLang={handleSelectLang}
+              onNotify={notify}
+            />
+          )}
           {tab === 'games' && (
             <AdminUnitsTab
               key={`game-${selectedLang}`}
@@ -1254,7 +1378,14 @@ export default function AdminDashboard() {
             />
           )}
           {tab === 'quests' && <AdminQuestsTab languages={languages} onNotify={notify} />}
-          {tab === 'users' && <UsersTab currentAdminId={adminUser.id} onNotify={notify} />}
+          {tab === 'users' &&
+            (adminUser.role === 'super_admin' ? (
+              <UsersTab currentAdminId={adminUser.id} onNotify={notify} />
+            ) : (
+              <div className="rounded-3xl bg-white p-8 text-center text-xs text-[#584141] shadow-sm">
+                Menu Pengguna &amp; Progres hanya tersedia untuk Super Admin.
+              </div>
+            ))}
           {tab === 'chars' && (
             <CharsTab
               key={`chars-${selectedLang}`}
@@ -1304,8 +1435,22 @@ export default function AdminDashboard() {
               onNotify={notify}
             />
           )}
-          {tab === 'donation' && <DonationTab onNotify={notify} />}
-          {tab === 'logs' && <LogsAndOtpTab onNotify={notify} languages={languages} />}
+          {tab === 'donation' &&
+            (adminUser.role === 'super_admin' ? (
+              <DonationTab onNotify={notify} />
+            ) : (
+              <div className="rounded-3xl bg-white p-8 text-center text-xs text-[#584141] shadow-sm">
+                Menu Donasi hanya tersedia untuk Super Admin.
+              </div>
+            ))}
+          {tab === 'logs' &&
+            (adminUser.role === 'super_admin' ? (
+              <LogsAndOtpTab onNotify={notify} languages={languages} />
+            ) : (
+              <div className="rounded-3xl bg-white p-8 text-center text-xs text-[#584141] shadow-sm">
+                Menu Log &amp; OTP hanya tersedia untuk Super Admin.
+              </div>
+            ))}
       </AdminShell>
     </>
   )

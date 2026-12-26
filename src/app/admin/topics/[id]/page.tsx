@@ -8,6 +8,7 @@ import {
   CheckSquare,
   ListChecks,
   Lock,
+  MessageSquarePlus,
   Pencil,
   Plus,
   Save,
@@ -19,6 +20,8 @@ import {
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { RequestAccessModal } from '@/components/admin/AdminCollaboratorsTab'
+import { CommentQuickModal } from '@/components/admin/AdminCommentsPanel'
 import { useAdminConfirm } from '@/components/admin/AdminConfirmDialog'
 import AdminShell from '@/components/admin/AdminShell'
 import JapanLoading from '@/components/admin/JapanLoading'
@@ -130,6 +133,9 @@ export default function AdminTopicMaterialsBuilderPage() {
   const [savingBulk, setSavingBulk] = useState(false)
   const [savingManual, setSavingManual] = useState(false)
   const [topic, setTopic] = useState<TopicDetailRow | null>(null)
+  const [canEditTopic, setCanEditTopic] = useState(true)
+  const [commentOpen, setCommentOpen] = useState(false)
+  const [requestAccessOpen, setRequestAccessOpen] = useState(false)
   const [languages, setLanguages] = useState<LanguageRow[]>([])
   const [languageLevels, setLanguageLevels] = useState<LanguageLevelOption[]>([])
 
@@ -230,6 +236,9 @@ export default function AdminTopicMaterialsBuilderPage() {
 
       const loadedTopic: TopicDetailRow = topicRes.data
       setTopic(loadedTopic)
+      if (typeof topicRes.canEditTopic === 'boolean') {
+        setCanEditTopic(topicRes.canEditTopic)
+      }
       const langCode = encodeURIComponent((loadedTopic.language?.code || 'ja').toLowerCase())
 
       const [charsRes, wordsRes, sentRes, levelsRes] = await Promise.all([
@@ -954,7 +963,7 @@ export default function AdminTopicMaterialsBuilderPage() {
             <ArrowLeft className="w-3.5 h-3.5" />
             Kembali ke Detail Materi
           </Link>
-          {candidateItems.length > 0 && (
+          {canEditTopic && candidateItems.length > 0 && (
             <button
               type="button"
               disabled={savingBulk}
@@ -994,6 +1003,94 @@ export default function AdminTopicMaterialsBuilderPage() {
             <ArrowLeft className="w-3.5 h-3.5" />
             Kembali ke Detail Materi
           </Link>
+        </div>
+      ) : !canEditTopic ? (
+        <div className="space-y-5">
+          <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
+            <span>
+              <strong>Mode Lihat Saja</strong> — Anda tidak memiliki izin edit pada pembahasan ini.
+              Anda tetap dapat memblok teks untuk memberi catatan atau meminta akses edit.
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setRequestAccessOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#7d061d] px-3 py-1 text-xs font-semibold text-white hover:bg-[#9e2431] cursor-pointer"
+              >
+                Minta Akses Edit
+              </button>
+              <button
+                type="button"
+                onClick={() => setCommentOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-xs font-semibold text-[#7d061d] border border-amber-200 hover:bg-[#fff0ef] cursor-pointer"
+              >
+                <MessageSquarePlus className="w-3.5 h-3.5" />
+                Beri Komentar / Saran
+              </button>
+            </div>
+          </div>
+
+          <section className="rounded-3xl bg-white p-5 shadow-sm space-y-3">
+            <h2 className="text-sm font-bold text-[#251818]">Jenis Latihan Aktif</h2>
+            <div className="flex flex-wrap gap-1.5">
+              {(topic.exerciseTypes ?? []).map((key) => (
+                <span
+                  key={key}
+                  className="rounded-full bg-[#faf3f4] px-3 py-1 text-xs font-semibold text-[#584141]"
+                >
+                  {formatExerciseLabel(key)}
+                </span>
+              ))}
+            </div>
+          </section>
+
+          <section className="rounded-3xl bg-white p-5 shadow-sm space-y-3">
+            <h2 className="text-sm font-bold text-[#251818]">
+              Materi Terpasang ({topic.materials.length})
+            </h2>
+            {topic.materials.length === 0 ? (
+              <p className="text-xs text-[#584141]">Belum ada materi pada pembahasan ini.</p>
+            ) : (
+              <div className="divide-y divide-[#f3e5e7]">
+                {topic.materials.map((m, idx) => (
+                  <div key={m.id} className="py-3 space-y-0.5">
+                    <p className="text-sm font-bold text-[#251818]">
+                      {idx + 1}. {m.expression}{' '}
+                      {m.reading && (
+                        <span className="text-xs font-semibold text-[#7d061d]">({m.reading})</span>
+                      )}
+                    </p>
+                    <p className="text-xs text-[#584141]">{m.meaning}</p>
+                    {m.exampleNote && (
+                      <p className="text-[11px] text-[#8c7170]">{m.exampleNote}</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <CommentQuickModal
+            open={commentOpen}
+            onClose={() => setCommentOpen(false)}
+            languageId={topic.language?.id ?? topic.languageId}
+            langCode={langCode}
+            targetType="topic"
+            targetId={topic.id}
+            targetLabel={topic.title}
+            onNotify={notify}
+          />
+          <RequestAccessModal
+            open={requestAccessOpen}
+            onClose={() => setRequestAccessOpen(false)}
+            languageId={topic.language?.id ?? topic.languageId}
+            langCode={langCode}
+            languageName={topic.language?.name ?? langCode.toUpperCase()}
+            defaultScope="topic"
+            defaultTargetId={topic.id}
+            defaultTargetLabel={topic.title}
+            onNotify={notify}
+          />
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
