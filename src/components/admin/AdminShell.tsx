@@ -13,7 +13,6 @@ import {
   LogOut,
   Menu,
   RefreshCw,
-  Shield,
   X,
 } from 'lucide-react'
 import Link from 'next/link'
@@ -320,9 +319,12 @@ export default function AdminShell({
               {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
             </button>
             <Link href="/admin" className="flex items-center gap-3 min-w-0">
-              <span className="w-10 h-10 rounded-xl bg-[#7d061d] text-white flex items-center justify-center shrink-0">
-                <Shield className="w-5 h-5" />
-              </span>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/logo_awannippon.jpeg"
+                alt="Logo AwanNippon"
+                className="w-10 h-10 rounded-xl object-cover border border-[#f0dce0] bg-white shrink-0"
+              />
               <div className="min-w-0 leading-tight">
                 <p className="text-[15px] font-bold text-[#7d061d] truncate">
                   {effectiveRole === 'teacher' ? 'Portal Guru AwanNippon' : 'AwanNippon Admin'}
@@ -680,11 +682,14 @@ export default function AdminShell({
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-9 h-9 rounded-xl bg-[#7d061d] text-white flex items-center justify-center shrink-0">
-                  <Shield className="w-5 h-5" />
-                </span>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/images/logo_awannippon.jpeg"
+                  alt="Logo AwanNippon"
+                  className="w-9 h-9 rounded-xl object-cover border border-[#f0dce0] bg-white shrink-0"
+                />
                 <p className="text-sm font-bold text-[#7d061d] truncate">
-                  AwanNippon Admin
+                  {effectiveRole === 'teacher' ? 'Portal Guru AwanNippon' : 'AwanNippon Admin'}
                 </p>
               </div>
               <button
