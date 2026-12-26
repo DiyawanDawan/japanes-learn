@@ -770,6 +770,7 @@ export default function AdminDashboard() {
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href)
       url.searchParams.set('tab', nextTab)
+      url.searchParams.delete('commentId')
       window.history.replaceState({}, '', url.toString())
     }
   }, [])

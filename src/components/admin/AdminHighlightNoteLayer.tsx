@@ -61,7 +61,7 @@ function doesSourceUrlMatchCurrentPage(
     if (parsed.pathname !== pathname) return false
     if (pathname === '/admin') {
       const noteTab = parsed.searchParams.get('tab') || ''
-      if (!noteTab) return activeTab === 'overview' || !activeTab
+      if (!noteTab) return true
       return noteTab === activeTab
     }
     return true
@@ -308,6 +308,7 @@ export default function AdminHighlightNoteLayer({
   const [resolving, setResolving] = useState(false)
   const popoverRef = useRef<HTMLDivElement | null>(null)
   const noteCardRef = useRef<HTMLDivElement | null>(null)
+  const mutatingDomRef = useRef(false)
 
   const showFeedback = useCallback((msg: string, isError = false) => {
     setFeedback({ msg, isError })
@@ -497,19 +498,27 @@ export default function AdminHighlightNoteLayer({
 
     let tries = 0
     const renderAll = () => {
-      clearHighlightMarks()
+      if (mutatingDomRef.current) return false
+      mutatingDomRef.current = true
       let focusedMark: HTMLElement | null = null
       let matchedAny = false
-      for (const note of notesToRender) {
-        const isFocused = focusedComment?.id === note.id
-        const mark = applyHighlightForNote(note, isFocused, selectAndFocusNote)
-        if (mark) {
-          matchedAny = true
-          if (isFocused) focusedMark = mark
+      try {
+        clearHighlightMarks()
+        for (const note of notesToRender) {
+          const isFocused = focusedComment?.id === note.id
+          const mark = applyHighlightForNote(note, isFocused, selectAndFocusNote)
+          if (mark) {
+            matchedAny = true
+            if (isFocused) focusedMark = mark
+          }
         }
+      } finally {
+        mutatingDomRef.current = false
       }
       if (focusedMark) {
-        focusedMark.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        if (tries === 0) {
+          focusedMark.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        }
         window.setTimeout(() => recalcAnchorPosition(focusedComment?.id), 60)
         window.setTimeout(() => recalcAnchorPosition(focusedComment?.id), 360)
       } else if (focusedComment) {
@@ -518,14 +527,48 @@ export default function AdminHighlightNoteLayer({
       return focusedComment ? Boolean(focusedMark) : matchedAny
     }
 
+    let retryTimer: number | null = null
     if (!renderAll()) {
-      const timer = window.setInterval(() => {
+      retryTimer = window.setInterval(() => {
         tries += 1
         if (renderAll() || tries >= 12) {
-          window.clearInterval(timer)
+          if (retryTimer !== null) {
+            window.clearInterval(retryTimer)
+            retryTimer = null
+          }
         }
       }, 350)
-      return () => window.clearInterval(timer)
+    }
+
+    // Re-apply marks & pins when async tab or sub-tab DOM updates finish inside <main>
+    const mainEl = document.querySelector('main')
+    let debounceTimer: number | null = null
+    const observer = mainEl
+      ? new MutationObserver(() => {
+          if (mutatingDomRef.current) return
+          if (debounceTimer !== null) window.clearTimeout(debounceTimer)
+          debounceTimer = window.setTimeout(() => {
+            if (!mutatingDomRef.current) {
+              tries = 1 // skip redundant scrollIntoView on background DOM refreshes
+              renderAll()
+            }
+          }, 250)
+        })
+      : null
+    if (mainEl && observer) {
+      observer.observe(mainEl, { childList: true, subtree: true })
+    }
+
+    return () => {
+      if (retryTimer !== null) window.clearInterval(retryTimer)
+      if (debounceTimer !== null) window.clearTimeout(debounceTimer)
+      observer?.disconnect()
+      mutatingDomRef.current = true
+      try {
+        clearHighlightMarks()
+      } finally {
+        mutatingDomRef.current = false
+      }
     }
   }, [pageNotes, focusedComment, pathname, activeTab, selectAndFocusNote, recalcAnchorPosition])
 
