@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ExternalLink,
   Globe,
+  IdCard,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -621,6 +622,14 @@ export default function AdminShell({
                       </div>
                     </div>
                   )}
+                  <Link
+                    href="/admin/profile"
+                    onClick={() => setProfileOpen(false)}
+                    className="flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold text-[#7d061d] bg-[#fff0ef]/70 hover:bg-[#ffe9e8]"
+                  >
+                    <IdCard className="w-3.5 h-3.5" />
+                    Pengaturan &amp; Kartu ID Saya
+                  </Link>
                   <Link
                     href="/admin?tab=overview"
                     onClick={() => setProfileOpen(false)}

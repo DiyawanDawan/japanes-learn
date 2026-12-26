@@ -26,6 +26,11 @@ export async function GET(
         isVerified: boolean
         avatar_url: string | null
         member_code: string | null
+        country: string | null
+        province: string | null
+        city: string | null
+        teaching_subjects: string[] | null
+        active_languages: string[] | null
         createdAt: Date
         activeLanguageCode: string | null
         unlockedLevel: number | null
@@ -38,6 +43,11 @@ export async function GET(
         u."isVerified",
         u.avatar_url,
         u.member_code,
+        u.country,
+        u.province,
+        u.city,
+        u.teaching_subjects,
+        u.active_languages,
         u."createdAt",
         p."activeLanguageCode",
         p."unlockedLevel"
@@ -60,6 +70,11 @@ export async function GET(
           u."isVerified",
           u.avatar_url,
           u.member_code,
+          u.country,
+          u.province,
+          u.city,
+          u.teaching_subjects,
+          u.active_languages,
           u."createdAt",
           p."activeLanguageCode",
           p."unlockedLevel"
@@ -99,6 +114,11 @@ export async function GET(
         languageName: lang?.name ?? 'Bahasa Jepang',
         languageNativeName: lang?.nativeName ?? '日本語',
         unlockedLevel: row.unlockedLevel ?? 1,
+        country: row.country,
+        province: row.province,
+        city: row.city,
+        activeLanguages: Array.isArray(row.active_languages) ? row.active_languages : [],
+        teachingSubjects: Array.isArray(row.teaching_subjects) ? row.teaching_subjects : [],
         joinedAt: row.createdAt.toISOString(),
       },
     })

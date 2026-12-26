@@ -73,6 +73,11 @@ model User {
   role                   UserRole                 @default(student)
   avatarUrl              String?                  @map("avatar_url")
   memberCode             String?                  @unique @map("member_code")
+  country                String?
+  province               String?
+  city                   String?
+  teachingSubjects       String[]                 @default([]) @map("teaching_subjects")
+  activeLanguages        String[]                 @default([]) @map("active_languages")
   isVerified             Boolean                  @default(false)
   verifiedAt             DateTime?
   progress               PlayerProgress?

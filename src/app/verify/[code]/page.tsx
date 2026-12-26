@@ -1,4 +1,4 @@
-import { BadgeCheck, Calendar, Globe, ShieldAlert } from 'lucide-react'
+import { BadgeCheck, Calendar, Globe, MapPin, ShieldAlert } from 'lucide-react'
 import Link from 'next/link'
 import { hasValidDatabaseUrl, normalizeUserRole } from '@/lib/auth'
 import { buildFallbackMemberCode, getMemberRoleLabel } from '@/lib/memberProfile'
@@ -13,9 +13,24 @@ interface VerifyMemberRow {
   isVerified: boolean
   avatar_url: string | null
   member_code: string | null
+  country: string | null
+  province: string | null
+  city: string | null
+  teaching_subjects: string[] | null
+  active_languages: string[] | null
   createdAt: Date
   activeLanguageCode: string | null
   unlockedLevel: number | null
+}
+
+function formatLangCode(code: string) {
+  const c = code.toLowerCase()
+  if (c === 'en') return 'Bahasa Inggris'
+  if (c === 'ko') return 'Bahasa Korea'
+  if (c === 'zh') return 'Bahasa Mandarin'
+  if (c === 'de') return 'Bahasa Jerman'
+  if (c === 'id') return 'Bahasa Indonesia'
+  return 'Bahasa Jepang'
 }
 
 async function lookupMember(rawCode: string): Promise<{
@@ -26,6 +41,11 @@ async function lookupMember(rawCode: string): Promise<{
   avatarUrl: string | null
   languageName: string
   unlockedLevel: number
+  country: string | null
+  province: string | null
+  city: string | null
+  activeLanguages: string[]
+  teachingSubjects: string[]
   joinedAt: Date
 } | null> {
   if (!hasValidDatabaseUrl()) return null
@@ -40,6 +60,11 @@ async function lookupMember(rawCode: string): Promise<{
       u."isVerified",
       u.avatar_url,
       u.member_code,
+      u.country,
+      u.province,
+      u.city,
+      u.teaching_subjects,
+      u.active_languages,
       u."createdAt",
       p."activeLanguageCode",
       p."unlockedLevel"
@@ -60,6 +85,11 @@ async function lookupMember(rawCode: string): Promise<{
         u."isVerified",
         u.avatar_url,
         u.member_code,
+        u.country,
+        u.province,
+        u.city,
+        u.teaching_subjects,
+        u.active_languages,
         u."createdAt",
         p."activeLanguageCode",
         p."unlockedLevel"
@@ -89,6 +119,11 @@ async function lookupMember(rawCode: string): Promise<{
     avatarUrl: row.avatar_url,
     languageName: lang?.name ?? 'Bahasa Jepang',
     unlockedLevel: row.unlockedLevel ?? 1,
+    country: row.country,
+    province: row.province,
+    city: row.city,
+    activeLanguages: Array.isArray(row.active_languages) ? row.active_languages : [],
+    teachingSubjects: Array.isArray(row.teaching_subjects) ? row.teaching_subjects : [],
     joinedAt: row.createdAt,
   }
 }
@@ -118,9 +153,9 @@ export default async function VerifyMemberPage({
 
   const badgeClasses =
     member?.role === 'teacher'
-      ? 'bg-[#e6f3f2] text-[#005e5a] border-[#b9ddd9]'
+      ? 'bg-[#ffe9e8] text-[#7d061d] border-[#dfbfbe]'
       : member?.role === 'super_admin'
-        ? 'bg-[#2b171b] text-white border-[#2b171b]'
+        ? 'bg-[#7d061d] text-white border-[#7d061d]'
         : 'bg-[#ffe9e8] text-[#7d061d] border-[#dfbfbe]'
 
   return (
@@ -133,9 +168,12 @@ export default async function VerifyMemberPage({
             </p>
             <h1 className="text-lg font-bold">Verifikasi Kartu Anggota</h1>
           </div>
-          <div className="h-10 w-10 rounded-xl bg-white/15 flex items-center justify-center font-serif text-xl font-bold">
-            雲
-          </div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/images/logo_awannippon.jpeg"
+            alt="Logo AwanNippon"
+            className="h-10 w-10 rounded-xl object-cover bg-white shrink-0"
+          />
         </div>
 
         <div className="p-6">
@@ -188,6 +226,48 @@ export default async function VerifyMemberPage({
                   </span>
                   <span className="font-semibold text-[#251818]">{joinedLabel}</span>
                 </div>
+                {(member.city || member.province || member.country) && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[#584141]">
+                      <MapPin className="w-3.5 h-3.5" /> Domisili
+                    </span>
+                    <span className="font-semibold text-[#251818] text-right">
+                      {[member.city, member.province, member.country].filter(Boolean).join(', ')}
+                    </span>
+                  </div>
+                )}
+                {member.activeLanguages.length > 0 && (
+                  <div className="pt-2 border-t border-[#dfbfbe]/60 space-y-1.5">
+                    <p className="text-[11px] font-semibold text-[#584141]">Bahasa Aktif</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {member.activeLanguages.map((code) => (
+                        <span
+                          key={code}
+                          className="rounded-full bg-white border border-[#dfbfbe] px-2.5 py-0.5 text-[11px] font-bold text-[#7d061d]"
+                        >
+                          {formatLangCode(code)}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {member.teachingSubjects.length > 0 && (
+                  <div className="pt-2 border-t border-[#dfbfbe]/60 space-y-1.5">
+                    <p className="text-[11px] font-semibold text-[#584141]">
+                      {member.role === 'student' ? 'Fokus Belajar' : 'Materi yang Diajarkan'}
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {member.teachingSubjects.map((sub) => (
+                        <span
+                          key={sub}
+                          className="rounded-full bg-[#ffe9e8] px-2.5 py-0.5 text-[11px] font-bold text-[#7d061d]"
+                        >
+                          {sub}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           ) : (

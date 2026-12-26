@@ -112,6 +112,11 @@ export async function POST(request: Request) {
       avatarUrl: null,
       memberCode: '',
       createdAt: user.createdAt.toISOString(),
+      country: null,
+      province: null,
+      city: null,
+      teachingSubjects: [] as string[],
+      activeLanguages: [] as string[],
     }))
 
     const response = NextResponse.json({
@@ -125,6 +130,11 @@ export async function POST(request: Request) {
         avatarUrl: meta.avatarUrl,
         memberCode: meta.memberCode || null,
         createdAt: meta.createdAt,
+        country: meta.country,
+        province: meta.province,
+        city: meta.city,
+        teachingSubjects: meta.teachingSubjects,
+        activeLanguages: meta.activeLanguages,
       },
       progress: user.progress,
       message: 'Akun berhasil diaktivasi!',

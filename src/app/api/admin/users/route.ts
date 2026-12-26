@@ -76,7 +76,16 @@ export async function GET(request: Request) {
     const userIds = users.map((u) => u.id)
     const metaMap = new Map<
       string,
-      { avatarUrl: string | null; memberCode: string | null; activeLanguageCode: string | null }
+      {
+        avatarUrl: string | null
+        memberCode: string | null
+        activeLanguageCode: string | null
+        country: string | null
+        province: string | null
+        city: string | null
+        teachingSubjects: string[]
+        activeLanguages: string[]
+      }
     >()
     if (userIds.length > 0) {
       const metaRows = await prisma.$queryRaw<
@@ -85,9 +94,14 @@ export async function GET(request: Request) {
           avatar_url: string | null
           member_code: string | null
           activeLanguageCode: string | null
+          country: string | null
+          province: string | null
+          city: string | null
+          teaching_subjects: string[] | null
+          active_languages: string[] | null
         }>
       >`
-        SELECT u.id, u.avatar_url, u.member_code, p."activeLanguageCode"
+        SELECT u.id, u.avatar_url, u.member_code, u.country, u.province, u.city, u.teaching_subjects, u.active_languages, p."activeLanguageCode"
         FROM "User" u
         LEFT JOIN "PlayerProgress" p ON p."userId" = u.id
         WHERE u.id = ANY(${userIds}::text[])
@@ -97,6 +111,11 @@ export async function GET(request: Request) {
           avatarUrl: r.avatar_url ?? null,
           memberCode: r.member_code ?? null,
           activeLanguageCode: r.activeLanguageCode ?? 'ja',
+          country: r.country ?? null,
+          province: r.province ?? null,
+          city: r.city ?? null,
+          teachingSubjects: Array.isArray(r.teaching_subjects) ? r.teaching_subjects : [],
+          activeLanguages: Array.isArray(r.active_languages) ? r.active_languages : [],
         })
       }
     }
@@ -108,6 +127,11 @@ export async function GET(request: Request) {
         avatarUrl: meta?.avatarUrl ?? null,
         memberCode: meta?.memberCode || buildFallbackMemberCode(u.id, u.createdAt),
         activeLanguageCode: meta?.activeLanguageCode ?? 'ja',
+        country: meta?.country ?? null,
+        province: meta?.province ?? null,
+        city: meta?.city ?? null,
+        teachingSubjects: meta?.teachingSubjects ?? [],
+        activeLanguages: meta?.activeLanguages ?? [],
       }
     })
 

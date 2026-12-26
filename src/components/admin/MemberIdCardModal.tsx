@@ -1,25 +1,31 @@
 'use client'
 
-import { Check, Copy, ExternalLink, Printer, RotateCw } from 'lucide-react'
-import { useState } from 'react'
+import { Check, Copy, Download, ExternalLink, RotateCw } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import {
+  downloadMemberIdCardPdf,
+  generateQrDataUrl,
+} from '@/lib/idCardPdf'
 import AdminModal from './AdminModal'
+import CorporateWaveIdBack from './CorporateWaveIdBack'
+import CorporateWaveIdFront from './CorporateWaveIdFront'
 import type { ManagedUser } from './types'
 
 function roleInfo(role: ManagedUser['role']) {
   if (role === 'super_admin') {
     return {
       label: 'Admin AwanNippon',
-      headerBg: 'bg-[#2b171b]',
-      badgeBg: 'bg-[#2b171b] text-white',
-      border: 'border-[#2b171b]/40',
+      headerBg: 'bg-[#7d061d]',
+      badgeBg: 'bg-[#7d061d] text-white',
+      border: 'border-[#7d061d]/40',
     }
   }
   if (role === 'teacher') {
     return {
       label: 'Guru / Pengajar',
-      headerBg: 'bg-[#005e5a]',
-      badgeBg: 'bg-[#e6f3f2] text-[#005e5a]',
-      border: 'border-[#005e5a]/35',
+      headerBg: 'bg-[#7d061d]',
+      badgeBg: 'bg-[#9e2431]/12 text-[#7d061d]',
+      border: 'border-[#7d061d]/35',
     }
   }
   return {
@@ -45,6 +51,7 @@ function languageLabel(code?: string | null) {
   if (c === 'en') return 'Bahasa Inggris'
   if (c === 'ko') return 'Bahasa Korea'
   if (c === 'zh') return 'Bahasa Mandarin'
+  if (c === 'de') return 'Bahasa Jerman'
   if (c === 'id') return 'Bahasa Indonesia'
   return 'Bahasa Jepang'
 }
@@ -57,13 +64,40 @@ export default function MemberIdCardModal({
   onClose: () => void
 }) {
   const [showBack, setShowBack] = useState(false)
-  const [isLandscape, setIsLandscape] = useState(true)
+  const [isLandscape, setIsLandscape] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [downloading, setDownloading] = useState(false)
+  const [qrUrl, setQrUrl] = useState('')
+
+  const memberCode = user
+    ? user.memberCode ||
+      `AN-${new Date(user.createdAt).getFullYear()}-${user.id.slice(-6).toUpperCase()}`
+    : ''
+
+  const verifyPath = `/verify/${encodeURIComponent(memberCode)}`
+  const origin =
+    typeof window !== 'undefined' && window.location.origin
+      ? window.location.origin
+      : 'https://awannippon.vercel.app'
+  const verifyFullUrl = `${origin}${verifyPath}`
+  const websiteLabel = origin.replace(/^https?:\/\//, '')
+
+  useEffect(() => {
+    if (!user || !memberCode) return
+    let alive = true
+    generateQrDataUrl(verifyFullUrl)
+      .then((url) => {
+        if (alive) setQrUrl(url)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [user, memberCode, verifyFullUrl])
 
   if (!user) return null
 
   const info = roleInfo(user.role)
-  const memberCode = user.memberCode || `AN-${new Date(user.createdAt).getFullYear()}-${user.id.slice(-6).toUpperCase()}`
   const initials = getInitials(user.name)
   const joinedYear = new Date(user.createdAt).getFullYear()
   const issuedLabel = new Date().toLocaleDateString('id-ID', {
@@ -71,9 +105,9 @@ export default function MemberIdCardModal({
     month: 'short',
     year: 'numeric',
   })
-  const verifyHref = `/verify/${encodeURIComponent(memberCode)}`
   const levelText = `Level ${user.progress?.unlockedLevel ?? 1}`
-  const langAndLevel = `${languageLabel(user.activeLanguageCode)} — ${levelText}`
+  const langName = languageLabel(user.activeLanguageCode)
+  const langAndLevel = `${langName} - ${levelText}`
 
   const handleCopy = async () => {
     try {
@@ -82,6 +116,43 @@ export default function MemberIdCardModal({
       window.setTimeout(() => setCopied(false), 1800)
     } catch {
       // Ignore clipboard errors in restricted browsers
+    }
+  }
+
+  const idCardLanguageValue =
+    user.activeLanguages && user.activeLanguages.length > 1
+      ? (() => {
+          const shortNames = user.activeLanguages.map((c) =>
+            languageLabel(c).replace(/^Bahasa\s+/i, ''),
+          )
+          return `${shortNames.slice(0, 2).join(', ')}${shortNames.length > 2 ? ` +${shortNames.length - 2}` : ''}`
+        })()
+      : user.activeLanguages && user.activeLanguages.length === 1
+        ? languageLabel(user.activeLanguages[0])
+        : langName
+
+  const handleDownloadPdf = async () => {
+    if (downloading) return
+    setDownloading(true)
+    try {
+      await downloadMemberIdCardPdf(
+        {
+          name: user.name,
+          role: user.role,
+          memberCode,
+          avatarUrl: user.avatarUrl,
+          email: user.email,
+          languageName: idCardLanguageValue,
+          levelLabel: levelText,
+          joinedYear,
+          issuedDateLabel: issuedLabel,
+          verifyUrl: verifyFullUrl,
+          websiteLabel,
+        },
+        isLandscape,
+      )
+    } finally {
+      setDownloading(false)
     }
   }
 
@@ -106,90 +177,127 @@ export default function MemberIdCardModal({
                 setShowBack((v) => !v)
               }
             }}
-            className={`cursor-pointer select-none overflow-hidden rounded-2xl border-2 bg-white shadow-[0_18px_40px_-20px_rgba(74,18,25,0.4)] transition-transform duration-300 hover:scale-[1.01] ${info.border} ${
-              isLandscape ? 'w-full max-w-[400px] aspect-[85.6/53.98]' : 'w-full max-w-[260px] aspect-[53.98/85.6]'
+            className={`cursor-pointer select-none overflow-hidden rounded-[22px] border-2 bg-white shadow-[0_22px_50px_-20px_rgba(74,18,25,0.42)] transition-transform duration-300 hover:scale-[1.015] ${info.border} ${
+              isLandscape
+                ? 'w-full max-w-[400px] aspect-[85.6/53.98]'
+                : 'w-full max-w-[264px] aspect-[53.98/85.6]'
             } flex flex-col`}
           >
             {!showBack ? (
-              <>
-                <div className={`${info.headerBg} px-4 py-2.5 text-white flex items-center justify-between gap-2`}>
-                  <div className="flex items-center gap-2 min-w-0">
-                    <div className="h-7 w-7 rounded-lg bg-white/15 flex items-center justify-center font-serif font-bold text-sm shrink-0">
-                      雲
+              isLandscape ? (
+                <>
+                  <div className={`${info.headerBg} px-4 py-2.5 text-white flex items-center justify-between gap-2`}>
+                    <div className="flex items-center gap-2 min-w-0">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src="/images/logo_awannippon.jpeg"
+                        alt="Logo AwanNippon"
+                        className="h-7 w-7 rounded-lg object-cover bg-white shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-xs font-extrabold leading-tight truncate">AwanNippon</p>
+                        <p className="text-[9px] font-semibold tracking-wider text-white/80">
+                          KARTU ANGGOTA
+                        </p>
+                      </div>
                     </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-extrabold leading-tight truncate">AwanNippon</p>
-                      <p className="text-[9px] font-semibold tracking-wider text-white/80">
-                        KARTU ANGGOTA
-                      </p>
-                    </div>
-                  </div>
-                  <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold">
-                    会員証
-                  </span>
-                </div>
-
-                <div
-                  className={`flex-1 p-4 flex ${
-                    isLandscape ? 'flex-row items-center gap-3.5' : 'flex-col items-center justify-center text-center gap-2.5'
-                  }`}
-                >
-                  {user.avatarUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={user.avatarUrl}
-                      alt={user.name}
-                      className={`${isLandscape ? 'h-16 w-16' : 'h-20 w-20'} rounded-xl object-cover border border-[#dfbfbe] shrink-0`}
-                    />
-                  ) : (
-                    <div
-                      className={`${isLandscape ? 'h-16 w-16 text-lg' : 'h-20 w-20 text-2xl'} rounded-xl font-extrabold flex items-center justify-center shrink-0 ${info.badgeBg}`}
-                    >
-                      {initials}
-                    </div>
-                  )}
-
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <p className="text-sm font-extrabold text-[#251818] truncate">
-                      {user.name}
-                    </p>
-                    <span className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold ${info.badgeBg}`}>
-                      {info.label}
+                    <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold">
+                      会員証
                     </span>
-                    <p className="font-mono text-[11px] font-bold text-[#584141]">
-                      {memberCode}
-                    </p>
                   </div>
-                </div>
 
-                <div className="border-t border-[#f0dce0] bg-[#fff8f7] px-4 py-2 flex items-center justify-between gap-2 text-[10px]">
-                  <span className="font-bold text-[#251818] truncate">{langAndLevel}</span>
-                  <span className="font-semibold text-[#584141] shrink-0">Sejak {joinedYear}</span>
-                </div>
-              </>
-            ) : (
+                  <div className="flex-1 p-4 flex flex-row items-center gap-3.5">
+                    {user.avatarUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={user.avatarUrl}
+                        alt={user.name}
+                        className="h-16 w-16 rounded-xl object-cover border border-[#dfbfbe] shrink-0"
+                      />
+                    ) : (
+                      <div
+                        className={`h-16 w-16 text-lg rounded-xl font-extrabold flex items-center justify-center shrink-0 ${info.badgeBg}`}
+                      >
+                        {initials}
+                      </div>
+                    )}
+
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <p className="text-sm font-extrabold text-[#251818] truncate">{user.name}</p>
+                      <span
+                        className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold ${info.badgeBg}`}
+                      >
+                        {info.label}
+                      </span>
+                      <p className="font-mono text-[11px] font-bold text-[#584141]">{memberCode}</p>
+                    </div>
+                  </div>
+
+                  <div className="border-t border-[#f0dce0] bg-[#fff8f7] px-4 py-2 flex items-center justify-between gap-2 text-[10px]">
+                    <span className="font-bold text-[#251818] truncate">{langAndLevel}</span>
+                    <span className="font-semibold text-[#584141] shrink-0">Sejak {joinedYear}</span>
+                  </div>
+                </>
+              ) : (
+                <CorporateWaveIdFront
+                  name={user.name}
+                  roleLabel={info.label}
+                  memberCode={memberCode}
+                  avatarUrl={user.avatarUrl}
+                  initials={initials}
+                  email={user.email}
+                  thirdLabel="Bahasa"
+                  thirdValue={idCardLanguageValue}
+                />
+              )
+            ) : isLandscape ? (
               <>
                 <div className={`${info.headerBg} h-2 w-full`} />
-                <div className="flex-1 p-4 flex flex-col items-center justify-center text-center gap-2.5">
-                  <div className="flex items-center gap-2">
-                    <div className={`h-6 w-6 rounded-md ${info.headerBg} text-white flex items-center justify-center text-xs font-serif font-bold`}>
-                      雲
+                <div className="flex-1 p-4 flex flex-row items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1 text-left space-y-1.5">
+                    <div className="flex items-center gap-2">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src="/images/logo_awannippon.jpeg"
+                        alt="Logo AwanNippon"
+                        className="h-6 w-6 rounded-md object-cover bg-white border border-[#dfbfbe] shrink-0"
+                      />
+                      <p className="text-xs font-extrabold text-[#251818]">AwanNippon</p>
                     </div>
-                    <p className="text-xs font-extrabold text-[#251818]">AwanNippon</p>
+                    <p className="text-[10px] leading-relaxed text-[#584141]">
+                      Kartu anggota resmi AwanNippon. Apabila menemukan kartu ini, harap kembalikan ke pemilik atau hubungi situs resmi.
+                    </p>
+                    <p className="font-mono text-[10px] font-extrabold text-[#251818]">
+                      ID: {memberCode}
+                    </p>
                   </div>
-                  <p className="text-[11px] leading-relaxed text-[#584141] max-w-[260px]">
-                    Kartu anggota digital resmi AwanNippon. Buka tautan verifikasi untuk memeriksa keaslian kartu ini.
-                  </p>
-                  <div className="rounded-xl border border-[#dfbfbe] bg-[#fff8f7] px-3 py-2">
-                    <p className="text-[10px] font-semibold text-[#584141]">Kode Verifikasi</p>
-                    <p className="font-mono text-sm font-extrabold text-[#251818]">{memberCode}</p>
-                  </div>
+
+                  {qrUrl ? (
+                    <div className="shrink-0 flex flex-col items-center gap-1">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={qrUrl}
+                        alt="QR Verifikasi Kartu Anggota"
+                        className="h-20 w-20 rounded-lg border border-[#dfbfbe] bg-white p-1"
+                      />
+                      <span className="text-[9px] font-bold text-[#584141]">Pindai Verifikasi</span>
+                    </div>
+                  ) : null}
                 </div>
                 <div className="border-t border-[#f0dce0] bg-[#fff8f7] px-4 py-2 flex items-center justify-between gap-2 text-[10px]">
-                  <span className="font-bold text-[#7d061d] truncate">awannippon.vercel.app</span>
+                  <span className="font-bold text-[#7d061d] truncate">{websiteLabel}</span>
                   <span className="text-[#584141] shrink-0">Terbit: {issuedLabel}</span>
                 </div>
               </>
+            ) : (
+              <CorporateWaveIdBack
+                memberCode={memberCode}
+                qrUrl={qrUrl}
+                websiteLabel={websiteLabel}
+                issuedLabel={issuedLabel}
+                subjects={user.teachingSubjects}
+                isStudent={user.role === 'student'}
+              />
             )}
           </div>
         </div>
@@ -238,21 +346,22 @@ export default function MemberIdCardModal({
             {copied ? 'Disalin' : 'Salin ID'}
           </button>
           <a
-            href={verifyHref}
+            href={verifyPath}
             target="_blank"
             rel="noreferrer"
             className="inline-flex items-center gap-1.5 rounded-full border border-[#dfbfbe] bg-white px-4 py-2 text-xs font-semibold text-[#251818] hover:bg-[#fff0ef]"
           >
             <ExternalLink className="w-3.5 h-3.5" />
-            Halaman Verifikasi
+            Verifikasi QR
           </a>
           <button
             type="button"
-            onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 rounded-full bg-[#7d061d] px-4 py-2 text-xs font-bold text-white hover:bg-[#9e2431] cursor-pointer"
+            disabled={downloading}
+            onClick={handleDownloadPdf}
+            className="inline-flex items-center gap-1.5 rounded-full bg-[#7d061d] px-4 py-2 text-xs font-bold text-white hover:bg-[#9e2431] disabled:opacity-60 cursor-pointer"
           >
-            <Printer className="w-3.5 h-3.5" />
-            Cetak
+            <Download className="w-3.5 h-3.5" />
+            {downloading ? 'Menyiapkan PDF...' : 'Unduh Kartu (PDF)'}
           </button>
         </div>
       </div>

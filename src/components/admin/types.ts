@@ -165,6 +165,11 @@ export interface ManagedUser {
   avatarUrl?: string | null
   memberCode?: string | null
   activeLanguageCode?: string | null
+  country?: string | null
+  province?: string | null
+  city?: string | null
+  teachingSubjects?: string[]
+  activeLanguages?: string[]
   isVerified: boolean
   verifiedAt: string | null
   createdAt: string

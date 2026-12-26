@@ -22,6 +22,11 @@ export async function GET() {
         avatarUrl: null,
         memberCode: '',
         createdAt: dbUser.createdAt.toISOString(),
+        country: null,
+        province: null,
+        city: null,
+        teachingSubjects: [] as string[],
+        activeLanguages: [] as string[],
       }))
       return NextResponse.json({
         ok: true,
@@ -33,6 +38,11 @@ export async function GET() {
           avatarUrl: meta.avatarUrl,
           memberCode: meta.memberCode || null,
           createdAt: meta.createdAt,
+          country: meta.country,
+          province: meta.province,
+          city: meta.city,
+          teachingSubjects: meta.teachingSubjects,
+          activeLanguages: meta.activeLanguages,
         },
       })
     } catch {
