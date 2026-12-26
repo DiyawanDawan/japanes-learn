@@ -53,14 +53,39 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, message: 'Judul Bagian wajib diisi.' }, { status: 400 })
     }
 
+    const existingSameNum = await prisma.learningSection.findFirst({
+      where: { languageId: language.id, sectionNumber },
+      select: { title: true },
+    })
+    if (existingSameNum) {
+      const maxRow = await prisma.learningSection.aggregate({
+        where: { languageId: language.id },
+        _max: { sectionNumber: true },
+      })
+      const nextFree = (maxRow._max.sectionNumber ?? sectionNumber) + 1
+      return NextResponse.json(
+        {
+          ok: false,
+          message: `Nomor Bagian ${sectionNumber} sudah dipakai oleh "${existingSameNum.title}". Gunakan nomor lain (misalnya ${nextFree}).`,
+        },
+        { status: 409 },
+      )
+    }
+
     const created = await prisma.learningSection.create({
       data: { id, languageId: language.id, sectionNumber, title, subtitle, accentColor, isActive, order },
     })
     return NextResponse.json({ ok: true, data: created }, { status: 201 })
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Gagal menambah Bagian.'
-    const status = message.includes('Unique constraint') ? 409 : 500
-    return NextResponse.json({ ok: false, message }, { status })
+    const code = (error as { code?: string })?.code
+    const raw = error instanceof Error ? error.message : 'Gagal menambah Bagian.'
+    if (code === 'P2002' || raw.includes('Unique constraint')) {
+      return NextResponse.json(
+        { ok: false, message: 'Nomor Bagian tersebut sudah dipakai di bahasa ini. Gunakan nomor lain.' },
+        { status: 409 },
+      )
+    }
+    return NextResponse.json({ ok: false, message: raw }, { status: 500 })
   }
 }
 
@@ -99,8 +124,15 @@ export async function PATCH(request: Request) {
     })
     return NextResponse.json({ ok: true, data: updated })
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Gagal memperbarui Bagian.'
-    return NextResponse.json({ ok: false, message }, { status: 500 })
+    const code = (error as { code?: string })?.code
+    const raw = error instanceof Error ? error.message : 'Gagal memperbarui Bagian.'
+    if (code === 'P2002' || raw.includes('Unique constraint')) {
+      return NextResponse.json(
+        { ok: false, message: 'Nomor Bagian tersebut sudah dipakai oleh Bagian lain di bahasa ini.' },
+        { status: 409 },
+      )
+    }
+    return NextResponse.json({ ok: false, message: raw }, { status: 500 })
   }
 }
 

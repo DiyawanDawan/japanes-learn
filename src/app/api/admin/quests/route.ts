@@ -26,7 +26,9 @@ export async function GET(request: Request) {
         where: { OR: [{ id: langParam }, { code: langParam.toLowerCase() }] },
         select: { id: true },
       })
-      if (lang) whereClause.languageId = lang.id
+      if (lang) {
+        whereClause.OR = [{ languageId: lang.id }, { languageId: null }]
+      }
     }
     if (periodParam && (QUEST_PERIODS as readonly string[]).includes(periodParam)) {
       whereClause.period = periodParam

@@ -1,6 +1,7 @@
 export type AdminTab =
   | 'overview'
   | 'languages'
+  | 'curriculum'
   | 'units'
   | 'games'
   | 'quests'
@@ -201,8 +202,63 @@ export interface GameStageRow {
   subtitle: string
   groups: string[]
   scripts?: string[]
+  levelId?: string | null
+  curriculumUnitId?: string | null
   questionCount: number
   order: number
+}
+
+export interface LevelExamRow {
+  id: string
+  levelId: string
+  languageId: string
+  title: string
+  description: string | null
+  questionCount: number
+  minPassScore: number
+  timeLimitSeconds: number
+  maxAttemptsPerDay: number
+  includeChars: boolean
+  includeWords: boolean
+  includeSentences: boolean
+  includeListening: boolean
+  selectedWordIds: string[]
+  selectedSentenceIds: string[]
+  rewardXp: number
+  isActive: boolean
+}
+
+export interface CurriculumUnitRow {
+  id: string
+  levelId: string
+  languageId: string
+  legacyUnitId: string | null
+  unitNumber: number
+  title: string
+  description: string | null
+  guidebookText: string | null
+  accentColor: string
+  sequentialLock: boolean
+  sortOrder: number
+  isActive: boolean
+  _count?: { items: number; stages: number }
+}
+
+export interface LanguageLevelRow {
+  id: string
+  languageId: string
+  code: string
+  name: string
+  description: string | null
+  standardLabel: string | null
+  accentColor: string
+  sequentialLock: boolean
+  requireExam: boolean
+  sortOrder: number
+  isActive: boolean
+  exam?: LevelExamRow | null
+  units?: CurriculumUnitRow[]
+  _count?: { units: number; unitItems: number; stages: number }
 }
 
 export interface GameLevelRow {
@@ -289,9 +345,26 @@ export interface ChallengeConfigRow {
   selectedSentenceIds: string[]
 }
 
+export interface MaterialItemRow {
+  id: string
+  materialId: string
+  languageId: string
+  title: string
+  reading: string | null
+  meaning: string
+  exampleNote: string | null
+  audioText: string | null
+  sortOrder: number
+  isActive: boolean
+  createdAt?: string
+  updatedAt?: string
+}
+
 export interface LearningUnitItemRow {
   id: string
   unitId: string
+  levelId?: string | null
+  curriculumUnitId?: string | null
   sectionKey: string
   stepNumber: number
   title: string
@@ -311,6 +384,8 @@ export interface LearningUnitItemRow {
   partLabels: string[]
   isActive: boolean
   order: number
+  materialItems?: MaterialItemRow[]
+  _count?: { materialItems: number }
 }
 
 export interface LearningUnitRow {

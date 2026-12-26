@@ -22,6 +22,7 @@ import {
 } from './AdminContentTabs'
 import AdminChallengeTab from './AdminChallengeTab'
 import { useAdminConfirm } from './AdminConfirmDialog'
+import AdminCurriculumTab from './AdminCurriculumTab'
 import AdminLanguagesTab from './AdminLanguagesTab'
 import AdminPagination from './AdminPagination'
 import AdminQuestsTab from './AdminQuestsTab'
@@ -680,7 +681,16 @@ export default function AdminDashboard() {
   const [overviewLoading, setOverviewLoading] = useState(false)
   const [overviewError, setOverviewError] = useState('')
   const [languages, setLanguages] = useState<LanguageRow[]>([])
-  const [selectedLang, setSelectedLang] = useState('ja')
+  const [selectedLang, setSelectedLang] = useState<string>(() => {
+    if (typeof window === 'undefined') return 'ja'
+    return window.localStorage.getItem('admin_selected_lang')?.trim() || 'ja'
+  })
+  const handleSelectLang = useCallback((code: string) => {
+    setSelectedLang(code)
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('admin_selected_lang', code)
+    }
+  }, [])
   const [toast, setToast] = useState<{ msg: string; isError?: boolean } | null>(null)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
@@ -928,8 +938,13 @@ export default function AdminDashboard() {
         activeTab={tab}
         title={activeTabInfo?.label ?? 'Ringkasan'}
         subtitle={activeTabInfo?.hint}
-        hidePageHeader={tab === 'units' || tab === 'games'}
+        hidePageHeader={
+          tab === 'units' || tab === 'games' || tab === 'curriculum' || tab === 'quests'
+        }
         adminEmail={adminUser.email}
+        languages={languages}
+        selectedLang={selectedLang}
+        onSelectLang={handleSelectLang}
         onSelectTab={handleSelectTab}
         onLogout={handleLogout}
         headerActions={
@@ -1131,9 +1146,17 @@ export default function AdminDashboard() {
               onNotify={notify}
               onLanguagesChanged={loadLanguages}
               onSelectLanguage={(code) => {
-                setSelectedLang(code)
-                handleSelectTab('units')
+                handleSelectLang(code)
+                handleSelectTab('curriculum')
               }}
+            />
+          )}
+          {tab === 'curriculum' && (
+            <AdminCurriculumTab
+              languages={languages}
+              selectedLang={selectedLang}
+              onSelectLang={handleSelectLang}
+              onNotify={notify}
             />
           )}
           {tab === 'units' && (
@@ -1142,7 +1165,7 @@ export default function AdminDashboard() {
               mode="learn"
               languages={languages}
               selectedLang={selectedLang}
-              onSelectLang={setSelectedLang}
+              onSelectLang={handleSelectLang}
               onNotify={notify}
             />
           )}
@@ -1152,7 +1175,7 @@ export default function AdminDashboard() {
               mode="game"
               languages={languages}
               selectedLang={selectedLang}
-              onSelectLang={setSelectedLang}
+              onSelectLang={handleSelectLang}
               onNotify={notify}
             />
           )}
@@ -1162,7 +1185,7 @@ export default function AdminDashboard() {
             <CharsTab
               languages={languages}
               selectedLang={selectedLang}
-              onSelectLang={setSelectedLang}
+              onSelectLang={handleSelectLang}
               onNotify={notify}
             />
           )}
@@ -1170,7 +1193,7 @@ export default function AdminDashboard() {
             <WordsTab
               languages={languages}
               selectedLang={selectedLang}
-              onSelectLang={setSelectedLang}
+              onSelectLang={handleSelectLang}
               onNotify={notify}
             />
           )}
@@ -1178,7 +1201,7 @@ export default function AdminDashboard() {
             <LevelsAndStagesTab
               languages={languages}
               selectedLang={selectedLang}
-              onSelectLang={setSelectedLang}
+              onSelectLang={handleSelectLang}
               onNotify={notify}
             />
           )}
@@ -1186,7 +1209,7 @@ export default function AdminDashboard() {
             <AdminChallengeTab
               languages={languages}
               selectedLang={selectedLang}
-              onSelectLang={setSelectedLang}
+              onSelectLang={handleSelectLang}
               onNotify={notify}
             />
           )}
@@ -1194,7 +1217,7 @@ export default function AdminDashboard() {
             <SentencesTab
               languages={languages}
               selectedLang={selectedLang}
-              onSelectLang={setSelectedLang}
+              onSelectLang={handleSelectLang}
               onNotify={notify}
             />
           )}

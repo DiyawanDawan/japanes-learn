@@ -10,7 +10,6 @@ import {
   Save,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import AdminLanguageBar from './AdminLanguageBar'
 import JapanLoading from './JapanLoading'
 import type { ChallengeConfigRow, LanguageRow } from './types'
 
@@ -218,14 +217,6 @@ export default function AdminChallengeTab({
 
   return (
     <div className="space-y-4">
-      {languages.length > 0 && onSelectLang && (
-        <AdminLanguageBar
-          languages={languages}
-          selectedCode={selectedLang}
-          onChange={onSelectLang}
-          contextLabel="Pengaturan Challenge untuk bahasa:"
-        />
-      )}
       <div className="rounded-3xl border border-[#f0dce0] bg-white p-5 space-y-1">
         <p className="text-[11px] font-bold uppercase tracking-wider text-[#9e2431]">
           Pengaturan Sesi Challenge ({langName})

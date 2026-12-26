@@ -55,6 +55,25 @@ export async function resolveLanguage(
   }
 }
 
+/**
+ * Strict lookup by code or id. Returns null instead of silently falling back
+ * to Japanese when a caller explicitly specifies a language parameter.
+ */
+export async function resolveLanguageStrict(
+  langParam: string | null | undefined,
+  options?: { allowInactive?: boolean },
+): Promise<ResolvedLanguage | null> {
+  const raw = (langParam || '').trim()
+  if (!raw) return null
+  const allowInactive = options?.allowInactive ?? false
+  return prisma.language.findFirst({
+    where: {
+      OR: [{ id: raw }, { code: raw.toLowerCase() }],
+      ...(allowInactive ? {} : { isActive: true }),
+    },
+  })
+}
+
 export function extractLanguageParam(request: Request, body?: Record<string, unknown>): string | null {
   const { searchParams } = new URL(request.url)
   const fromQuery =

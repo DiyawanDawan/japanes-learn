@@ -36,12 +36,17 @@ model Language {
   chars        HiraganaChar[]
   words        HiraganaWord[]
   sentences    ReadingSentence[]
-  stages       GameStage[]
-  levels       GameLevel[]
-  sections     LearningSection[]
-  units        LearningUnit[]
-  unitItems    LearningUnitItem[]
-  challenge      ChallengeConfig?
+  stages          GameStage[]
+  levels          GameLevel[]
+  sections        LearningSection[]
+  units           LearningUnit[]
+  unitItems       LearningUnitItem[]
+  materialItems   MaterialItem[]
+  languageLevels  LanguageLevel[]
+  curriculumUnits CurriculumUnit[]
+  levelExams      LevelExam[]
+  examAttempts    UserLevelExamAttempt[]
+  challenge       ChallengeConfig?
   studyLogs      StudyLog[]
   userProgress   UserLanguageProgress[]
   questTemplates QuestTemplate[]
@@ -63,6 +68,7 @@ model User {
   questProgress    UserQuestProgress[]
   otps             EmailOtp[]
   studyLogs        StudyLog[]
+  examAttempts     UserLevelExamAttempt[]
   createdAt        DateTime               @default(now())
   updatedAt        DateTime               @updatedAt
 }
@@ -134,6 +140,8 @@ model UserLanguageProgress {
   totalScore        Int       @default(0)
   xp                Int       @default(0)
   xpRewardBonus     Int       @default(0)
+  activeLevelId     String?   @map("active_level_id")
+  activeLevel       LanguageLevel? @relation("ActiveUserLevel", fields: [activeLevelId], references: [id], onDelete: SetNull)
   lastClientEventId String?
   lastSyncedAt      DateTime?
   createdAt         DateTime  @default(now())
@@ -193,6 +201,10 @@ model GameStage {
   subtitle      String
   groups        String[]
   scripts       String[] @default([])
+  levelId       String?  @map("level_id")
+  level         LanguageLevel? @relation(fields: [levelId], references: [id], onDelete: SetNull)
+  curriculumUnitId String? @map("curriculum_unit_id")
+  curriculumUnit   CurriculumUnit? @relation(fields: [curriculumUnitId], references: [id], onDelete: SetNull)
   questionCount Int
   order         Int
   monsterName   String?
@@ -303,6 +315,7 @@ model LearningUnit {
   isActive       Boolean            @default(true)
   order          Int                @default(1)
   items          LearningUnitItem[]
+  curriculumUnits CurriculumUnit[]
   createdAt      DateTime           @default(now())
   updatedAt      DateTime           @updatedAt
 
@@ -317,6 +330,10 @@ model LearningUnitItem {
   language         Language     @relation(fields: [languageId], references: [id], onDelete: Cascade)
   unitId           String
   unit             LearningUnit @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  levelId          String?      @map("level_id")
+  level            LanguageLevel? @relation(fields: [levelId], references: [id], onDelete: SetNull)
+  curriculumUnitId String?      @map("curriculum_unit_id")
+  curriculumUnit   CurriculumUnit? @relation(fields: [curriculumUnitId], references: [id], onDelete: SetNull)
   sectionKey       String
   stepNumber       Int          @default(1)
   title            String
@@ -335,14 +352,36 @@ model LearningUnitItem {
   xpReward         Int          @default(20)
   totalParts       Int          @default(4)
   partLabels       String[]     @default([])
-  isActive         Boolean      @default(true)
-  order            Int          @default(1)
-  createdAt        DateTime     @default(now())
-  updatedAt        DateTime     @updatedAt
+  isActive         Boolean        @default(true)
+  order            Int            @default(1)
+  materialItems    MaterialItem[]
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
 
   @@unique([languageId, sectionKey])
   @@index([unitId, order])
   @@index([languageId])
+}
+
+model MaterialItem {
+  id          String           @id @default(cuid())
+  materialId  String           @map("material_id")
+  material    LearningUnitItem @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  languageId  String           @map("language_id")
+  language    Language         @relation(fields: [languageId], references: [id], onDelete: Cascade)
+  title       String
+  reading     String?
+  meaning     String
+  exampleNote String?          @map("example_note")
+  audioText   String?          @map("audio_text")
+  sortOrder   Int              @default(1) @map("sort_order")
+  isActive    Boolean          @default(true) @map("is_active")
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  @@index([materialId, isActive, sortOrder])
+  @@index([languageId, isActive])
+  @@map("material_items")
 }
 
 model QuestTemplate {
@@ -406,4 +445,111 @@ model ChallengeConfig {
   selectedWordIds       String[]  @default([])
   selectedSentenceIds   String[]  @default([])
   updatedAt             DateTime  @updatedAt
+}
+
+model LanguageLevel {
+  id              String                 @id
+  languageId      String                 @map("language_id")
+  language        Language               @relation(fields: [languageId], references: [id], onDelete: Cascade)
+  code            String
+  name            String
+  description     String?
+  standardLabel   String?                @map("standard_label")
+  accentColor     String                 @default("#9e2431") @map("accent_color")
+  sequentialLock  Boolean                @default(true) @map("sequential_lock")
+  requireExam     Boolean                @default(true) @map("require_exam")
+  sortOrder       Int                    @default(1) @map("sort_order")
+  isActive        Boolean                @default(true) @map("is_active")
+  units           CurriculumUnit[]
+  unitItems       LearningUnitItem[]
+  stages          GameStage[]
+  exam            LevelExam?
+  examAttempts    UserLevelExamAttempt[]
+  activeUsers     UserLanguageProgress[] @relation("ActiveUserLevel")
+  createdAt       DateTime               @default(now()) @map("created_at")
+  updatedAt       DateTime               @updatedAt @map("updated_at")
+
+  @@unique([languageId, code])
+  @@index([languageId, isActive, sortOrder])
+  @@map("language_levels")
+}
+
+model CurriculumUnit {
+  id             String             @id
+  levelId        String             @map("level_id")
+  level          LanguageLevel      @relation(fields: [levelId], references: [id], onDelete: Cascade)
+  languageId     String             @map("language_id")
+  language       Language           @relation(fields: [languageId], references: [id], onDelete: Cascade)
+  legacyUnitId   String?            @map("legacy_unit_id")
+  legacyUnit     LearningUnit?      @relation(fields: [legacyUnitId], references: [id], onDelete: SetNull)
+  unitNumber     Int                @default(1) @map("unit_number")
+  title          String
+  description    String?
+  guidebookText  String?            @map("guidebook_text")
+  accentColor    String             @default("#9e2431") @map("accent_color")
+  sequentialLock Boolean            @default(true) @map("sequential_lock")
+  sortOrder      Int                @default(1) @map("sort_order")
+  isActive       Boolean            @default(true) @map("is_active")
+  items          LearningUnitItem[]
+  stages         GameStage[]
+  createdAt      DateTime           @default(now()) @map("created_at")
+  updatedAt      DateTime           @updatedAt @map("updated_at")
+
+  @@index([levelId, isActive, sortOrder])
+  @@index([languageId, sortOrder])
+  @@map("curriculum_units")
+}
+
+model LevelExam {
+  id                  String                 @id
+  levelId             String                 @unique @map("level_id")
+  level               LanguageLevel          @relation(fields: [levelId], references: [id], onDelete: Cascade)
+  languageId          String                 @map("language_id")
+  language            Language               @relation(fields: [languageId], references: [id], onDelete: Cascade)
+  title               String
+  description         String?
+  questionCount       Int                    @default(20) @map("question_count")
+  minPassScore        Int                    @default(80) @map("min_pass_score")
+  timeLimitSeconds    Int                    @default(900) @map("time_limit_seconds")
+  maxAttemptsPerDay   Int                    @default(0) @map("max_attempts_per_day")
+  includeChars        Boolean                @default(true) @map("include_chars")
+  includeWords        Boolean                @default(true) @map("include_words")
+  includeSentences    Boolean                @default(true) @map("include_sentences")
+  includeListening    Boolean                @default(false) @map("include_listening")
+  selectedWordIds     String[]               @default([]) @map("selected_word_ids")
+  selectedSentenceIds String[]               @default([]) @map("selected_sentence_ids")
+  rewardXp            Int                    @default(150) @map("reward_xp")
+  isActive            Boolean                @default(true) @map("is_active")
+  attempts            UserLevelExamAttempt[]
+  createdAt           DateTime               @default(now()) @map("created_at")
+  updatedAt           DateTime               @updatedAt @map("updated_at")
+
+  @@index([languageId, isActive])
+  @@map("level_exams")
+}
+
+model UserLevelExamAttempt {
+  id              String        @id @default(cuid())
+  playerKey       String        @map("player_key")
+  userId          String?       @map("user_id")
+  user            User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  languageId      String        @map("language_id")
+  language        Language      @relation(fields: [languageId], references: [id], onDelete: Cascade)
+  levelId         String        @map("level_id")
+  level           LanguageLevel @relation(fields: [levelId], references: [id], onDelete: Cascade)
+  examId          String        @map("exam_id")
+  exam            LevelExam     @relation(fields: [examId], references: [id], onDelete: Cascade)
+  scorePercent    Int           @map("score_percent")
+  correctCount    Int           @map("correct_count")
+  totalQuestions  Int           @map("total_questions")
+  minPassScore    Int           @map("min_pass_score")
+  durationSeconds Int           @default(0) @map("duration_seconds")
+  passed          Boolean       @default(false)
+  weakSummary     Json          @default("{}") @map("weak_summary")
+  clientEventId   String?       @unique @map("client_event_id")
+  createdAt       DateTime      @default(now()) @map("created_at")
+
+  @@index([playerKey, levelId, passed, scorePercent(sort: Desc)])
+  @@index([userId, languageId])
+  @@map("user_level_exam_attempts")
 }

@@ -128,6 +128,25 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, message: 'Judul unit wajib diisi.' }, { status: 400 })
     }
 
+    const existingSameNum = await prisma.learningUnit.findFirst({
+      where: { languageId: language.id, unitNumber },
+      select: { title: true },
+    })
+    if (existingSameNum) {
+      const maxRow = await prisma.learningUnit.aggregate({
+        where: { languageId: language.id },
+        _max: { unitNumber: true },
+      })
+      const nextFree = (maxRow._max.unitNumber ?? unitNumber) + 1
+      return NextResponse.json(
+        {
+          ok: false,
+          message: `Nomor Unit ${unitNumber} sudah dipakai oleh "${existingSameNum.title}". Gunakan nomor lain (misalnya ${nextFree}).`,
+        },
+        { status: 409 },
+      )
+    }
+
     const sectionId =
       typeof body.sectionId === 'string' && body.sectionId.trim() ? body.sectionId.trim() : null
     const guidebookText =
@@ -155,9 +174,15 @@ export async function POST(request: Request) {
     })
     return NextResponse.json({ ok: true, data: created }, { status: 201 })
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Gagal menambah unit.'
-    const status = message.includes('Unique constraint') ? 409 : 500
-    return NextResponse.json({ ok: false, message }, { status })
+    const code = (error as { code?: string })?.code
+    const raw = error instanceof Error ? error.message : 'Gagal menambah unit.'
+    if (code === 'P2002' || raw.includes('Unique constraint')) {
+      return NextResponse.json(
+        { ok: false, message: 'Nomor unit atau ID unit tersebut sudah dipakai di bahasa ini. Gunakan nomor lain.' },
+        { status: 409 },
+      )
+    }
+    return NextResponse.json({ ok: false, message: raw }, { status: 500 })
   }
 }
 
@@ -216,8 +241,15 @@ export async function PATCH(request: Request) {
     })
     return NextResponse.json({ ok: true, data: updated })
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : 'Gagal memperbarui unit.'
-    return NextResponse.json({ ok: false, message }, { status: 500 })
+    const code = (error as { code?: string })?.code
+    const raw = error instanceof Error ? error.message : 'Gagal memperbarui unit.'
+    if (code === 'P2002' || raw.includes('Unique constraint')) {
+      return NextResponse.json(
+        { ok: false, message: 'Nomor unit tersebut sudah dipakai oleh unit lain di bahasa ini.' },
+        { status: 409 },
+      )
+    }
+    return NextResponse.json({ ok: false, message: raw }, { status: 500 })
   }
 }
 

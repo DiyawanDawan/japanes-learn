@@ -2,8 +2,10 @@
 
 import {
   Bell,
+  Check,
   ChevronDown,
   ExternalLink,
+  Globe,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -15,7 +17,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { TAB_GROUPS, TAB_ITEMS } from './adminNav'
-import type { AdminTab } from './types'
+import type { AdminTab, LanguageRow } from './types'
 
 interface AdminNotificationItem {
   id: string
@@ -31,6 +33,9 @@ interface AdminShellProps {
   title: string
   subtitle?: string
   adminEmail?: string
+  languages?: LanguageRow[]
+  selectedLang?: string
+  onSelectLang?: (code: string) => void
   headerActions?: React.ReactNode
   hidePageHeader?: boolean
   onSelectTab?: (tab: AdminTab) => void
@@ -43,6 +48,9 @@ export default function AdminShell({
   title,
   subtitle,
   adminEmail: propAdminEmail,
+  languages = [],
+  selectedLang = 'ja',
+  onSelectLang,
   headerActions,
   hidePageHeader = false,
   onSelectTab,
@@ -351,6 +359,12 @@ export default function AdminShell({
                 <span className="hidden sm:inline text-xs font-semibold text-[#251818] max-w-[120px] truncate">
                   {displayName}
                 </span>
+                {languages.length > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-white border border-[#e7cdd2] px-2 py-0.5 text-[10px] font-bold text-[#9e2431]">
+                    <span>{languages.find((l) => l.code === selectedLang)?.flagEmoji ?? '🌐'}</span>
+                    <span>{selectedLang.toUpperCase()}</span>
+                  </span>
+                )}
                 <ChevronDown
                   className={`w-3.5 h-3.5 text-[#584141] transition-transform duration-200 ${
                     profileOpen ? 'rotate-180' : ''
@@ -359,7 +373,7 @@ export default function AdminShell({
               </button>
 
               {profileOpen ? (
-                <div className="absolute right-0 mt-2 w-60 rounded-2xl border border-[#f0dce0] bg-[#fffafb] shadow-[0_20px_50px_-15px_rgba(74,18,25,0.28)] overflow-hidden z-50 p-1.5 space-y-1">
+                <div className="absolute right-0 mt-2 w-64 rounded-2xl border border-[#f0dce0] bg-[#fffafb] shadow-[0_20px_50px_-15px_rgba(74,18,25,0.28)] overflow-hidden z-50 p-1.5 space-y-1">
                   <div className="px-3 py-2 border-b border-[#f5e6e9]">
                     <p className="text-xs font-bold text-[#2b171b] truncate">{displayName}</p>
                     <p className="text-[11px] text-[#6f4e56] truncate">{displayEmail}</p>
@@ -367,6 +381,40 @@ export default function AdminShell({
                       Super Admin
                     </span>
                   </div>
+                  {languages.length > 0 && onSelectLang && (
+                    <div className="px-2 py-1.5 border-b border-[#f5e6e9] space-y-1">
+                      <p className="px-1 text-[10px] font-bold uppercase tracking-wider text-[#6f4e56] flex items-center gap-1">
+                        <Globe className="w-3 h-3 text-[#9e2431]" />
+                        Bahasa Konten Aktif
+                      </p>
+                      <div className="max-h-40 overflow-y-auto space-y-0.5">
+                        {languages.map((lang) => {
+                          const active = lang.code === selectedLang
+                          return (
+                            <button
+                              key={lang.id}
+                              type="button"
+                              onClick={() => {
+                                onSelectLang(lang.code)
+                                setProfileOpen(false)
+                              }}
+                              className={`w-full flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                                active
+                                  ? 'bg-[#9e2431] text-white'
+                                  : 'text-[#2b171b] hover:bg-[#f9eaed]'
+                              }`}
+                            >
+                              <span className="flex items-center gap-1.5 truncate">
+                                <span>{lang.flagEmoji}</span>
+                                <span className="truncate">{lang.name}</span>
+                              </span>
+                              {active && <Check className="w-3.5 h-3.5 shrink-0" />}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )}
                   <Link
                     href="/admin?tab=overview"
                     onClick={() => setProfileOpen(false)}

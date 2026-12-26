@@ -15,11 +15,18 @@ import {
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import { useAdminConfirm } from './AdminConfirmDialog'
-import AdminLanguageBar, { AdminLanguageBadge } from './AdminLanguageBar'
+import { AdminLanguageBadge } from './AdminLanguageBar'
 import AdminModal from './AdminModal'
 import JapanLoading from './JapanLoading'
 import { SCRIPT_META, type JapaneseScript } from '@/lib/japaneseScript'
-import type { LanguageRow, LearningSectionRow, LearningUnitItemRow, LearningUnitRow } from './types'
+import type {
+  CurriculumUnitRow,
+  LanguageLevelRow,
+  LanguageRow,
+  LearningSectionRow,
+  LearningUnitItemRow,
+  LearningUnitRow,
+} from './types'
 
 const SECTION_KEY_PRESETS = [
   'gojuon',
@@ -92,6 +99,8 @@ export default function AdminUnitsTab({
 
   const [units, setUnits] = useState<LearningUnitRow[]>([])
   const [sections, setSections] = useState<LearningSectionRow[]>([])
+  const [curriculumLevels, setCurriculumLevels] = useState<LanguageLevelRow[]>([])
+  const [curriculumUnits, setCurriculumUnits] = useState<CurriculumUnitRow[]>([])
   const [availableGroups, setAvailableGroups] = useState<string[]>([])
   const [availableScripts, setAvailableScripts] = useState<JapaneseScript[]>([])
   const [availableWordCategories, setAvailableWordCategories] = useState<string[]>([])
@@ -103,6 +112,9 @@ export default function AdminUnitsTab({
     Array<{ id: string; sentence: string; romaji: string; meaningId: string; level: number; script?: string }>
   >([])
   const [loading, setLoading] = useState(true)
+  const [savingSection, setSavingSection] = useState(false)
+  const [savingUnit, setSavingUnit] = useState(false)
+  const [savingItem, setSavingItem] = useState(false)
 
   // Filter & menu state
   const [bagianFilter, setBagianFilter] = useState<string>('all')
@@ -143,6 +155,8 @@ export default function AdminUnitsTab({
 
   const [itemForm, setItemForm] = useState({
     unitId: '',
+    levelId: '',
+    curriculumUnitId: '',
     sectionKey: '',
     stepNumber: 1,
     title: '',
@@ -191,8 +205,17 @@ export default function AdminUnitsTab({
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await fetch(`/api/admin/units?lang=${encodeURIComponent(selectedLang)}`)
-      const json = await res.json()
+      const [json, lvJson, cuJson] = await Promise.all([
+        fetch(`/api/admin/units?lang=${encodeURIComponent(selectedLang)}`).then((r) => r.json()),
+        fetch(`/api/admin/language-levels?lang=${encodeURIComponent(selectedLang)}`).then((r) =>
+          r.json(),
+        ),
+        fetch(`/api/admin/curriculum-units?lang=${encodeURIComponent(selectedLang)}`).then((r) =>
+          r.json(),
+        ),
+      ])
+      if (lvJson?.ok) setCurriculumLevels(lvJson.data ?? [])
+      if (cuJson?.ok) setCurriculumUnits(cuJson.data ?? [])
       if (json.ok) {
         const list: LearningUnitRow[] = json.data ?? []
         const secList: LearningSectionRow[] = json.sections ?? []
@@ -235,30 +258,40 @@ export default function AdminUnitsTab({
 
   const saveSection = async (e: React.FormEvent) => {
     e.preventDefault()
-    const res = await fetch('/api/admin/sections', {
-      method: editingSectionId ? 'PATCH' : 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(
-        editingSectionId
-          ? { id: editingSectionId, ...sectionForm }
-          : { ...sectionForm, lang: selectedLang },
-      ),
-    })
-    const json = await res.json()
-    if (json.ok) {
-      onNotify(editingSectionId ? 'Bagian diperbarui.' : 'Bagian baru ditambahkan.')
-      setEditingSectionId(null)
-      const nextNum = sections.reduce((m, s) => Math.max(m, s.sectionNumber), 0) + 2
-      setSectionForm({
-        sectionNumber: nextNum,
-        title: '',
-        subtitle: '',
-        accentColor: '#7d061d',
-        isActive: true,
-        order: nextNum,
+    if (savingSection) return
+    setSavingSection(true)
+    try {
+      const wasEditing = Boolean(editingSectionId)
+      const res = await fetch('/api/admin/sections', {
+        method: wasEditing ? 'PATCH' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          wasEditing
+            ? { id: editingSectionId, ...sectionForm }
+            : { ...sectionForm, lang: selectedLang },
+        ),
       })
-      load()
-    } else onNotify(json.message || 'Gagal menyimpan Bagian.', true)
+      const json = await res.json()
+      if (json.ok) {
+        onNotify(wasEditing ? 'Bagian diperbarui.' : 'Bagian baru ditambahkan.')
+        setEditingSectionId(null)
+        setBagianModalOpen(false)
+        const nextNum = sections.reduce((m, s) => Math.max(m, s.sectionNumber), 0) + (wasEditing ? 1 : 2)
+        setSectionForm({
+          sectionNumber: nextNum,
+          title: '',
+          subtitle: '',
+          accentColor: '#7d061d',
+          isActive: true,
+          order: nextNum,
+        })
+        await load()
+      } else onNotify(json.message || 'Gagal menyimpan Bagian.', true)
+    } catch {
+      onNotify('Gagal terhubung ke server.', true)
+    } finally {
+      setSavingSection(false)
+    }
   }
 
   const deleteSection = async (s: LearningSectionRow) => {
@@ -323,20 +356,28 @@ export default function AdminUnitsTab({
 
   const saveUnit = async (e: React.FormEvent) => {
     e.preventDefault()
-    const res = await fetch('/api/admin/units', {
-      method: editingUnitId ? 'PATCH' : 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(
-        editingUnitId ? { ...unitForm, id: editingUnitId } : { ...unitForm, lang: selectedLang },
-      ),
-    })
-    const json = await res.json()
-    if (json.ok) {
-      onNotify(editingUnitId ? 'Unit diperbarui.' : 'Unit baru ditambahkan.')
-      setUnitModalOpen(false)
-      setEditingUnitId(null)
-      load()
-    } else onNotify(json.message || 'Gagal menyimpan unit.', true)
+    if (savingUnit) return
+    setSavingUnit(true)
+    try {
+      const res = await fetch('/api/admin/units', {
+        method: editingUnitId ? 'PATCH' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          editingUnitId ? { ...unitForm, id: editingUnitId } : { ...unitForm, lang: selectedLang },
+        ),
+      })
+      const json = await res.json()
+      if (json.ok) {
+        onNotify(editingUnitId ? 'Unit diperbarui.' : 'Unit baru ditambahkan.')
+        setUnitModalOpen(false)
+        setEditingUnitId(null)
+        await load()
+      } else onNotify(json.message || 'Gagal menyimpan unit.', true)
+    } catch {
+      onNotify('Gagal terhubung ke server.', true)
+    } finally {
+      setSavingUnit(false)
+    }
   }
 
   const toggleUnitActive = async (u: LearningUnitRow) => {
@@ -396,9 +437,14 @@ export default function AdminUnitsTab({
   const openNewItem = (unit: LearningUnitRow) => {
     const totalItems = units.reduce((acc, u) => acc + u.items.length, 0)
     const nextOrder = unit.items.reduce((m, i) => Math.max(m, i.order), 0) + 1
+    const matchedCu =
+      curriculumUnits.find((cu) => cu.legacyUnitId === unit.id) ?? curriculumUnits[0] ?? null
+    const defaultLevelId = matchedCu?.levelId ?? curriculumLevels[0]?.id ?? ''
     setItemModalUnitId(unit.id)
     setItemForm({
       unitId: unit.id,
+      levelId: defaultLevelId,
+      curriculumUnitId: matchedCu?.id ?? '',
       sectionKey: '',
       stepNumber: totalItems + 1,
       title: '',
@@ -422,17 +468,29 @@ export default function AdminUnitsTab({
 
   const saveItem = async (e: React.FormEvent) => {
     e.preventDefault()
-    const res = await fetch('/api/admin/unit-items', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(itemForm),
-    })
-    const json = await res.json()
-    if (json.ok) {
-      onNotify('Materi baru ditambahkan ke unit.')
-      setItemModalUnitId(null)
-      load()
-    } else onNotify(json.message || 'Gagal menyimpan materi.', true)
+    if (savingItem) return
+    if (curriculumLevels.length > 0 && (!itemForm.levelId || !itemForm.curriculumUnitId)) {
+      onNotify('Wajib pilih Level / Bagian dan Unit Kurikulum tujuan terlebih dahulu.', true)
+      return
+    }
+    setSavingItem(true)
+    try {
+      const res = await fetch('/api/admin/unit-items', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(itemForm),
+      })
+      const json = await res.json()
+      if (json.ok) {
+        onNotify('Materi baru ditambahkan ke unit.')
+        setItemModalUnitId(null)
+        await load()
+      } else onNotify(json.message || 'Gagal menyimpan materi.', true)
+    } catch {
+      onNotify('Gagal terhubung ke server.', true)
+    } finally {
+      setSavingItem(false)
+    }
   }
 
   const toggleItemActive = async (item: LearningUnitItemRow) => {
@@ -641,21 +699,6 @@ export default function AdminUnitsTab({
         </div>
       </div>
 
-      {languages.length > 0 && onSelectLang && (
-        <AdminLanguageBar
-          languages={languages}
-          selectedCode={selectedLang}
-          onChange={(code) => {
-            setBagianFilter('all')
-            setUnitSearch('')
-            onSelectLang(code)
-          }}
-          contextLabel={
-            isGameMode ? 'Arena Game untuk bahasa:' : 'Materi Belajar untuk bahasa:'
-          }
-        />
-      )}
-
       {/* Stitch Compact Filter Tabs & Pill Search Row */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Filter Bagian">
@@ -732,14 +775,6 @@ export default function AdminUnitsTab({
                 ? 'Buat arena game pertama untuk bahasa ini lalu pasangkan materi yang diujikan.'
                 : 'Buat unit pertama untuk mulai menyusun kurikulum bahasa ini.'}
           </p>
-          {!unitSearch.trim() && bagianFilter === 'all' && (
-            <div className="pt-1">
-              <button type="button" onClick={openNewUnitModal} className={btnPrimary}>
-                <Plus className="w-4 h-4" />
-                <span>{isGameMode ? 'Tambah Stage Pertama' : 'Tambah Unit Pertama'}</span>
-              </button>
-            </div>
-          )}
           {unitSearch.trim() || bagianFilter !== 'all' ? (
             <button
               type="button"
@@ -1195,14 +1230,30 @@ export default function AdminUnitsTab({
               {editingSectionId && (
                 <button
                   type="button"
-                  onClick={() => setEditingSectionId(null)}
+                  disabled={savingSection}
+                  onClick={() => {
+                    const nextNum = sections.reduce((m, s) => Math.max(m, s.sectionNumber), 0) + 1
+                    setEditingSectionId(null)
+                    setSectionForm({
+                      sectionNumber: nextNum,
+                      title: '',
+                      subtitle: '',
+                      accentColor: '#7d061d',
+                      isActive: true,
+                      order: nextNum,
+                    })
+                  }}
                   className={btnSoft}
                 >
                   Batal Edit
                 </button>
               )}
-              <button type="submit" className={btnPrimary}>
-                {editingSectionId ? 'Simpan Bagian' : 'Tambah Bagian'}
+              <button type="submit" disabled={savingSection} className={btnPrimary}>
+                {savingSection
+                  ? 'Menyimpan...'
+                  : editingSectionId
+                    ? 'Simpan Bagian'
+                    : 'Tambah Bagian'}
               </button>
             </div>
           </form>
@@ -1376,8 +1427,12 @@ export default function AdminUnitsTab({
             >
               Batal
             </button>
-            <button type="submit" className={btnPrimary}>
-              {editingUnitId ? 'Simpan Unit' : 'Tambah Unit'}
+            <button type="submit" disabled={savingUnit} className={btnPrimary}>
+              {savingUnit
+                ? 'Menyimpan...'
+                : editingUnitId
+                  ? 'Simpan Unit'
+                  : 'Tambah Unit'}
             </button>
           </div>
         </form>
@@ -1392,6 +1447,59 @@ export default function AdminUnitsTab({
         onClose={() => setItemModalUnitId(null)}
       >
         <form onSubmit={saveItem} className="space-y-4">
+          {curriculumLevels.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-2xl bg-[#fff8f8] p-3">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-[#7d061d]">
+                  Level / Bagian (Wajib) *
+                </label>
+                <select
+                  required
+                  value={itemForm.levelId}
+                  onChange={(e) => {
+                    const nextLvId = e.target.value
+                    const firstCu =
+                      curriculumUnits.find((cu) => cu.levelId === nextLvId)?.id ?? ''
+                    setItemForm({
+                      ...itemForm,
+                      levelId: nextLvId,
+                      curriculumUnitId: firstCu,
+                    })
+                  }}
+                  className={inputCls}
+                >
+                  <option value="">-- Pilih Level / Bagian --</option>
+                  {curriculumLevels.map((lv) => (
+                    <option key={lv.id} value={lv.id}>
+                      {lv.code} — {lv.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-[#7d061d]">
+                  Unit Kurikulum Tujuan (Wajib) *
+                </label>
+                <select
+                  required
+                  value={itemForm.curriculumUnitId}
+                  onChange={(e) =>
+                    setItemForm({ ...itemForm, curriculumUnitId: e.target.value })
+                  }
+                  className={inputCls}
+                >
+                  <option value="">-- Pilih Unit Kurikulum --</option>
+                  {curriculumUnits
+                    .filter((cu) => !itemForm.levelId || cu.levelId === itemForm.levelId)
+                    .map((cu) => (
+                      <option key={cu.id} value={cu.id}>
+                        {cu.title}
+                      </option>
+                    ))}
+                </select>
+              </div>
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
               <label className="text-xs font-semibold text-[#251818]">Judul</label>
@@ -1746,8 +1854,8 @@ export default function AdminUnitsTab({
               <button type="button" onClick={() => setItemModalUnitId(null)} className={btnSoft}>
                 Batal
               </button>
-              <button type="submit" className={btnPrimary}>
-                Tambahkan
+              <button type="submit" disabled={savingItem} className={btnPrimary}>
+                {savingItem ? 'Menyimpan...' : 'Tambahkan'}
               </button>
             </div>
           </div>

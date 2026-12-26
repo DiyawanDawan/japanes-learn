@@ -1,6 +1,6 @@
 'use client'
 
-import { Edit3, Plus, RefreshCw, Snowflake, Sparkles, Trash2, Trophy } from 'lucide-react'
+import { ChevronDown, Globe, Plus, Trash2, Trophy } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { useAdminConfirm } from './AdminConfirmDialog'
 import AdminModal from './AdminModal'
@@ -40,12 +40,31 @@ const CHEST_LABELS: Record<string, string> = {
   jumbo: 'Peti Jumbo',
 }
 
+function formatTargetLabel(q: QuestRow): string {
+  switch (q.metricType) {
+    case 'streak_start':
+      return `${q.targetValue}x Runtunan`
+    case 'sessions':
+      return `${q.targetValue}x Sesi Belajar`
+    case 'minutes':
+      return `${q.targetValue} Menit`
+    case 'xp':
+      return `${q.targetValue} XP`
+    case 'speaking':
+      return `${q.targetValue}x Bicara`
+    case 'perfect_round':
+      return `${q.targetValue}x Ronde 100%`
+    default:
+      return `${q.targetValue}x`
+  }
+}
+
 const inputCls =
-  'w-full rounded-xl border border-[#dfbfbe]/80 bg-[#fff0ef]/60 px-3.5 py-2.5 text-sm text-[#251818] outline-none focus:border-[#7d061d] focus:bg-white focus:ring-2 focus:ring-[#7d061d]/10'
+  'w-full rounded-xl bg-[#faf3f4] px-3.5 py-2.5 text-sm text-[#251818] outline-none transition focus:bg-white focus:ring-2 focus:ring-[#7d061d]/15'
 const btnPrimary =
   'inline-flex items-center justify-center gap-1.5 rounded-full bg-[#7d061d] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#9e2431] disabled:opacity-50 cursor-pointer whitespace-nowrap'
-const btnOutline =
-  'inline-flex items-center justify-center gap-1.5 rounded-full border border-[#dfbfbe] bg-white px-3.5 py-2 text-xs font-semibold text-[#251818] hover:bg-[#fff0ef] disabled:opacity-50 cursor-pointer whitespace-nowrap'
+const btnSoft =
+  'inline-flex items-center justify-center gap-1.5 rounded-full bg-[#fff0ef] px-3.5 py-1.5 text-xs font-semibold text-[#251818] hover:bg-[#ffe4e2] disabled:opacity-50 cursor-pointer whitespace-nowrap'
 
 export default function AdminQuestsTab({
   languages,
@@ -59,7 +78,7 @@ export default function AdminQuestsTab({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [langFilter, setLangFilter] = useState('all')
-  const [periodFilter, setPeriodFilter] = useState('all')
+  const [periodFilter, setPeriodFilter] = useState<'all' | 'daily' | 'monthly'>('all')
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<QuestRow | null>(null)
   const [saving, setSaving] = useState(false)
@@ -85,7 +104,6 @@ export default function AdminQuestsTab({
     try {
       const params = new URLSearchParams()
       if (langFilter !== 'all') params.set('lang', langFilter)
-      if (periodFilter !== 'all') params.set('period', periodFilter)
       const res = await fetch(`/api/admin/quests?${params.toString()}`)
       const json = await res.json()
       if (!res.ok || !json.ok) {
@@ -97,7 +115,7 @@ export default function AdminQuestsTab({
     } finally {
       setLoading(false)
     }
-  }, [langFilter, periodFilter])
+  }, [langFilter])
 
   useEffect(() => {
     load()
@@ -209,59 +227,90 @@ export default function AdminQuestsTab({
     }
   }
 
+  const dailyCount = rows.filter((r) => r.period === 'daily').length
+  const monthlyCount = rows.filter((r) => r.period === 'monthly').length
+  const filteredRows =
+    periodFilter === 'all' ? rows : rows.filter((r) => r.period === periodFilter)
+
   return (
     <div className="space-y-5">
+      {/* Header tunggal Stitch */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
+        <div>
+          <h2 className="text-lg font-bold text-[#251818]">Misi &amp; Hadiah</h2>
+          <p className="text-xs text-[#584141]">
+            Atur misi harian, bulanan, hadiah XP, peti hadiah, dan pembeku runtunan.
+          </p>
+        </div>
+
+        <button type="button" onClick={openCreate} className={btnPrimary}>
+          <Plus className="w-4 h-4" />
+          Tambah Misi
+        </button>
+      </div>
+
+      {/* Filter Periode (kiri) + Dropdown Bahasa (kanan) */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex rounded-full bg-white p-1 shadow-sm">
+          {(
+            [
+              ['all', `Semua (${rows.length})`],
+              ['daily', `Harian (${dailyCount})`],
+              ['monthly', `Bulanan (${monthlyCount})`],
+            ] as const
+          ).map(([key, label]) => {
+            const active = periodFilter === key
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setPeriodFilter(key)}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                  active
+                    ? 'bg-[#7d061d] text-white shadow-sm'
+                    : 'text-[#584141] hover:bg-[#fff0ef] hover:text-[#251818]'
+                }`}
+              >
+                {label}
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="relative inline-flex items-center rounded-full bg-white shadow-sm px-3.5 py-2">
+          <Globe className="w-3.5 h-3.5 text-[#7d061d] shrink-0 mr-2 pointer-events-none" />
           <select
+            aria-label="Filter Cakupan Bahasa"
             value={langFilter}
             onChange={(e) => setLangFilter(e.target.value)}
-            className="rounded-full border border-[#dfbfbe] bg-white px-3.5 py-2 text-xs font-semibold text-[#251818]"
+            className="appearance-none bg-transparent pr-5 text-xs font-semibold text-[#251818] outline-none cursor-pointer"
           >
-            <option value="all">Semua Cakupan Bahasa</option>
+            <option value="all">Semua Bahasa</option>
             <option value="global">Global (Semua Bahasa)</option>
             {languages.map((l) => (
               <option key={l.id} value={l.id}>
-                {l.flagEmoji} {l.name}
+                {l.name} ({l.code.toUpperCase()})
               </option>
             ))}
           </select>
-          <select
-            value={periodFilter}
-            onChange={(e) => setPeriodFilter(e.target.value)}
-            className="rounded-full border border-[#dfbfbe] bg-white px-3.5 py-2 text-xs font-semibold text-[#251818]"
-          >
-            <option value="all">Semua Periode</option>
-            <option value="daily">Misi Harian</option>
-            <option value="monthly">Misi Bulanan</option>
-          </select>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button type="button" onClick={load} disabled={loading} className={btnOutline}>
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            Muat Ulang
-          </button>
-          <button type="button" onClick={openCreate} className={btnPrimary}>
-            <Plus className="w-4 h-4" />
-            Tambah Misi
-          </button>
+          <ChevronDown className="w-3.5 h-3.5 text-[#584141] pointer-events-none -ml-4" />
         </div>
       </div>
 
+      {/* Konten Daftar Misi (Tabel Clean Borderless) */}
       {loading ? (
-        <div className="rounded-3xl bg-white border border-[#dfbfbe]/50 p-10 flex justify-center">
+        <div className="rounded-3xl bg-white p-10 shadow-sm flex justify-center">
           <JapanLoading message="Memuat daftar misi..." />
         </div>
       ) : error ? (
-        <div className="rounded-3xl bg-red-50 border border-red-200 p-6 flex flex-wrap items-center justify-between gap-3">
+        <div className="rounded-3xl bg-red-50 p-6 flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm font-medium text-red-800">{error}</p>
-          <button type="button" onClick={load} className={btnOutline}>
+          <button type="button" onClick={load} className={btnSoft}>
             Coba Lagi
           </button>
         </div>
-      ) : rows.length === 0 ? (
-        <div className="rounded-3xl bg-white border border-[#dfbfbe]/50 p-10 text-center space-y-3">
+      ) : filteredRows.length === 0 ? (
+        <div className="rounded-3xl bg-white p-10 shadow-sm text-center space-y-3">
           <Trophy className="w-10 h-10 mx-auto text-[#9e2431]/50" />
           <p className="text-sm font-semibold text-[#251818]">Belum ada misi untuk filter ini.</p>
           <p className="text-xs text-[#584141]">
@@ -273,85 +322,110 @@ export default function AdminQuestsTab({
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {rows.map((q) => (
-            <div
-              key={q.id}
-              className={`rounded-3xl bg-white border p-5 space-y-3 transition ${
-                q.isActive ? 'border-[#dfbfbe]/60' : 'border-[#dfbfbe]/30 opacity-65'
-              }`}
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="rounded-full bg-[#fff0ef] px-2.5 py-0.5 text-[11px] font-bold text-[#7d061d]">
-                      {q.period === 'monthly' ? 'Bulanan' : 'Harian'}
-                    </span>
-                    <span className="rounded-full bg-[#f0f7f6] px-2.5 py-0.5 text-[11px] font-bold text-[#005e5a]">
-                      {q.language ? `${q.language.flagEmoji} ${q.language.name}` : 'Global (Semua Bahasa)'}
-                    </span>
-                    <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
-                      {CHEST_LABELS[q.chestTier] ?? 'Peti Hadiah'}
-                    </span>
-                  </div>
-                  <h3 className="text-sm font-bold text-[#251818]">{q.title}</h3>
-                  {q.subtitle && <p className="text-xs text-[#584141]">{q.subtitle}</p>}
-                </div>
-
-                <button
-                  type="button"
-                  disabled={busyId === q.id}
-                  onClick={() => handleToggle(q)}
-                  className={`rounded-full px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
-                    q.isActive
-                      ? 'bg-emerald-50 text-emerald-800'
-                      : 'bg-neutral-100 text-neutral-600'
-                  }`}
+        <div className="rounded-3xl bg-white shadow-sm overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="border-b border-[#f3e5e7] text-[10px] font-bold uppercase tracking-wider text-[#8f7477]">
+                <th className="px-6 py-3.5">Misi &amp; Aturan</th>
+                <th className="px-4 py-3.5">Target</th>
+                <th className="px-4 py-3.5">Hadiah</th>
+                <th className="px-6 py-3.5 text-right">Status &amp; Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#f3e5e7]">
+              {filteredRows.map((q) => (
+                <tr
+                  key={q.id}
+                  className={`transition hover:bg-[#faf7f7] ${!q.isActive ? 'opacity-55' : ''}`}
                 >
-                  {q.isActive ? 'Aktif' : 'Nonaktif'}
-                </button>
-              </div>
+                  <td className="px-6 py-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-bold text-[#251818]">{q.title}</span>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                          q.period === 'monthly'
+                            ? 'bg-[#e6f4f2] text-[#005e5a]'
+                            : 'bg-[#fff0ef] text-[#7d061d]'
+                        }`}
+                      >
+                        {q.period === 'monthly' ? 'Bulanan' : 'Harian'}
+                      </span>
+                      {q.language ? (
+                        <span className="rounded-full bg-[#faf3f4] px-2 py-0.5 text-[10px] font-semibold text-[#584141]">
+                          {q.language.name}
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-[#faf3f4] px-2 py-0.5 text-[10px] font-semibold text-[#584141]">
+                          Semua Bahasa
+                        </span>
+                      )}
+                    </div>
+                    {q.subtitle && (
+                      <p className="text-[11px] text-[#584141] mt-0.5">{q.subtitle}</p>
+                    )}
+                  </td>
 
-              <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-[#584141]">
-                <span>
-                  Target: <strong className="text-[#251818]">{q.targetValue}</strong> (
-                  {METRIC_LABELS[q.metricType] ?? q.metricType})
-                </span>
-                <span className="inline-flex items-center gap-1 text-amber-700">
-                  <Sparkles className="w-3.5 h-3.5" /> +{q.rewardXp} XP
-                </span>
-                {q.rewardFreeze > 0 && (
-                  <span className="inline-flex items-center gap-1 text-[#005e5a]">
-                    <Snowflake className="w-3.5 h-3.5" /> +{q.rewardFreeze} Pembeku Runtunan
-                  </span>
-                )}
-              </div>
+                  <td className="px-4 py-4 font-semibold text-[#251818] whitespace-nowrap">
+                    {formatTargetLabel(q)}
+                  </td>
 
-              <div className="flex items-center justify-end gap-2 pt-1 border-t border-[#f3e4e4]">
-                <button
-                  type="button"
-                  disabled={busyId === q.id}
-                  onClick={() => openEdit(q)}
-                  className={btnOutline}
-                >
-                  <Edit3 className="w-3.5 h-3.5" />
-                  Ubah
-                </button>
-                <button
-                  type="button"
-                  disabled={busyId === q.id}
-                  onClick={() => handleDelete(q)}
-                  className="inline-flex items-center gap-1 rounded-full bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50 cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  Hapus
-                </button>
-              </div>
-            </div>
-          ))}
+                  <td className="px-4 py-4 whitespace-nowrap">
+                    <p className="font-bold text-[#7d061d] tabular-nums">
+                      +{q.rewardXp} XP • {CHEST_LABELS[q.chestTier] ?? 'Peti Hadiah'}
+                    </p>
+                    {q.rewardFreeze > 0 && (
+                      <p className="text-[11px] font-semibold text-[#005e5a] mt-0.5">
+                        +{q.rewardFreeze} Pembeku
+                      </p>
+                    )}
+                  </td>
+
+                  <td className="px-6 py-4">
+                    <div className="flex items-center justify-end gap-2.5">
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={q.isActive}
+                        aria-label={q.isActive ? 'Nonaktifkan misi' : 'Aktifkan misi'}
+                        disabled={busyId === q.id}
+                        onClick={() => handleToggle(q)}
+                        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition cursor-pointer disabled:opacity-50 ${
+                          q.isActive ? 'bg-[#004d49]' : 'bg-[#dcd1d3]'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition ${
+                            q.isActive ? 'translate-x-4.5' : 'translate-x-1'
+                          }`}
+                        />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === q.id}
+                        onClick={() => openEdit(q)}
+                        className={btnSoft}
+                      >
+                        Ubah
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === q.id}
+                        onClick={() => handleDelete(q)}
+                        title="Hapus misi"
+                        className="p-1.5 rounded-full text-[#8f7477] hover:bg-red-50 hover:text-red-700 disabled:opacity-50 cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
 
+      {/* Modal Tambah / Ubah Misi */}
       <AdminModal
         open={modalOpen}
         title={editing ? 'Ubah Misi' : 'Tambah Misi Baru'}
@@ -497,7 +571,7 @@ export default function AdminQuestsTab({
           </label>
 
           <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={() => setModalOpen(false)} className={btnOutline}>
+            <button type="button" onClick={() => setModalOpen(false)} className={btnSoft}>
               Batal
             </button>
             <button type="submit" disabled={saving} className={btnPrimary}>

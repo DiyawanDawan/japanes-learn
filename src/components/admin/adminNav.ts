@@ -4,6 +4,7 @@ import {
   ChartNoAxesCombined,
   Gamepad2,
   Globe,
+  GraduationCap,
   Heart,
   Languages,
   Layers,
@@ -36,6 +37,13 @@ export const TAB_ITEMS: TabItemDef[] = [
     label: 'Kelola Bahasa',
     hint: 'Tambah, ubah, aktifkan/nonaktifkan bahasa pembelajaran, dan atur urutannya.',
     icon: Globe,
+    group: 'Kurikulum & Game',
+  },
+  {
+    id: 'curriculum',
+    label: 'Kurikulum Berjenjang',
+    hint: 'Atur jenjang resmi (N5–N1 / A1–C2), ujian kelulusan + nilai minimum, unit, serta materi & stage game di dalamnya.',
+    icon: GraduationCap,
     group: 'Kurikulum & Game',
   },
   {
@@ -82,8 +90,8 @@ export const TAB_ITEMS: TabItemDef[] = [
   },
   {
     id: 'levels',
-    label: 'Level & Stage',
-    hint: 'Atur aturan soal, waktu, skor minimal, dan stage Level 1.',
+    label: 'Aturan Kuis (Lv.1–3)',
+    hint: 'Atur aturan soal, waktu, skor minimal, dan stage kuis cepat Level 1–3.',
     icon: Layers,
     group: 'Kurikulum & Game',
   },

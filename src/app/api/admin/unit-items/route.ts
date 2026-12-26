@@ -83,6 +83,19 @@ export async function POST(request: Request) {
     const partLabels = parseGroups(body.partLabels).slice(0, 12)
     const isActive = typeof body.isActive === 'boolean' ? body.isActive : true
     const order = Math.max(1, Math.round(Number(body.order) || 1))
+    const curriculumUnitId =
+      typeof body.curriculumUnitId === 'string' && body.curriculumUnitId.trim()
+        ? body.curriculumUnitId.trim()
+        : null
+    let levelId =
+      typeof body.levelId === 'string' && body.levelId.trim() ? body.levelId.trim() : null
+    if (curriculumUnitId && !levelId) {
+      const cu = await prisma.curriculumUnit.findUnique({
+        where: { id: curriculumUnitId },
+        select: { levelId: true },
+      })
+      if (cu) levelId = cu.levelId
+    }
 
     if (!unitId || !baseSectionKey || !title) {
       return NextResponse.json(
@@ -99,6 +112,48 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, message: 'Unit induk tidak ditemukan.' }, { status: 404 })
     }
     const languageId = parentUnit.languageId
+
+    // Enforce mandatory Level & Unit selection when this language has curriculum levels
+    const hasLevels = await prisma.languageLevel.count({ where: { languageId } })
+    if (hasLevels > 0 && (!curriculumUnitId || !levelId)) {
+      return NextResponse.json(
+        { ok: false, message: 'Wajib pilih Level/Bagian dan Unit tujuan sebelum menambah materi.' },
+        { status: 400 },
+      )
+    }
+    if (curriculumUnitId) {
+      const cu = await prisma.curriculumUnit.findUnique({
+        where: { id: curriculumUnitId },
+        select: { id: true, languageId: true, levelId: true },
+      })
+      if (!cu) {
+        return NextResponse.json({ ok: false, message: 'Unit tujuan tidak ditemukan.' }, { status: 404 })
+      }
+      if (cu.languageId !== languageId) {
+        return NextResponse.json(
+          { ok: false, message: 'Unit tujuan harus berasal dari bahasa yang sama.' },
+          { status: 400 },
+        )
+      }
+      if (levelId && cu.levelId !== levelId) {
+        return NextResponse.json(
+          { ok: false, message: 'Unit tujuan tidak berada di dalam level yang dipilih.' },
+          { status: 400 },
+        )
+      }
+      levelId = cu.levelId
+    } else if (levelId) {
+      const lv = await prisma.languageLevel.findUnique({
+        where: { id: levelId },
+        select: { id: true, languageId: true },
+      })
+      if (!lv || lv.languageId !== languageId) {
+        return NextResponse.json(
+          { ok: false, message: 'Level tujuan tidak valid untuk bahasa ini.' },
+          { status: 400 },
+        )
+      }
+    }
 
     // Ensure unique sectionKey per language automatically if admin reuses an activity type preset
     let sectionKey = baseSectionKey
@@ -119,6 +174,8 @@ export async function POST(request: Request) {
       data: {
         language: { connect: { id: languageId } },
         unit: { connect: { id: unitId } },
+        ...(levelId ? { level: { connect: { id: levelId } } } : {}),
+        ...(curriculumUnitId ? { curriculumUnit: { connect: { id: curriculumUnitId } } } : {}),
         sectionKey,
         stepNumber,
         title,
@@ -172,9 +229,90 @@ export async function PATCH(request: Request) {
       ? derivePrimaryContentType(nextContentTypes)
       : undefined
 
+    const currentItem = await prisma.learningUnitItem.findUnique({
+      where: { id },
+      select: { id: true, languageId: true },
+    })
+    if (!currentItem) {
+      return NextResponse.json({ ok: false, message: 'Materi tidak ditemukan.' }, { status: 404 })
+    }
+
+    let resolvedLevelId: string | null | undefined = undefined
+    let resolvedCuId: string | null | undefined = undefined
+    if (body.curriculumUnitId !== undefined) {
+      const nextCuId =
+        typeof body.curriculumUnitId === 'string' && body.curriculumUnitId.trim()
+          ? body.curriculumUnitId.trim()
+          : null
+      if (nextCuId) {
+        const cu = await prisma.curriculumUnit.findUnique({
+          where: { id: nextCuId },
+          select: { id: true, languageId: true, levelId: true },
+        })
+        if (!cu) {
+          return NextResponse.json({ ok: false, message: 'Unit tujuan tidak ditemukan.' }, { status: 404 })
+        }
+        if (cu.languageId !== currentItem.languageId) {
+          return NextResponse.json(
+            { ok: false, message: 'Tidak bisa memindahkan materi ke bahasa yang berbeda.' },
+            { status: 400 },
+          )
+        }
+        resolvedCuId = cu.id
+        resolvedLevelId = cu.levelId
+      } else {
+        resolvedCuId = null
+      }
+    }
+    if (body.levelId !== undefined && resolvedLevelId === undefined) {
+      const nextLvId =
+        typeof body.levelId === 'string' && body.levelId.trim() ? body.levelId.trim() : null
+      if (nextLvId) {
+        const lv = await prisma.languageLevel.findUnique({
+          where: { id: nextLvId },
+          select: { id: true, languageId: true },
+        })
+        if (!lv || lv.languageId !== currentItem.languageId) {
+          return NextResponse.json(
+            { ok: false, message: 'Level tujuan tidak valid untuk bahasa ini.' },
+            { status: 400 },
+          )
+        }
+        resolvedLevelId = lv.id
+      } else {
+        resolvedLevelId = null
+      }
+    }
+    if (typeof body.unitId === 'string' && body.unitId.trim()) {
+      const destUnit = await prisma.learningUnit.findUnique({
+        where: { id: body.unitId.trim() },
+        select: { id: true, languageId: true },
+      })
+      if (!destUnit || destUnit.languageId !== currentItem.languageId) {
+        return NextResponse.json(
+          { ok: false, message: 'Unit induk tujuan tidak valid untuk bahasa ini.' },
+          { status: 400 },
+        )
+      }
+    }
+
     const updated = await prisma.learningUnitItem.update({
       where: { id },
       data: {
+        ...(resolvedLevelId !== undefined
+          ? {
+              level: resolvedLevelId
+                ? { connect: { id: resolvedLevelId } }
+                : { disconnect: true },
+            }
+          : {}),
+        ...(resolvedCuId !== undefined
+          ? {
+              curriculumUnit: resolvedCuId
+                ? { connect: { id: resolvedCuId } }
+                : { disconnect: true },
+            }
+          : {}),
         ...(typeof body.unitId === 'string' && body.unitId.trim()
           ? { unit: { connect: { id: body.unitId.trim() } } }
           : {}),

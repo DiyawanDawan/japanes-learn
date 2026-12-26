@@ -25,6 +25,9 @@ export async function GET(
             section: { select: { id: true, sectionNumber: true, title: true } },
           },
         },
+        materialItems: {
+          orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+        },
       },
     })
 
@@ -33,7 +36,7 @@ export async function GET(
     }
 
     const languageId = item.languageId
-    const [units, chars, words, sentences] = await Promise.all([
+    const [units, chars, words, sentences, languageLevels, curriculumUnits] = await Promise.all([
       prisma.learningUnit.findMany({
         where: { languageId },
         orderBy: [{ order: 'asc' }, { unitNumber: 'asc' }],
@@ -75,6 +78,16 @@ export async function GET(
           level: true,
           script: true,
         },
+      }),
+      prisma.languageLevel.findMany({
+        where: { languageId },
+        orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }],
+        select: { id: true, code: true, name: true },
+      }),
+      prisma.curriculumUnit.findMany({
+        where: { languageId },
+        orderBy: [{ sortOrder: 'asc' }, { unitNumber: 'asc' }],
+        select: { id: true, levelId: true, title: true },
       }),
     ])
 
@@ -127,6 +140,8 @@ export async function GET(
         contentTypes: resolvedContentTypes,
       },
       units,
+      availableLevels: languageLevels,
+      availableCurriculumUnits: curriculumUnits,
       availableGroups,
       availableScripts,
       availableChars: chars,

@@ -25,7 +25,6 @@ import {
   type JapaneseScript,
 } from '@/lib/japaneseScript'
 import { useAdminConfirm } from './AdminConfirmDialog'
-import AdminLanguageBar from './AdminLanguageBar'
 import AdminModal from './AdminModal'
 import AdminPagination from './AdminPagination'
 import type {
@@ -934,17 +933,6 @@ export function CharsTab({ onNotify, languages = [], selectedLang = 'ja', onSele
 
   return (
     <div className="space-y-4">
-      {languages.length > 0 && onSelectLang && (
-        <AdminLanguageBar
-          languages={languages}
-          selectedCode={selectedLang}
-          onChange={(code) => {
-            setPage(1)
-            onSelectLang(code)
-          }}
-          contextLabel="Bank Huruf / Karakter untuk bahasa:"
-        />
-      )}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="relative flex-1 min-w-[200px]">
           <Search className="w-4 h-4 text-[#9a737c] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1362,18 +1350,6 @@ export function WordsTab({ onNotify, languages = [], selectedLang = 'ja', onSele
 
   return (
     <div className="space-y-4">
-      {languages.length > 0 && onSelectLang && (
-        <AdminLanguageBar
-          languages={languages}
-          selectedCode={selectedLang}
-          onChange={(code) => {
-            setPage(1)
-            setCategoryFilter('')
-            onSelectLang(code)
-          }}
-          contextLabel="Bank Kosakata untuk bahasa:"
-        />
-      )}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="relative flex-1 min-w-[200px]">
           <Search className="w-4 h-4 text-[#9a737c] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1712,6 +1688,12 @@ export function LevelsAndStagesTab({ onNotify, languages = [], selectedLang = 'j
   const [levels, setLevels] = useState<GameLevelRow[]>([])
   const [availableGroups, setAvailableGroups] = useState<string[]>([])
   const [availableScripts, setAvailableScripts] = useState<JapaneseScript[]>([])
+  const [availableCurriculumLevels, setAvailableCurriculumLevels] = useState<
+    Array<{ id: string; code: string; name: string }>
+  >([])
+  const [availableCurriculumUnits, setAvailableCurriculumUnits] = useState<
+    Array<{ id: string; levelId: string; title: string }>
+  >([])
   const [loading, setLoading] = useState(true)
   const [editingStageId, setEditingStageId] = useState<number | null>(null)
   const [stageForm, setStageForm] = useState({
@@ -1721,6 +1703,8 @@ export function LevelsAndStagesTab({ onNotify, languages = [], selectedLang = 'j
     subtitle: '',
     groups: [] as string[],
     scripts: [] as string[],
+    levelId: '',
+    curriculumUnitId: '',
     questionCount: 5,
     order: 1,
   })
@@ -1747,6 +1731,8 @@ export function LevelsAndStagesTab({ onNotify, languages = [], selectedLang = 'j
       setStages(nextStages)
       setAvailableGroups(sRes.availableGroups ?? [])
       setAvailableScripts(sRes.availableScripts ?? [])
+      setAvailableCurriculumLevels(sRes.availableLevels ?? [])
+      setAvailableCurriculumUnits(sRes.availableCurriculumUnits ?? [])
       const nextStageId = nextStages.reduce((m, s) => Math.max(m, s.id), 0) + 1
       const nextOrder = nextStages.reduce((m, s) => Math.max(m, s.order), 0) + 1
       setStageForm((prev) =>
@@ -1795,7 +1781,7 @@ export function LevelsAndStagesTab({ onNotify, languages = [], selectedLang = 'j
     if (json.ok) {
       onNotify(editingStageId ? 'Stage diperbarui.' : 'Stage ditambahkan.')
       setEditingStageId(null)
-      setStageForm({ id: stages.length + 2, type: 'learn', title: '', subtitle: '', groups: [], scripts: [], questionCount: 5, order: stages.length + 2 })
+      setStageForm({ id: stages.length + 2, type: 'learn', title: '', subtitle: '', groups: [], scripts: [], levelId: '', curriculumUnitId: '', questionCount: 5, order: stages.length + 2 })
       load()
     } else onNotify(json.message || 'Gagal menyimpan stage.', true)
   }
@@ -1887,14 +1873,6 @@ export function LevelsAndStagesTab({ onNotify, languages = [], selectedLang = 'j
 
   return (
     <div className="space-y-8">
-      {languages.length > 0 && onSelectLang && (
-        <AdminLanguageBar
-          languages={languages}
-          selectedCode={selectedLang}
-          onChange={onSelectLang}
-          contextLabel="Level & Stage untuk bahasa:"
-        />
-      )}
       <section className="space-y-3">
         <div>
           <h3 className="text-base font-bold text-[#2b171b]">Konfigurasi Level Utama ({levels.length})</h3>
@@ -2031,12 +2009,51 @@ export function LevelsAndStagesTab({ onNotify, languages = [], selectedLang = 'j
                 {editingStageId ? 'Simpan Stage' : 'Tambah Stage'}
               </button>
               {editingStageId && (
-                <button type="button" onClick={() => { setEditingStageId(null); setStageForm({ id: stages.reduce((m, s) => Math.max(m, s.id), 0) + 1, type: 'learn', title: '', subtitle: '', groups: [], scripts: [], questionCount: 5, order: stages.reduce((m, s) => Math.max(m, s.order), 0) + 1 }) }} className={btnSoft}>
+                <button type="button" onClick={() => { setEditingStageId(null); setStageForm({ id: stages.reduce((m, s) => Math.max(m, s.id), 0) + 1, type: 'learn', title: '', subtitle: '', groups: [], scripts: [], levelId: '', curriculumUnitId: '', questionCount: 5, order: stages.reduce((m, s) => Math.max(m, s.order), 0) + 1 }) }} className={btnSoft}>
                   Batal
                 </button>
               )}
             </div>
           </div>
+
+          {availableCurriculumLevels.length > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-[10px] font-bold text-[#6f4e56]">Jenjang (Level)</label>
+                <select
+                  value={stageForm.levelId}
+                  onChange={(e) =>
+                    setStageForm({ ...stageForm, levelId: e.target.value, curriculumUnitId: '' })
+                  }
+                  className={inputCls}
+                >
+                  <option value="">-- Belum dipetakan ke Jenjang --</option>
+                  {availableCurriculumLevels.map((lv) => (
+                    <option key={lv.id} value={lv.id}>
+                      {lv.code} — {lv.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-[10px] font-bold text-[#6f4e56]">Unit Kurikulum</label>
+                <select
+                  value={stageForm.curriculumUnitId}
+                  onChange={(e) => setStageForm({ ...stageForm, curriculumUnitId: e.target.value })}
+                  className={inputCls}
+                >
+                  <option value="">-- Pilih Unit --</option>
+                  {availableCurriculumUnits
+                    .filter((cu) => !stageForm.levelId || cu.levelId === stageForm.levelId)
+                    .map((cu) => (
+                      <option key={cu.id} value={cu.id}>
+                        {cu.title}
+                      </option>
+                    ))}
+                </select>
+              </div>
+            </div>
+          )}
 
           {availableScripts.length > 1 && (
             <div className="space-y-1.5">
@@ -2203,6 +2220,8 @@ export function LevelsAndStagesTab({ onNotify, languages = [], selectedLang = 'j
                               ...s,
                               groups: [...s.groups],
                               scripts: [...(s.scripts ?? [])],
+                              levelId: s.levelId ?? '',
+                              curriculumUnitId: s.curriculumUnitId ?? '',
                             })
                           }}
                           className={btnSoft}
@@ -2313,17 +2332,6 @@ export function SentencesTab({ onNotify, languages = [], selectedLang = 'ja', on
 
   return (
     <div className="space-y-4">
-      {languages.length > 0 && onSelectLang && (
-        <AdminLanguageBar
-          languages={languages}
-          selectedCode={selectedLang}
-          onChange={(code) => {
-            setPage(1)
-            onSelectLang(code)
-          }}
-          contextLabel="Kalimat Baca untuk bahasa:"
-        />
-      )}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="relative flex-1 min-w-[200px]">
           <Search className="w-4 h-4 text-[#9a737c] absolute left-3 top-1/2 -translate-y-1/2" />

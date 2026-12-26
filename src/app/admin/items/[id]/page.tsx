@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
 import { useAdminConfirm } from '@/components/admin/AdminConfirmDialog'
+import AdminMaterialItemsPanel from '@/components/admin/AdminMaterialItemsPanel'
 import AdminShell from '@/components/admin/AdminShell'
 import JapanLoading from '@/components/admin/JapanLoading'
 import { SCRIPT_META, type JapaneseScript } from '@/lib/japaneseScript'
@@ -59,7 +60,10 @@ interface SentencePreview {
 
 interface ItemDetail {
   id: string
+  languageId?: string
   unitId: string
+  levelId?: string | null
+  curriculumUnitId?: string | null
   sectionKey: string
   stepNumber: number
   title: string
@@ -127,6 +131,8 @@ export default function AdminItemDetailPage() {
 
   const [item, setItem] = useState<ItemDetail | null>(null)
   const [units, setUnits] = useState<UnitSummary[]>([])
+  const [availableLevels, setAvailableLevels] = useState<Array<{ id: string; code: string; name: string }>>([])
+  const [availableCurriculumUnits, setAvailableCurriculumUnits] = useState<Array<{ id: string; levelId: string; title: string }>>([])
   const [availableGroups, setAvailableGroups] = useState<string[]>([])
   const [availableScripts, setAvailableScripts] = useState<JapaneseScript[]>([])
   const [availableChars, setAvailableChars] = useState<CharPreview[]>([])
@@ -137,6 +143,8 @@ export default function AdminItemDetailPage() {
 
   const [form, setForm] = useState({
     unitId: '',
+    levelId: '',
+    curriculumUnitId: '',
     sectionKey: '',
     stepNumber: 1,
     order: 1,
@@ -186,6 +194,8 @@ export default function AdminItemDetailPage() {
 
       setItem(d)
       setUnits(json.units ?? [])
+      setAvailableLevels(json.availableLevels ?? [])
+      setAvailableCurriculumUnits(json.availableCurriculumUnits ?? [])
       setAvailableGroups(json.availableGroups ?? [])
       setAvailableScripts(json.availableScripts ?? [])
       setAvailableChars(json.availableChars ?? json.preview?.matchedChars ?? [])
@@ -205,6 +215,8 @@ export default function AdminItemDetailPage() {
 
       setForm({
         unitId: d.unitId,
+        levelId: d.levelId ?? '',
+        curriculumUnitId: d.curriculumUnitId ?? '',
         sectionKey: d.sectionKey,
         stepNumber: d.stepNumber,
         order: d.order,
@@ -478,7 +490,8 @@ export default function AdminItemDetailPage() {
             {/* Stitch 2-Column Focused Editor Layout */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               {/* Left Column: Configuration (7 cols) */}
-              <form onSubmit={handleSave} className="lg:col-span-7 flex flex-col gap-5">
+              <div className="lg:col-span-7 flex flex-col gap-5">
+              <form onSubmit={handleSave} className="flex flex-col gap-5">
                 {/* Card 1: Informasi Dasar */}
                 <section className="rounded-3xl bg-white border border-[#dfbfbe]/50 p-6 space-y-4">
                   <h2 className="text-base font-bold text-[#251818]">1. Informasi Dasar</h2>
@@ -532,6 +545,58 @@ export default function AdminItemDetailPage() {
                       />
                     </div>
                   </div>
+
+                  {availableLevels.length > 0 && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                      <div className="space-y-1">
+                        <label className="text-xs font-semibold text-[#251818]">
+                          Jenjang Kurikulum (Level) *
+                        </label>
+                        <select
+                          required
+                          value={form.levelId}
+                          onChange={(e) => {
+                            const nextLvId = e.target.value
+                            const firstCu =
+                              availableCurriculumUnits.find((cu) => cu.levelId === nextLvId)?.id ?? ''
+                            setForm({
+                              ...form,
+                              levelId: nextLvId,
+                              curriculumUnitId: firstCu,
+                            })
+                          }}
+                          className={inputCls}
+                        >
+                          <option value="">-- Pilih Jenjang --</option>
+                          {availableLevels.map((lv) => (
+                            <option key={lv.id} value={lv.id}>
+                              {lv.code} — {lv.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-xs font-semibold text-[#251818]">
+                          Unit di Jenjang Ini *
+                        </label>
+                        <select
+                          required
+                          value={form.curriculumUnitId}
+                          onChange={(e) => setForm({ ...form, curriculumUnitId: e.target.value })}
+                          className={inputCls}
+                        >
+                          <option value="">-- Pilih Unit Kurikulum --</option>
+                          {availableCurriculumUnits
+                            .filter((cu) => !form.levelId || cu.levelId === form.levelId)
+                            .map((cu) => (
+                              <option key={cu.id} value={cu.id}>
+                                {cu.title}
+                              </option>
+                            ))}
+                        </select>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Progressive Disclosure for Technical Fields */}
                   <details className="rounded-2xl bg-[#fff0ef]/55 border border-[#dfbfbe]/40 p-4">
@@ -955,6 +1020,21 @@ export default function AdminItemDetailPage() {
                   )}
                 </section>
               </form>
+
+              {/* Card: Daftar Banyak Pembahasan (1-ke-Banyak) */}
+              <section className="rounded-3xl bg-white p-6 shadow-sm">
+                <AdminMaterialItemsPanel
+                  materialId={item.id}
+                  materialTitle={form.title || item.title}
+                  languageCode={
+                    item.languageId === 'lang-ja'
+                      ? 'ja'
+                      : (item.languageId || '').replace(/^lang-/, '')
+                  }
+                  onNotify={notify}
+                />
+              </section>
+              </div>
 
               {/* Right Column: Sticky Live Preview (5 cols) */}
               <aside

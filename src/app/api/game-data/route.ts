@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { hasValidDatabaseUrl } from '@/lib/auth'
-import { extractLanguageParam, resolveLanguage } from '@/lib/language'
+import { extractLanguageParam, resolveLanguage, resolveLanguageStrict } from '@/lib/language'
 import prisma from '@/lib/prisma'
 
 export async function GET(request: Request) {
@@ -12,11 +12,30 @@ export async function GET(request: Request) {
   }
 
   try {
-    const language = await resolveLanguage(extractLanguageParam(request))
+    const requestedLang = extractLanguageParam(request)
+    const language = requestedLang
+      ? await resolveLanguageStrict(requestedLang)
+      : await resolveLanguage(null)
+    if (!language) {
+      return NextResponse.json(
+        { ok: false, message: `Bahasa "${requestedLang}" tidak ditemukan atau sedang nonaktif.` },
+        { status: 404 },
+      )
+    }
     const languageId = language.id
 
-    const [chars, words, stages, levels, sentences, donationConfig, sections, units] =
-      await Promise.all([
+    const [
+      chars,
+      words,
+      stages,
+      levels,
+      sentences,
+      donationConfig,
+      sections,
+      units,
+      languageLevels,
+      curriculumUnits,
+    ] = await Promise.all([
         prisma.hiraganaChar.findMany({
           where: { languageId },
           orderBy: { order: 'asc' },
@@ -50,18 +69,46 @@ export async function GET(request: Request) {
             items: {
               where: { isActive: true },
               orderBy: [{ order: 'asc' }, { stepNumber: 'asc' }],
+              include: {
+                materialItems: {
+                  where: { isActive: true, languageId },
+                  orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+                },
+              },
             },
           },
         }),
+        prisma.languageLevel.findMany({
+          where: { languageId, isActive: true },
+          orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }],
+          include: { exam: true },
+        }),
+        prisma.curriculumUnit.findMany({
+          where: { languageId, isActive: true },
+          orderBy: [{ sortOrder: 'asc' }, { unitNumber: 'asc' }],
+        }),
       ])
 
+    const isJa = languageId === 'lang-ja'
     const hiraganaChars = chars
-      .filter((c) => !c.isDakuten && (c.script === 'hiragana' || !c.script))
-      .map((c) => ({ char: c.char, romaji: c.romaji, group: c.group, script: c.script || 'hiragana' }))
+      .filter((c) => !c.isDakuten && (!isJa || c.script === 'hiragana' || !c.script))
+      .map((c) => ({
+        char: c.char,
+        romaji: c.romaji,
+        phonetic: c.phonetic ?? null,
+        group: c.group,
+        script: c.script || (isJa ? 'hiragana' : 'latin'),
+      }))
 
     const dakutenChars = chars
-      .filter((c) => c.isDakuten && (c.script === 'hiragana' || !c.script))
-      .map((c) => ({ char: c.char, romaji: c.romaji, group: c.group, script: c.script || 'hiragana' }))
+      .filter((c) => c.isDakuten && (!isJa || c.script === 'hiragana' || !c.script))
+      .map((c) => ({
+        char: c.char,
+        romaji: c.romaji,
+        phonetic: c.phonetic ?? null,
+        group: c.group,
+        script: c.script || (isJa ? 'hiragana' : 'latin'),
+      }))
 
     const katakanaChars = chars
       .filter((c) => c.script === 'katakana')
@@ -138,6 +185,8 @@ export async function GET(request: Request) {
       subtitle: s.subtitle,
       groups: s.groups,
       scripts: s.scripts ?? [],
+      levelId: s.levelId ?? null,
+      curriculumUnitId: s.curriculumUnitId ?? null,
       questionCount: s.questionCount,
       monsterName: s.monsterName ?? null,
       monsterIcon: s.monsterIcon ?? null,
@@ -215,6 +264,8 @@ export async function GET(request: Request) {
       order: u.order,
       items: u.items.map((item) => ({
         id: item.id,
+        levelId: item.levelId ?? null,
+        curriculumUnitId: item.curriculumUnitId ?? null,
         sectionKey: item.sectionKey,
         stepNumber: item.stepNumber,
         title: item.title,
@@ -237,6 +288,17 @@ export async function GET(request: Request) {
         totalParts: item.totalParts,
         partLabels: item.partLabels,
         order: item.order,
+        materialItems: (item.materialItems ?? []).map((mi) => ({
+          id: mi.id,
+          materialId: mi.materialId,
+          title: mi.title,
+          reading: mi.reading ?? null,
+          meaning: mi.meaning,
+          exampleNote: mi.exampleNote ?? null,
+          audioText: mi.audioText ?? null,
+          sortOrder: mi.sortOrder,
+          isActive: mi.isActive,
+        })),
       })),
     }))
 
@@ -255,22 +317,40 @@ export async function GET(request: Request) {
       selectedSentenceIds: [] as string[],
     }
     try {
-      const cfgRows = await prisma.$queryRaw<
-        Array<{
-          enableChooseChar: boolean
-          enableMatchPairs: boolean
-          enableDrawChar: boolean
-          enableArrangeWord: boolean
-          enableTypeRomaji: boolean
-          enableArrangeSentence: boolean
-          focusQuestionCount: number
-          lessonCharCount: number
-          wordQuestionCount: number
-          sentenceQuestionCount: number
-          selectedWordIds: string[]
-          selectedSentenceIds: string[]
-        }>
-      >`SELECT "enableChooseChar", "enableMatchPairs", "enableDrawChar", "enableArrangeWord", "enableTypeRomaji", "enableArrangeSentence", "focusQuestionCount", "lessonCharCount", "wordQuestionCount", "sentenceQuestionCount", "selectedWordIds", "selectedSentenceIds" FROM "ChallengeConfig" WHERE "languageId" = ${languageId} OR id = 'default' ORDER BY CASE WHEN "languageId" = ${languageId} THEN 0 ELSE 1 END LIMIT 1`
+      const cfgRows =
+        languageId === 'lang-ja'
+          ? await prisma.$queryRaw<
+              Array<{
+                enableChooseChar: boolean
+                enableMatchPairs: boolean
+                enableDrawChar: boolean
+                enableArrangeWord: boolean
+                enableTypeRomaji: boolean
+                enableArrangeSentence: boolean
+                focusQuestionCount: number
+                lessonCharCount: number
+                wordQuestionCount: number
+                sentenceQuestionCount: number
+                selectedWordIds: string[]
+                selectedSentenceIds: string[]
+              }>
+            >`SELECT "enableChooseChar", "enableMatchPairs", "enableDrawChar", "enableArrangeWord", "enableTypeRomaji", "enableArrangeSentence", "focusQuestionCount", "lessonCharCount", "wordQuestionCount", "sentenceQuestionCount", "selectedWordIds", "selectedSentenceIds" FROM "ChallengeConfig" WHERE "languageId" = ${languageId} OR id = 'default' ORDER BY CASE WHEN "languageId" = ${languageId} THEN 0 ELSE 1 END LIMIT 1`
+          : await prisma.$queryRaw<
+              Array<{
+                enableChooseChar: boolean
+                enableMatchPairs: boolean
+                enableDrawChar: boolean
+                enableArrangeWord: boolean
+                enableTypeRomaji: boolean
+                enableArrangeSentence: boolean
+                focusQuestionCount: number
+                lessonCharCount: number
+                wordQuestionCount: number
+                sentenceQuestionCount: number
+                selectedWordIds: string[]
+                selectedSentenceIds: string[]
+              }>
+            >`SELECT "enableChooseChar", "enableMatchPairs", "enableDrawChar", "enableArrangeWord", "enableTypeRomaji", "enableArrangeSentence", "focusQuestionCount", "lessonCharCount", "wordQuestionCount", "sentenceQuestionCount", "selectedWordIds", "selectedSentenceIds" FROM "ChallengeConfig" WHERE "languageId" = ${languageId} LIMIT 1`
       if (cfgRows[0]) challengeConfig = cfgRows[0]
     } catch {
       // keep default config if table not yet available
@@ -291,6 +371,52 @@ export async function GET(request: Request) {
         challengeConfig,
         learningSections,
         learningUnits,
+        languageLevels: languageLevels.map((lv) => ({
+          id: lv.id,
+          code: lv.code,
+          name: lv.name,
+          description: lv.description,
+          standardLabel: lv.standardLabel,
+          accentColor: lv.accentColor,
+          sequentialLock: lv.sequentialLock,
+          requireExam: lv.requireExam,
+          sortOrder: lv.sortOrder,
+          isActive: lv.isActive,
+        })),
+        curriculumUnits: curriculumUnits.map((cu) => ({
+          id: cu.id,
+          levelId: cu.levelId,
+          legacyUnitId: cu.legacyUnitId,
+          unitNumber: cu.unitNumber,
+          title: cu.title,
+          description: cu.description,
+          guidebookText: cu.guidebookText,
+          accentColor: cu.accentColor,
+          sequentialLock: cu.sequentialLock,
+          sortOrder: cu.sortOrder,
+          isActive: cu.isActive,
+        })),
+        levelExams: languageLevels
+          .map((lv) => lv.exam)
+          .filter((ex): ex is NonNullable<typeof ex> => Boolean(ex && ex.isActive))
+          .map((ex) => ({
+            id: ex.id,
+            levelId: ex.levelId,
+            title: ex.title,
+            description: ex.description,
+            questionCount: ex.questionCount,
+            minPassScore: ex.minPassScore,
+            timeLimitSeconds: ex.timeLimitSeconds,
+            maxAttemptsPerDay: ex.maxAttemptsPerDay,
+            includeChars: ex.includeChars,
+            includeWords: ex.includeWords,
+            includeSentences: ex.includeSentences,
+            includeListening: ex.includeListening,
+            selectedWordIds: ex.selectedWordIds,
+            selectedSentenceIds: ex.selectedSentenceIds,
+            rewardXp: ex.rewardXp,
+            isActive: ex.isActive,
+          })),
         level1Stages,
         levelConfig,
         mnemonics,

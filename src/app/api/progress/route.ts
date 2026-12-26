@@ -5,6 +5,7 @@ import {
   isReservedUserPlayerKey,
   verifySameOrigin,
 } from '@/lib/auth'
+import { summarizeLevelExamAttempts } from '@/lib/curriculum'
 import { extractLanguageParam, resolveLanguage } from '@/lib/language'
 import prisma from '@/lib/prisma'
 
@@ -133,6 +134,13 @@ export async function GET(request: Request) {
           where: { playerKey },
         })
 
+    const examAttempts = await prisma.userLevelExamAttempt.findMany({
+      where: { playerKey, languageId: language.id },
+      orderBy: { createdAt: 'desc' },
+      select: { levelId: true, scorePercent: true, passed: true, createdAt: true },
+    })
+    const levelExamSummary = summarizeLevelExamAttempts(examAttempts)
+
     // Backward-compatible fallback for Japanese ('ja') if user_language_progress has not been created yet
     const record = langProgress
       ? {
@@ -156,6 +164,7 @@ export async function GET(request: Request) {
       ok: true,
       language,
       data: record,
+      levelExamSummary,
       global: globalRecord
         ? {
             xp: globalRecord.xp,
@@ -240,6 +249,10 @@ export async function POST(request: Request) {
     const incomingWrittenChars = Array.isArray(body.writtenChars)
       ? body.writtenChars.filter((v: unknown) => typeof v === 'string').slice(0, 200)
       : []
+    const incomingActiveLevelId =
+      typeof body.activeLevelId === 'string' && body.activeLevelId.trim()
+        ? body.activeLevelId.trim().slice(0, 120)
+        : undefined
     const playerName = session
       ? session.name
       : typeof body.playerName === 'string' && body.playerName.trim()
@@ -282,6 +295,7 @@ export async function POST(request: Request) {
           writtenChars: incomingWrittenChars,
           totalScore: initialScore,
           xp: initialXp,
+          ...(incomingActiveLevelId ? { activeLevelId: incomingActiveLevelId } : {}),
           lastClientEventId: clientEventId,
           lastSyncedAt: new Date(),
         },
@@ -303,6 +317,7 @@ export async function POST(request: Request) {
           writtenChars: incomingWrittenChars,
           totalScore: incomingScore,
           xp: incomingXp,
+          ...(incomingActiveLevelId !== undefined ? { activeLevelId: incomingActiveLevelId } : {}),
           lastClientEventId: clientEventId,
           lastSyncedAt: new Date(),
         },
@@ -351,6 +366,7 @@ export async function POST(request: Request) {
             : incomingCharMastery,
           totalScore: nextScore,
           xp: nextXp,
+          ...(incomingActiveLevelId ? { activeLevelId: incomingActiveLevelId } : {}),
           lastClientEventId: clientEventId ?? existing.lastClientEventId,
           lastSyncedAt: new Date(),
         },

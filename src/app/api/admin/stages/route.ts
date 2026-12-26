@@ -21,7 +21,7 @@ export async function GET(request: Request) {
 
   try {
     const language = await resolveLanguage(extractLanguageParam(request), { allowInactive: true })
-    const [data, chars] = await Promise.all([
+    const [data, chars, languageLevels, curriculumUnits] = await Promise.all([
       prisma.gameStage.findMany({
         where: { languageId: language.id },
         orderBy: [{ order: 'asc' }, { id: 'asc' }],
@@ -31,12 +31,24 @@ export async function GET(request: Request) {
         select: { group: true, script: true },
         orderBy: { order: 'asc' },
       }),
+      prisma.languageLevel.findMany({
+        where: { languageId: language.id },
+        orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }],
+        select: { id: true, code: true, name: true },
+      }),
+      prisma.curriculumUnit.findMany({
+        where: { languageId: language.id },
+        orderBy: [{ sortOrder: 'asc' }, { unitNumber: 'asc' }],
+        select: { id: true, levelId: true, title: true },
+      }),
     ])
     return NextResponse.json({
       ok: true,
       language,
       availableGroups: Array.from(new Set(chars.map((g) => g.group))),
       availableScripts: collectAvailableScripts(chars),
+      availableLevels: languageLevels,
+      availableCurriculumUnits: curriculumUnits,
       data,
     })
   } catch (error: unknown) {
@@ -81,6 +93,19 @@ export async function POST(request: Request) {
       body.rewardCoins !== undefined && Number.isFinite(Number(body.rewardCoins))
         ? Math.max(1, Math.round(Number(body.rewardCoins)))
         : null
+    const curriculumUnitId =
+      typeof body.curriculumUnitId === 'string' && body.curriculumUnitId.trim()
+        ? body.curriculumUnitId.trim()
+        : null
+    let levelId =
+      typeof body.levelId === 'string' && body.levelId.trim() ? body.levelId.trim() : null
+    if (curriculumUnitId && !levelId) {
+      const cu = await prisma.curriculumUnit.findUnique({
+        where: { id: curriculumUnitId },
+        select: { levelId: true },
+      })
+      if (cu) levelId = cu.levelId
+    }
 
     if (!type || !title) {
       return NextResponse.json(
@@ -104,6 +129,8 @@ export async function POST(request: Request) {
         monsterName,
         monsterIcon,
         rewardCoins,
+        ...(levelId ? { levelId } : {}),
+        ...(curriculumUnitId ? { curriculumUnitId } : {}),
       },
     })
     return NextResponse.json({ ok: true, data: created }, { status: 201 })
@@ -135,6 +162,22 @@ export async function PATCH(request: Request) {
         ...(typeof body.subtitle === 'string' ? { subtitle: body.subtitle.trim() } : {}),
         ...(body.groups !== undefined ? { groups: parseGroups(body.groups) } : {}),
         ...(body.scripts !== undefined ? { scripts: parseScriptList(body.scripts) } : {}),
+        ...(body.levelId !== undefined
+          ? {
+              levelId:
+                typeof body.levelId === 'string' && body.levelId.trim()
+                  ? body.levelId.trim()
+                  : null,
+            }
+          : {}),
+        ...(body.curriculumUnitId !== undefined
+          ? {
+              curriculumUnitId:
+                typeof body.curriculumUnitId === 'string' && body.curriculumUnitId.trim()
+                  ? body.curriculumUnitId.trim()
+                  : null,
+            }
+          : {}),
         ...(body.questionCount !== undefined
           ? { questionCount: Math.max(1, Math.round(Number(body.questionCount) || 5)) }
           : {}),
