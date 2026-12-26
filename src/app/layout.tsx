@@ -25,6 +25,14 @@ export const metadata: Metadata = {
     'awannippon',
   ],
   authors: [{ name: 'AwanNippon' }],
+  icons: {
+    icon: [
+      { url: '/favicon.ico', sizes: 'any' },
+      { url: '/favicon-32x32.png', sizes: '32x32', type: 'image/png' },
+    ],
+    shortcut: '/favicon.ico',
+    apple: '/apple-icon.png',
+  },
   alternates: {
     canonical: '/',
     languages: {
@@ -113,7 +121,6 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="id">
       <head>
-        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
