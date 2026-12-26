@@ -1,0 +1,238 @@
+import { NextResponse } from 'next/server'
+import { requireSuperAdmin, verifySameOrigin } from '@/lib/auth'
+import { extractLanguageParam, resolveLanguageStrict } from '@/lib/language'
+import prisma from '@/lib/prisma'
+
+function cleanOptional(value: unknown, maxLen: number): string | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  return trimmed ? trimmed.slice(0, maxLen) : null
+}
+
+export async function GET(request: Request) {
+  const auth = await requireSuperAdmin()
+  if (!auth.ok) return auth.response
+
+  try {
+    const { searchParams } = new URL(request.url)
+    const topicId = searchParams.get('topicId')?.trim() || ''
+    const rawLang = extractLanguageParam(request)
+
+    let languageId: string | undefined
+    if (rawLang) {
+      const lang = await resolveLanguageStrict(rawLang, { allowInactive: true })
+      if (!lang) {
+        return NextResponse.json({ ok: false, message: 'Bahasa tidak ditemukan.' }, { status: 404 })
+      }
+      languageId = lang.id
+    }
+
+    const materials = await prisma.topicMaterial.findMany({
+      where: {
+        ...(topicId ? { topicId } : {}),
+        ...(languageId ? { languageId } : {}),
+      },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+    })
+
+    return NextResponse.json({ ok: true, data: materials })
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Gagal memuat daftar materi.'
+    return NextResponse.json({ ok: false, message }, { status: 500 })
+  }
+}
+
+export async function POST(request: Request) {
+  if (!verifySameOrigin(request)) {
+    return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
+  }
+  const auth = await requireSuperAdmin()
+  if (!auth.ok) return auth.response
+
+  try {
+    const body = (await request.json()) as Record<string, unknown>
+    const topicId = String(body.topicId || '').trim()
+    const expression = String(body.expression || '').trim().slice(0, 240)
+    const meaning = String(body.meaning || '').trim().slice(0, 400)
+    const reading = cleanOptional(body.reading, 200)
+    const exampleNote = cleanOptional(body.exampleNote, 800)
+    const audioUrl = cleanOptional(body.audioUrl, 500)
+    const audioText = cleanOptional(body.audioText, 300)
+    const isActive = typeof body.isActive === 'boolean' ? body.isActive : true
+
+    if (!topicId || !expression || !meaning) {
+      return NextResponse.json(
+        { ok: false, message: 'Pembahasan, ungkapan/kalimat materi, dan arti wajib diisi.' },
+        { status: 400 },
+      )
+    }
+
+    const parentTopic = await prisma.sectionTopic.findUnique({
+      where: { id: topicId },
+      select: { id: true, languageId: true },
+    })
+    if (!parentTopic) {
+      return NextResponse.json({ ok: false, message: 'Pembahasan tidak ditemukan.' }, { status: 404 })
+    }
+
+    let sortOrder: number
+    if (body.sortOrder !== undefined && Number(body.sortOrder) >= 1) {
+      sortOrder = Math.max(1, Math.round(Number(body.sortOrder)))
+    } else {
+      const agg = await prisma.topicMaterial.aggregate({
+        where: { topicId: parentTopic.id },
+        _max: { sortOrder: true },
+      })
+      sortOrder = (agg._max.sortOrder ?? 0) + 1
+    }
+
+    const id = `tm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+    const created = await prisma.topicMaterial.create({
+      data: {
+        id,
+        topicId: parentTopic.id,
+        languageId: parentTopic.languageId,
+        expression,
+        reading,
+        meaning,
+        exampleNote,
+        audioUrl,
+        audioText,
+        sortOrder,
+        isActive,
+      },
+    })
+
+    return NextResponse.json({ ok: true, data: created }, { status: 201 })
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Gagal menambah materi.'
+    return NextResponse.json({ ok: false, message }, { status: 500 })
+  }
+}
+
+export async function PATCH(request: Request) {
+  if (!verifySameOrigin(request)) {
+    return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
+  }
+  const auth = await requireSuperAdmin()
+  if (!auth.ok) return auth.response
+
+  try {
+    const body = (await request.json()) as Record<string, unknown>
+    const id = String(body.id || '').trim()
+    if (!id) {
+      return NextResponse.json({ ok: false, message: 'ID materi wajib diisi.' }, { status: 400 })
+    }
+
+    const current = await prisma.topicMaterial.findUnique({
+      where: { id },
+      select: { id: true, topicId: true, languageId: true },
+    })
+    if (!current) {
+      return NextResponse.json({ ok: false, message: 'Materi tidak ditemukan.' }, { status: 404 })
+    }
+
+    if (body.action === 'moveOrder' && (body.direction === 'up' || body.direction === 'down')) {
+      const siblings = await prisma.topicMaterial.findMany({
+        where: { topicId: current.topicId },
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+        select: { id: true },
+      })
+      const idx = siblings.findIndex((s) => s.id === current.id)
+      const targetIdx = body.direction === 'up' ? idx - 1 : idx + 1
+      if (idx === -1 || targetIdx < 0 || targetIdx >= siblings.length) {
+        return NextResponse.json({ ok: true })
+      }
+      const nextOrder = siblings.map((s) => s.id)
+      const [moved] = nextOrder.splice(idx, 1)
+      nextOrder.splice(targetIdx, 0, moved)
+
+      await prisma.$transaction(
+        nextOrder.map((matId, position) =>
+          prisma.topicMaterial.update({
+            where: { id: matId },
+            data: { sortOrder: position + 1 },
+          }),
+        ),
+      )
+      return NextResponse.json({ ok: true })
+    }
+
+    let nextTopicId: string | undefined
+    let nextSortOrder: number | undefined
+    if (typeof body.topicId === 'string' && body.topicId.trim() && body.topicId.trim() !== current.topicId) {
+      const destTopic = await prisma.sectionTopic.findUnique({
+        where: { id: body.topicId.trim() },
+        select: { id: true, languageId: true },
+      })
+      if (!destTopic) {
+        return NextResponse.json({ ok: false, message: 'Pembahasan tujuan tidak ditemukan.' }, { status: 404 })
+      }
+      if (destTopic.languageId !== current.languageId) {
+        return NextResponse.json(
+          { ok: false, message: 'Tidak bisa memindahkan materi ke bahasa yang berbeda.' },
+          { status: 400 },
+        )
+      }
+      nextTopicId = destTopic.id
+      if (body.sortOrder === undefined) {
+        const agg = await prisma.topicMaterial.aggregate({
+          where: { topicId: destTopic.id },
+          _max: { sortOrder: true },
+        })
+        nextSortOrder = (agg._max.sortOrder ?? 0) + 1
+      }
+    }
+
+    const updated = await prisma.topicMaterial.update({
+      where: { id },
+      data: {
+        ...(nextTopicId ? { topicId: nextTopicId } : {}),
+        ...(typeof body.expression === 'string' && body.expression.trim()
+          ? { expression: body.expression.trim().slice(0, 240) }
+          : {}),
+        ...(body.reading !== undefined ? { reading: cleanOptional(body.reading, 200) } : {}),
+        ...(typeof body.meaning === 'string' && body.meaning.trim()
+          ? { meaning: body.meaning.trim().slice(0, 400) }
+          : {}),
+        ...(body.exampleNote !== undefined
+          ? { exampleNote: cleanOptional(body.exampleNote, 800) }
+          : {}),
+        ...(body.audioUrl !== undefined ? { audioUrl: cleanOptional(body.audioUrl, 500) } : {}),
+        ...(body.audioText !== undefined ? { audioText: cleanOptional(body.audioText, 300) } : {}),
+        ...(body.sortOrder !== undefined
+          ? { sortOrder: Math.max(1, Math.round(Number(body.sortOrder) || 1)) }
+          : nextSortOrder !== undefined
+            ? { sortOrder: nextSortOrder }
+            : {}),
+        ...(typeof body.isActive === 'boolean' ? { isActive: body.isActive } : {}),
+      },
+    })
+
+    return NextResponse.json({ ok: true, data: updated })
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Gagal memperbarui materi.'
+    return NextResponse.json({ ok: false, message }, { status: 500 })
+  }
+}
+
+export async function DELETE(request: Request) {
+  if (!verifySameOrigin(request)) {
+    return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
+  }
+  const auth = await requireSuperAdmin()
+  if (!auth.ok) return auth.response
+
+  try {
+    const { searchParams } = new URL(request.url)
+    const id = searchParams.get('id')?.trim() || ''
+    if (!id) {
+      return NextResponse.json({ ok: false, message: 'ID materi wajib diisi.' }, { status: 400 })
+    }
+    await prisma.topicMaterial.delete({ where: { id } })
+    return NextResponse.json({ ok: true })
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Gagal menghapus materi.'
+    return NextResponse.json({ ok: false, message }, { status: 500 })
+  }
+}

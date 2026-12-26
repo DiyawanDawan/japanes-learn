@@ -86,6 +86,24 @@ export async function GET(request: Request) {
         prisma.curriculumUnit.findMany({
           where: { languageId, isActive: true },
           orderBy: [{ sortOrder: 'asc' }, { unitNumber: 'asc' }],
+          include: {
+            sections: {
+              where: { isActive: true },
+              orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+              include: {
+                topics: {
+                  where: { isActive: true },
+                  orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+                  include: {
+                    materials: {
+                      where: { isActive: true },
+                      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+                    },
+                  },
+                },
+              },
+            },
+          },
         }),
       ])
 
@@ -392,9 +410,41 @@ export async function GET(request: Request) {
           description: cu.description,
           guidebookText: cu.guidebookText,
           accentColor: cu.accentColor,
+          themeColor: cu.themeColor ?? cu.accentColor,
           sequentialLock: cu.sequentialLock,
           sortOrder: cu.sortOrder,
           isActive: cu.isActive,
+          sections: cu.sections.map((section) => ({
+            id: section.id,
+            unitId: section.unitId,
+            title: section.title,
+            description: section.description,
+            nodeType: section.nodeType,
+            xpReward: section.xpReward,
+            sortOrder: section.sortOrder,
+            isActive: section.isActive,
+            topics: section.topics.map((topic) => ({
+              id: topic.id,
+              sectionId: topic.sectionId,
+              title: topic.title,
+              description: topic.description,
+              exerciseTypes: topic.exerciseTypes,
+              xpReward: topic.xpReward,
+              sortOrder: topic.sortOrder,
+              isActive: topic.isActive,
+              materials: topic.materials.map((mat) => ({
+                id: mat.id,
+                topicId: mat.topicId,
+                expression: mat.expression,
+                reading: mat.reading,
+                meaning: mat.meaning,
+                exampleNote: mat.exampleNote,
+                audioUrl: mat.audioUrl,
+                sortOrder: mat.sortOrder,
+                isActive: mat.isActive,
+              })),
+            })),
+          })),
         })),
         levelExams: languageLevels
           .map((lv) => lv.exam)

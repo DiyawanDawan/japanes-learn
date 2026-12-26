@@ -1,0 +1,262 @@
+import { NextResponse } from 'next/server'
+import { requireSuperAdmin, verifySameOrigin } from '@/lib/auth'
+import { extractLanguageParam, resolveLanguageStrict } from '@/lib/language'
+import prisma from '@/lib/prisma'
+
+const ALLOWED_EXERCISE_TYPES = new Set([
+  'audio_card',
+  'multiple_choice',
+  'word_bank',
+  'listening',
+  'review_quiz',
+])
+
+function normalizeExerciseTypes(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return ['audio_card', 'multiple_choice']
+  const list = Array.from(
+    new Set(
+      raw
+        .map((v) => String(v).trim().toLowerCase())
+        .filter((v) => ALLOWED_EXERCISE_TYPES.has(v)),
+    ),
+  )
+  return list.length > 0 ? list : ['audio_card', 'multiple_choice']
+}
+
+export async function GET(request: Request) {
+  const auth = await requireSuperAdmin()
+  if (!auth.ok) return auth.response
+
+  try {
+    const { searchParams } = new URL(request.url)
+    const sectionId = searchParams.get('sectionId')?.trim() || ''
+    const rawLang = extractLanguageParam(request)
+
+    let languageId: string | undefined
+    if (rawLang) {
+      const lang = await resolveLanguageStrict(rawLang, { allowInactive: true })
+      if (!lang) {
+        return NextResponse.json({ ok: false, message: 'Bahasa tidak ditemukan.' }, { status: 404 })
+      }
+      languageId = lang.id
+    }
+
+    const topics = await prisma.sectionTopic.findMany({
+      where: {
+        ...(sectionId ? { sectionId } : {}),
+        ...(languageId ? { languageId } : {}),
+      },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+      include: {
+        materials: {
+          orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+        },
+        _count: { select: { materials: true } },
+      },
+    })
+
+    return NextResponse.json({ ok: true, data: topics })
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Gagal memuat daftar pembahasan.'
+    return NextResponse.json({ ok: false, message }, { status: 500 })
+  }
+}
+
+export async function POST(request: Request) {
+  if (!verifySameOrigin(request)) {
+    return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
+  }
+  const auth = await requireSuperAdmin()
+  if (!auth.ok) return auth.response
+
+  try {
+    const body = (await request.json()) as Record<string, unknown>
+    const sectionId = String(body.sectionId || '').trim()
+    const title = String(body.title || '').trim().slice(0, 140)
+    const subtitle =
+      typeof body.subtitle === 'string' && body.subtitle.trim()
+        ? body.subtitle.trim().slice(0, 260)
+        : null
+    const exerciseTypes = normalizeExerciseTypes(body.exerciseTypes)
+    const xpReward = Math.max(0, Math.min(500, Math.round(Number(body.xpReward ?? 20))))
+    const isActive = typeof body.isActive === 'boolean' ? body.isActive : true
+
+    if (!sectionId || !title) {
+      return NextResponse.json(
+        { ok: false, message: 'Bagian dan judul pembahasan wajib diisi.' },
+        { status: 400 },
+      )
+    }
+
+    const parentSection = await prisma.unitSection.findUnique({
+      where: { id: sectionId },
+      select: { id: true, languageId: true },
+    })
+    if (!parentSection) {
+      return NextResponse.json({ ok: false, message: 'Bagian tujuan tidak ditemukan.' }, { status: 404 })
+    }
+
+    let sortOrder: number
+    if (body.sortOrder !== undefined && Number(body.sortOrder) >= 1) {
+      sortOrder = Math.max(1, Math.round(Number(body.sortOrder)))
+    } else {
+      const agg = await prisma.sectionTopic.aggregate({
+        where: { sectionId: parentSection.id },
+        _max: { sortOrder: true },
+      })
+      sortOrder = (agg._max.sortOrder ?? 0) + 1
+    }
+
+    const id = `top-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+    const created = await prisma.sectionTopic.create({
+      data: {
+        id,
+        sectionId: parentSection.id,
+        languageId: parentSection.languageId,
+        title,
+        subtitle,
+        exerciseTypes,
+        xpReward,
+        sortOrder,
+        isActive,
+      },
+    })
+
+    return NextResponse.json({ ok: true, data: created }, { status: 201 })
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Gagal menambah pembahasan.'
+    return NextResponse.json({ ok: false, message }, { status: 500 })
+  }
+}
+
+export async function PATCH(request: Request) {
+  if (!verifySameOrigin(request)) {
+    return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
+  }
+  const auth = await requireSuperAdmin()
+  if (!auth.ok) return auth.response
+
+  try {
+    const body = (await request.json()) as Record<string, unknown>
+    const id = String(body.id || '').trim()
+    if (!id) {
+      return NextResponse.json({ ok: false, message: 'ID pembahasan wajib diisi.' }, { status: 400 })
+    }
+
+    const current = await prisma.sectionTopic.findUnique({
+      where: { id },
+      select: { id: true, sectionId: true, languageId: true },
+    })
+    if (!current) {
+      return NextResponse.json({ ok: false, message: 'Pembahasan tidak ditemukan.' }, { status: 404 })
+    }
+
+    if (body.action === 'moveOrder' && (body.direction === 'up' || body.direction === 'down')) {
+      const siblings = await prisma.sectionTopic.findMany({
+        where: { sectionId: current.sectionId },
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+        select: { id: true },
+      })
+      const idx = siblings.findIndex((s) => s.id === current.id)
+      const targetIdx = body.direction === 'up' ? idx - 1 : idx + 1
+      if (idx === -1 || targetIdx < 0 || targetIdx >= siblings.length) {
+        return NextResponse.json({ ok: true })
+      }
+      const nextOrder = siblings.map((s) => s.id)
+      const [moved] = nextOrder.splice(idx, 1)
+      nextOrder.splice(targetIdx, 0, moved)
+
+      await prisma.$transaction(
+        nextOrder.map((topId, position) =>
+          prisma.sectionTopic.update({
+            where: { id: topId },
+            data: { sortOrder: position + 1 },
+          }),
+        ),
+      )
+      return NextResponse.json({ ok: true })
+    }
+
+    let nextSectionId: string | undefined
+    let nextSortOrder: number | undefined
+    if (typeof body.sectionId === 'string' && body.sectionId.trim() && body.sectionId.trim() !== current.sectionId) {
+      const destSec = await prisma.unitSection.findUnique({
+        where: { id: body.sectionId.trim() },
+        select: { id: true, languageId: true },
+      })
+      if (!destSec) {
+        return NextResponse.json({ ok: false, message: 'Bagian tujuan tidak ditemukan.' }, { status: 404 })
+      }
+      if (destSec.languageId !== current.languageId) {
+        return NextResponse.json(
+          { ok: false, message: 'Tidak bisa memindahkan pembahasan ke bahasa yang berbeda.' },
+          { status: 400 },
+        )
+      }
+      nextSectionId = destSec.id
+      if (body.sortOrder === undefined) {
+        const agg = await prisma.sectionTopic.aggregate({
+          where: { sectionId: destSec.id },
+          _max: { sortOrder: true },
+        })
+        nextSortOrder = (agg._max.sortOrder ?? 0) + 1
+      }
+    }
+
+    const updated = await prisma.sectionTopic.update({
+      where: { id },
+      data: {
+        ...(nextSectionId ? { sectionId: nextSectionId } : {}),
+        ...(typeof body.title === 'string' && body.title.trim()
+          ? { title: body.title.trim().slice(0, 140) }
+          : {}),
+        ...(body.subtitle !== undefined
+          ? {
+              subtitle:
+                typeof body.subtitle === 'string' && body.subtitle.trim()
+                  ? body.subtitle.trim().slice(0, 260)
+                  : null,
+            }
+          : {}),
+        ...(body.exerciseTypes !== undefined
+          ? { exerciseTypes: normalizeExerciseTypes(body.exerciseTypes) }
+          : {}),
+        ...(body.xpReward !== undefined
+          ? { xpReward: Math.max(0, Math.min(500, Math.round(Number(body.xpReward) || 20))) }
+          : {}),
+        ...(body.sortOrder !== undefined
+          ? { sortOrder: Math.max(1, Math.round(Number(body.sortOrder) || 1)) }
+          : nextSortOrder !== undefined
+            ? { sortOrder: nextSortOrder }
+            : {}),
+        ...(typeof body.isActive === 'boolean' ? { isActive: body.isActive } : {}),
+      },
+    })
+
+    return NextResponse.json({ ok: true, data: updated })
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Gagal memperbarui pembahasan.'
+    return NextResponse.json({ ok: false, message }, { status: 500 })
+  }
+}
+
+export async function DELETE(request: Request) {
+  if (!verifySameOrigin(request)) {
+    return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
+  }
+  const auth = await requireSuperAdmin()
+  if (!auth.ok) return auth.response
+
+  try {
+    const { searchParams } = new URL(request.url)
+    const id = searchParams.get('id')?.trim() || ''
+    if (!id) {
+      return NextResponse.json({ ok: false, message: 'ID pembahasan wajib diisi.' }, { status: 400 })
+    }
+    await prisma.sectionTopic.delete({ where: { id } })
+    return NextResponse.json({ ok: true })
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Gagal menghapus pembahasan.'
+    return NextResponse.json({ ok: false, message }, { status: 500 })
+  }
+}

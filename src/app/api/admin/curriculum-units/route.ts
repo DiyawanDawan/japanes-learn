@@ -48,7 +48,19 @@ export async function GET(request: Request) {
             questionCount: true,
           },
         },
-        _count: { select: { items: true, stages: true } },
+        sections: {
+          orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+          include: {
+            topics: {
+              orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+              include: {
+                _count: { select: { materials: true } },
+              },
+            },
+            _count: { select: { topics: true } },
+          },
+        },
+        _count: { select: { items: true, stages: true, sections: true } },
       },
     })
 
@@ -85,6 +97,9 @@ export async function POST(request: Request) {
     const accentColor = /^#[0-9a-fA-F]{6}$/.test(String(body.accentColor || ''))
       ? String(body.accentColor)
       : '#9e2431'
+    const themeColor = /^#[0-9a-fA-F]{6}$/.test(String(body.themeColor || ''))
+      ? String(body.themeColor)
+      : accentColor
     const sequentialLock =
       typeof body.sequentialLock === 'boolean' ? body.sequentialLock : true
     const unitNumber = Math.max(1, Math.round(Number(body.unitNumber) || 1))
@@ -117,6 +132,7 @@ export async function POST(request: Request) {
         description,
         guidebookText,
         accentColor,
+        themeColor,
         sequentialLock,
         sortOrder,
         isActive,
@@ -127,6 +143,46 @@ export async function POST(request: Request) {
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Gagal menambah unit kurikulum.'
     return NextResponse.json({ ok: false, message }, { status: 500 })
+  }
+}
+
+function buildUnitUpdateFields(body: Record<string, unknown>) {
+  const validAccent =
+    typeof body.accentColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(body.accentColor)
+      ? body.accentColor
+      : undefined
+  const validTheme =
+    typeof body.themeColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(body.themeColor)
+      ? body.themeColor
+      : undefined
+
+  return {
+    ...(body.unitNumber !== undefined
+      ? { unitNumber: Math.max(1, Math.round(Number(body.unitNumber) || 1)) }
+      : {}),
+    ...(typeof body.title === 'string' && body.title.trim()
+      ? { title: body.title.trim().slice(0, 140) }
+      : {}),
+    ...(body.description !== undefined
+      ? {
+          description:
+            typeof body.description === 'string' && body.description.trim()
+              ? body.description.trim().slice(0, 400)
+              : null,
+        }
+      : {}),
+    ...(body.guidebookText !== undefined
+      ? {
+          guidebookText:
+            typeof body.guidebookText === 'string' && body.guidebookText.trim()
+              ? body.guidebookText.trim().slice(0, 1200)
+              : null,
+        }
+      : {}),
+    ...(validAccent || validTheme ? { accentColor: validAccent ?? validTheme } : {}),
+    ...(validTheme || validAccent ? { themeColor: validTheme ?? validAccent } : {}),
+    ...(typeof body.sequentialLock === 'boolean' ? { sequentialLock: body.sequentialLock } : {}),
+    ...(typeof body.isActive === 'boolean' ? { isActive: body.isActive } : {}),
   }
 }
 
@@ -265,13 +321,8 @@ export async function PATCH(request: Request) {
           where: { id },
           data: {
             levelId: destLevel.id,
+            ...buildUnitUpdateFields(body),
             ...(nextSortOrder !== undefined ? { sortOrder: nextSortOrder } : {}),
-            ...(typeof body.title === 'string' && body.title.trim()
-              ? { title: body.title.trim().slice(0, 140) }
-              : {}),
-            ...(body.unitNumber !== undefined
-              ? { unitNumber: Math.max(1, Math.round(Number(body.unitNumber) || 1)) }
-              : {}),
           },
         }),
         prisma.learningUnitItem.updateMany({
@@ -289,36 +340,10 @@ export async function PATCH(request: Request) {
     const updated = await prisma.curriculumUnit.update({
       where: { id },
       data: {
-        ...(body.unitNumber !== undefined
-          ? { unitNumber: Math.max(1, Math.round(Number(body.unitNumber) || 1)) }
-          : {}),
-        ...(typeof body.title === 'string' && body.title.trim()
-          ? { title: body.title.trim().slice(0, 140) }
-          : {}),
-        ...(body.description !== undefined
-          ? {
-              description:
-                typeof body.description === 'string' && body.description.trim()
-                  ? body.description.trim().slice(0, 400)
-                  : null,
-            }
-          : {}),
-        ...(body.guidebookText !== undefined
-          ? {
-              guidebookText:
-                typeof body.guidebookText === 'string' && body.guidebookText.trim()
-                  ? body.guidebookText.trim().slice(0, 1200)
-                  : null,
-            }
-          : {}),
-        ...(typeof body.accentColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(body.accentColor)
-          ? { accentColor: body.accentColor }
-          : {}),
-        ...(typeof body.sequentialLock === 'boolean' ? { sequentialLock: body.sequentialLock } : {}),
+        ...buildUnitUpdateFields(body),
         ...(body.sortOrder !== undefined
           ? { sortOrder: Math.max(1, Math.round(Number(body.sortOrder) || 1)) }
           : {}),
-        ...(typeof body.isActive === 'boolean' ? { isActive: body.isActive } : {}),
       },
     })
 

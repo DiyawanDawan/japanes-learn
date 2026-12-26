@@ -44,6 +44,10 @@ model Language {
   materialItems   MaterialItem[]
   languageLevels  LanguageLevel[]
   curriculumUnits CurriculumUnit[]
+  unitSections    UnitSection[]
+  sectionTopics   SectionTopic[]
+  topicMaterials  TopicMaterial[]
+  topicProgress   UserTopicProgress[]
   levelExams      LevelExam[]
   examAttempts    UserLevelExamAttempt[]
   challenge       ChallengeConfig?
@@ -69,6 +73,7 @@ model User {
   otps             EmailOtp[]
   studyLogs        StudyLog[]
   examAttempts     UserLevelExamAttempt[]
+  topicProgress    UserTopicProgress[]
   createdAt        DateTime               @default(now())
   updatedAt        DateTime               @updatedAt
 }
@@ -487,9 +492,11 @@ model CurriculumUnit {
   description    String?
   guidebookText  String?            @map("guidebook_text")
   accentColor    String             @default("#9e2431") @map("accent_color")
+  themeColor     String             @default("#7d061d") @map("theme_color")
   sequentialLock Boolean            @default(true) @map("sequential_lock")
   sortOrder      Int                @default(1) @map("sort_order")
   isActive       Boolean            @default(true) @map("is_active")
+  sections       UnitSection[]
   items          LearningUnitItem[]
   stages         GameStage[]
   createdAt      DateTime           @default(now()) @map("created_at")
@@ -552,4 +559,91 @@ model UserLevelExamAttempt {
   @@index([playerKey, levelId, passed, scorePercent(sort: Desc)])
   @@index([userId, languageId])
   @@map("user_level_exam_attempts")
+}
+
+model UnitSection {
+  id             String         @id
+  unitId         String         @map("unit_id")
+  unit           CurriculumUnit @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  languageId     String         @map("language_id")
+  language       Language       @relation(fields: [languageId], references: [id], onDelete: Cascade)
+  title          String
+  description    String?
+  nodeType       String         @default("star") @map("node_type")
+  xpReward       Int            @default(25) @map("xp_reward")
+  sequentialLock Boolean        @default(true) @map("sequential_lock")
+  sortOrder      Int            @default(1) @map("sort_order")
+  isActive       Boolean        @default(true) @map("is_active")
+  topics         SectionTopic[]
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  @@index([unitId, isActive, sortOrder])
+  @@index([languageId, sortOrder])
+  @@map("unit_sections")
+}
+
+model SectionTopic {
+  id            String              @id
+  sectionId     String              @map("section_id")
+  section       UnitSection         @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  languageId    String              @map("language_id")
+  language      Language            @relation(fields: [languageId], references: [id], onDelete: Cascade)
+  title         String
+  subtitle      String?
+  exerciseTypes String[]            @default(["audio_card", "multiple_choice"]) @map("exercise_types")
+  xpReward      Int                 @default(20) @map("xp_reward")
+  sortOrder     Int                 @default(1) @map("sort_order")
+  isActive      Boolean             @default(true) @map("is_active")
+  materials     TopicMaterial[]
+  progressRows  UserTopicProgress[]
+  createdAt     DateTime            @default(now()) @map("created_at")
+  updatedAt     DateTime            @updatedAt @map("updated_at")
+
+  @@index([sectionId, isActive, sortOrder])
+  @@index([languageId, sortOrder])
+  @@map("section_topics")
+}
+
+model TopicMaterial {
+  id          String       @id
+  topicId     String       @map("topic_id")
+  topic       SectionTopic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  languageId  String       @map("language_id")
+  language    Language     @relation(fields: [languageId], references: [id], onDelete: Cascade)
+  expression  String
+  reading     String?
+  meaning     String
+  exampleNote String?      @map("example_note")
+  audioUrl    String?      @map("audio_url")
+  audioText   String?      @map("audio_text")
+  sortOrder   Int          @default(1) @map("sort_order")
+  isActive    Boolean      @default(true) @map("is_active")
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+
+  @@index([topicId, isActive, sortOrder])
+  @@index([languageId, isActive])
+  @@map("topic_materials")
+}
+
+model UserTopicProgress {
+  id            String       @id @default(cuid())
+  playerKey     String       @map("player_key")
+  userId        String?      @map("user_id")
+  user          User?        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  languageId    String       @map("language_id")
+  language      Language     @relation(fields: [languageId], references: [id], onDelete: Cascade)
+  topicId       String       @map("topic_id")
+  topic         SectionTopic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  isCompleted   Boolean      @default(true) @map("is_completed")
+  bestAccuracy  Int          @default(100) @map("best_accuracy")
+  attempts      Int          @default(1)
+  completedAt   DateTime     @default(now()) @map("completed_at")
+  clientEventId String?      @unique @map("client_event_id")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+
+  @@unique([playerKey, topicId])
+  @@index([playerKey, languageId, isCompleted])
+  @@map("user_topic_progress")
 }

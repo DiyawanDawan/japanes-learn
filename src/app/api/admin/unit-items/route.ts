@@ -21,7 +21,18 @@ function parseIntList(value: unknown): number[] {
     .filter((n) => Number.isFinite(n) && n >= 1)
 }
 
-const ALLOWED_CONTENT_TYPES = new Set(['chars', 'words', 'sentences', 'meaning', 'arrange'])
+const ALLOWED_CONTENT_TYPES = new Set([
+  'chars',
+  'words',
+  'sentences',
+  'meaning',
+  'arrange',
+  'learn',
+  'match',
+  'listen',
+  'fill_blank',
+  'type_answer',
+])
 
 function normalizeContentTypes(body: Record<string, unknown>, fallbackSingle?: string): string[] {
   const arr = Array.isArray(body.contentTypes)

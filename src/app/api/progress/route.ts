@@ -141,6 +141,12 @@ export async function GET(request: Request) {
     })
     const levelExamSummary = summarizeLevelExamAttempts(examAttempts)
 
+    const completedTopicRows = await prisma.userTopicProgress.findMany({
+      where: { playerKey, languageId: language.id, isCompleted: true },
+      select: { topicId: true },
+    })
+    const completedTopicIds = completedTopicRows.map((row) => row.topicId)
+
     // Backward-compatible fallback for Japanese ('ja') if user_language_progress has not been created yet
     const record = langProgress
       ? {
@@ -165,6 +171,7 @@ export async function GET(request: Request) {
       language,
       data: record,
       levelExamSummary,
+      completedTopicIds,
       global: globalRecord
         ? {
             xp: globalRecord.xp,

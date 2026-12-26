@@ -228,6 +228,55 @@ export interface LevelExamRow {
   isActive: boolean
 }
 
+export interface TopicMaterialRow {
+  id: string
+  topicId: string
+  languageId: string
+  expression: string
+  reading: string | null
+  meaning: string
+  exampleNote: string | null
+  audioUrl: string | null
+  audioText: string | null
+  sortOrder: number
+  isActive: boolean
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface SectionTopicRow {
+  id: string
+  sectionId: string
+  languageId: string
+  title: string
+  subtitle: string | null
+  exerciseTypes: string[]
+  xpReward: number
+  sortOrder: number
+  isActive: boolean
+  materials?: TopicMaterialRow[]
+  _count?: { materials: number }
+  createdAt?: string
+  updatedAt?: string
+}
+
+export interface UnitSectionRow {
+  id: string
+  unitId: string
+  languageId: string
+  title: string
+  description: string | null
+  nodeType: 'star' | 'book' | 'headphone' | string
+  xpReward: number
+  sequentialLock: boolean
+  sortOrder: number
+  isActive: boolean
+  topics?: SectionTopicRow[]
+  _count?: { topics: number }
+  createdAt?: string
+  updatedAt?: string
+}
+
 export interface CurriculumUnitRow {
   id: string
   levelId: string
@@ -238,10 +287,12 @@ export interface CurriculumUnitRow {
   description: string | null
   guidebookText: string | null
   accentColor: string
+  themeColor?: string
   sequentialLock: boolean
   sortOrder: number
   isActive: boolean
-  _count?: { items: number; stages: number }
+  sections?: UnitSectionRow[]
+  _count?: { items: number; stages: number; sections?: number }
 }
 
 export interface LanguageLevelRow {

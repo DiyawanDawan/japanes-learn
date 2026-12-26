@@ -13,7 +13,7 @@ import {
   Trash2,
   Volume2,
 } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAdminConfirm } from './AdminConfirmDialog'
 import AdminModal from './AdminModal'
 import JapanLoading from './JapanLoading'
@@ -32,10 +32,21 @@ export interface MaterialOption {
   unitLabel?: string
 }
 
+const EXERCISE_TYPE_OPTIONS: Array<{ key: string; label: string }> = [
+  { key: 'learn', label: 'Kenali Kartu' },
+  { key: 'meaning', label: 'Pilihan Ganda' },
+  { key: 'match', label: 'Pasangkan Kata' },
+  { key: 'arrange', label: 'Susun Kalimat' },
+  { key: 'listen', label: 'Dengar & Lengkapi' },
+  { key: 'fill_blank', label: 'Lengkapi Kalimat' },
+  { key: 'type_answer', label: 'Ketik Jawaban' },
+]
+
 export default function AdminMaterialItemsPanel({
   materialId,
   materialTitle,
   languageCode,
+  initialContentTypes = [],
   availableMaterials = [],
   onNotify,
   onChanged,
@@ -43,6 +54,7 @@ export default function AdminMaterialItemsPanel({
   materialId: string
   materialTitle?: string
   languageCode?: string
+  initialContentTypes?: string[]
   availableMaterials?: MaterialOption[]
   onNotify: (msg: string, isError?: boolean) => void
   onChanged?: (count: number) => void
@@ -53,6 +65,62 @@ export default function AdminMaterialItemsPanel({
   const [loading, setLoading] = useState(true)
   const [items, setItems] = useState<MaterialItemRow[]>([])
   const [saving, setSaving] = useState(false)
+  const [exerciseTypes, setExerciseTypes] = useState<string[]>(() => {
+    const valid = initialContentTypes.filter((k) =>
+      EXERCISE_TYPE_OPTIONS.some((opt) => opt.key === k),
+    )
+    return valid.length > 0
+      ? valid
+      : ['learn', 'meaning', 'match', 'arrange', 'listen', 'fill_blank', 'type_answer']
+  })
+  const [savingExercises, setSavingExercises] = useState(false)
+
+  useEffect(() => {
+    const valid = initialContentTypes.filter((k) =>
+      EXERCISE_TYPE_OPTIONS.some((opt) => opt.key === k),
+    )
+    setExerciseTypes(
+      valid.length > 0
+        ? valid
+        : ['learn', 'meaning', 'match', 'arrange', 'listen', 'fill_blank', 'type_answer'],
+    )
+  }, [materialId, initialContentTypes])
+
+  const toggleExerciseType = (key: string) => {
+    setExerciseTypes((prev) => {
+      const has = prev.includes(key)
+      if (has && prev.length === 1) {
+        onNotify('Minimal harus memilih 1 tipe latihan.', true)
+        return prev
+      }
+      return has ? prev.filter((k) => k !== key) : [...prev, key]
+    })
+  }
+
+  const saveExerciseTypes = async () => {
+    setSavingExercises(true)
+    try {
+      const res = await fetch('/api/admin/unit-items', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: materialId,
+          contentTypes: exerciseTypes,
+        }),
+      })
+      const json = await res.json()
+      if (res.ok && json.ok) {
+        onNotify('Tipe latihan berhasil disimpan.')
+        onChangedRef.current?.(items.length)
+      } else {
+        onNotify(json.message || 'Gagal menyimpan tipe latihan.', true)
+      }
+    } catch {
+      onNotify('Gagal terhubung ke server.', true)
+    } finally {
+      setSavingExercises(false)
+    }
+  }
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -67,7 +135,16 @@ export default function AdminMaterialItemsPanel({
     isActive: true,
   })
 
-  const loadItems = useCallback(async () => {
+  const onNotifyRef = useRef(onNotify)
+  const onChangedRef = useRef(onChanged)
+  useEffect(() => {
+    onNotifyRef.current = onNotify
+  }, [onNotify])
+  useEffect(() => {
+    onChangedRef.current = onChanged
+  }, [onChanged])
+
+  const loadItems = useCallback(async (notifyParent = false) => {
     setLoading(true)
     try {
       const res = await fetch(
@@ -77,19 +154,19 @@ export default function AdminMaterialItemsPanel({
       if (res.ok && json.ok) {
         const list: MaterialItemRow[] = json.data ?? []
         setItems(list)
-        onChanged?.(list.length)
+        if (notifyParent) onChangedRef.current?.(list.length)
       } else {
-        onNotify(json.message || 'Gagal memuat daftar pembahasan.', true)
+        onNotifyRef.current(json.message || 'Gagal memuat daftar pembahasan.', true)
       }
     } catch {
-      onNotify('Gagal terhubung ke server.', true)
+      onNotifyRef.current('Gagal terhubung ke server.', true)
     } finally {
       setLoading(false)
     }
-  }, [materialId, onChanged, onNotify])
+  }, [materialId])
 
   useEffect(() => {
-    loadItems()
+    loadItems(false)
   }, [loadItems])
 
   const openCreate = () => {
@@ -169,7 +246,7 @@ export default function AdminMaterialItemsPanel({
               : 'Pembahasan baru ditambahkan.',
         )
         setModalOpen(false)
-        await loadItems()
+        await loadItems(true)
       } else {
         onNotify(json.message || 'Gagal menyimpan pembahasan.', true)
       }
@@ -187,7 +264,7 @@ export default function AdminMaterialItemsPanel({
       body: JSON.stringify({ id: row.id, action: 'moveOrder', direction }),
     })
     if (res.ok) {
-      await loadItems()
+      await loadItems(true)
     } else {
       onNotify('Gagal mengubah urutan pembahasan.', true)
     }
@@ -201,7 +278,7 @@ export default function AdminMaterialItemsPanel({
     })
     if (res.ok) {
       onNotify(`Pembahasan ${!row.isActive ? 'ditampilkan' : 'disembunyikan'}.`)
-      await loadItems()
+      await loadItems(true)
     } else {
       onNotify('Gagal mengubah status pembahasan.', true)
     }
@@ -221,7 +298,7 @@ export default function AdminMaterialItemsPanel({
     const json = await res.json()
     if (res.ok && json.ok) {
       onNotify('Pembahasan dihapus.')
-      await loadItems()
+      await loadItems(true)
     } else {
       onNotify(json.message || 'Gagal menghapus pembahasan.', true)
     }
@@ -249,6 +326,46 @@ export default function AdminMaterialItemsPanel({
           <Plus className="w-3.5 h-3.5" />
           Tambah Pembahasan
         </button>
+      </div>
+
+      {/* Tipe Latihan Duolingo untuk Materi Ini */}
+      <div className="rounded-2xl bg-[#faf3f4]/75 p-3.5 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-xs font-bold text-[#251818]">Tipe Latihan di Materi Ini</p>
+            <p className="text-[11px] text-[#584141]">
+              Pilih jenis soal yang akan muncul di setiap pelajaran (1 Pembahasan = 1 segmen cincin).
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={savingExercises}
+            onClick={saveExerciseTypes}
+            className="inline-flex items-center gap-1 rounded-full bg-[#004441] px-3.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#005e5a] disabled:opacity-50 cursor-pointer whitespace-nowrap"
+          >
+            <CheckCircle2 className="w-3 h-3" />
+            {savingExercises ? 'Menyimpan...' : 'Simpan Tipe Latihan'}
+          </button>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {EXERCISE_TYPE_OPTIONS.map((opt) => {
+            const active = exerciseTypes.includes(opt.key)
+            return (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => toggleExerciseType(opt.key)}
+                className={`rounded-full px-3 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                  active
+                    ? 'bg-[#7d061d] text-white'
+                    : 'bg-white text-[#584141] hover:bg-[#fff0ef]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            )
+          })}
+        </div>
       </div>
 
       {loading ? (

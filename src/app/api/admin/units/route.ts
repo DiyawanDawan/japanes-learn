@@ -20,6 +20,9 @@ export async function GET(request: Request) {
           section: { select: { id: true, sectionNumber: true, title: true } },
           items: {
             orderBy: [{ order: 'asc' }, { stepNumber: 'asc' }],
+            include: {
+              _count: { select: { materialItems: true } },
+            },
           },
         },
       }),

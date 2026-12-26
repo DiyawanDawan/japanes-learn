@@ -22,6 +22,7 @@ export interface TabItemDef {
   hint: string
   icon: typeof LayoutGrid
   group: 'Utama' | 'Kurikulum & Game' | 'Pengguna & Sistem'
+  sidebarHidden?: boolean
 }
 
 export const TAB_ITEMS: TabItemDef[] = [
@@ -41,17 +42,18 @@ export const TAB_ITEMS: TabItemDef[] = [
   },
   {
     id: 'curriculum',
-    label: 'Kurikulum Berjenjang',
-    hint: 'Atur jenjang resmi (N5–N1 / A1–C2), ujian kelulusan + nilai minimum, unit, serta materi & stage game di dalamnya.',
+    label: 'Kurikulum & Materi',
+    hint: 'Pilih Bahasa → Level (A1/N5) → Unit → Bagian (Node Peta) → Pembahasan (Segmen Ring) → Materi & Latihan.',
     icon: GraduationCap,
     group: 'Kurikulum & Game',
   },
   {
     id: 'units',
-    label: 'Materi Belajar',
-    hint: 'Kelola isi pelajaran (kategori, huruf, kosakata, kalimat, dan urutan materi).',
+    label: 'Materi Belajar (Lama)',
+    hint: 'Tampilan lama berbasis Bagian. Gunakan menu Kurikulum & Materi untuk alur terbaru.',
     icon: BookOpen,
     group: 'Kurikulum & Game',
+    sidebarHidden: true,
   },
   {
     id: 'games',

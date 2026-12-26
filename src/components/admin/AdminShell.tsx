@@ -153,7 +153,7 @@ export default function AdminShell({
             {group}
           </p>
         )}
-        {TAB_ITEMS.filter((i) => i.group === group).map((item) => {
+        {TAB_ITEMS.filter((i) => i.group === group && !i.sidebarHidden).map((item) => {
           const Icon = item.icon
           const active = activeTab === item.id
           const cls = `inline-flex shrink-0 items-center ${
@@ -236,20 +236,20 @@ export default function AdminShell({
           <div className="flex items-center gap-2.5 shrink-0">
             <div className="hidden md:flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#fff0ef] border border-[#dfbfbe]/40 text-xs font-semibold">
               <Link
-                href="/admin?tab=units"
+                href="/admin?tab=curriculum"
                 onClick={(e) => {
                   if (onSelectTab) {
                     e.preventDefault()
-                    onSelectTab('units')
+                    onSelectTab('curriculum')
                   }
                 }}
                 className={
-                  activeTab === 'units'
+                  activeTab === 'curriculum'
                     ? 'text-[#7d061d] font-bold'
                     : 'text-[#584141] hover:text-[#7d061d] transition'
                 }
               >
-                1. Susun Kurikulum
+                1. Susun Kurikulum &amp; Materi
               </Link>
               <span className="text-[#8c7170]">→</span>
               <Link

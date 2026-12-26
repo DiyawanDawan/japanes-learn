@@ -953,7 +953,11 @@ export default function AdminUnitsTab({
                           ? item.contentTypes
                           : [item.contentType || 'chars']
                       const combinedTypes = types.map(typeLabel).join(' + ')
+                      const miCount = item._count?.materialItems ?? 0
                       const scopeChip = (() => {
+                        if (miCount > 0) {
+                          return `${miCount} Pembahasan`
+                        }
                         const parts: string[] = []
                         if (item.scripts && item.scripts.length > 0) {
                           parts.push(
