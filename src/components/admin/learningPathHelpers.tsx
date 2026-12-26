@@ -1,6 +1,15 @@
 import { BookOpen, Headphones, Star } from 'lucide-react'
 import type { LanguageLevelRow } from './types'
 
+export const UNIT_THEME_PRESETS: Array<{ color: string; label: string }> = [
+  { color: '#7d061d', label: 'Marun' },
+  { color: '#004441', label: 'Teal' },
+  { color: '#6d28d9', label: 'Ungu' },
+  { color: '#0369a1', label: 'Biru' },
+  { color: '#9e2431', label: 'Sakura' },
+  { color: '#b45309', label: 'Hangat' },
+]
+
 export function formatShortLevelLabel(lv: Pick<LanguageLevelRow, 'code' | 'name'>) {
   const parts = lv.name.split(/\s*[-—]\s*/)
   const suffix = parts.length > 1 ? parts[parts.length - 1].trim() : ''

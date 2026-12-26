@@ -31,24 +31,18 @@ export function resolveLanguageLevelOptions(
   langCode: string,
   dbLevels?: LanguageLevelOption[],
 ): LanguageLevelOption[] {
-  const defaults = getDefaultLevelOptions(langCode)
-  if (!dbLevels || dbLevels.length === 0) return defaults
-
-  const byOrder = new Map<number, LanguageLevelOption>()
-  for (const row of defaults) {
-    byOrder.set(row.sortOrder, row)
-  }
-  for (const row of dbLevels) {
-    if (row.sortOrder >= 1) {
-      byOrder.set(row.sortOrder, {
+  if (dbLevels !== undefined) {
+    return dbLevels
+      .filter((row) => row.sortOrder >= 1)
+      .map((row) => ({
         id: row.id,
         code: row.code,
         name: row.name,
         sortOrder: row.sortOrder,
-      })
-    }
+      }))
+      .sort((a, b) => a.sortOrder - b.sortOrder)
   }
-  return Array.from(byOrder.values()).sort((a, b) => a.sortOrder - b.sortOrder)
+  return getDefaultLevelOptions(langCode)
 }
 
 export function formatProficiencyLevel(
@@ -59,7 +53,10 @@ export function formatProficiencyLevel(
   const rank = Math.max(1, Math.round(levelRank || 1))
   const options = resolveLanguageLevelOptions(langCode, dbLevels)
   const match = options.find((o) => o.sortOrder === rank)
-  return match?.code ?? `Level ${rank}`
+  if (match) return match.code
+  if (dbLevels && dbLevels.length === 0) return `Level ${rank}`
+  const fallbackMatch = getDefaultLevelOptions(langCode).find((o) => o.sortOrder === rank)
+  return fallbackMatch?.code ?? `Level ${rank}`
 }
 
 export function resolveTopicLevelRank(

@@ -4,20 +4,26 @@ import {
   ArrowDown,
   ArrowRight,
   ArrowUp,
+  BookOpen,
   ChevronDown,
+  Eye,
+  EyeOff,
   GripVertical,
   Layers,
-  Sparkles,
+  Palette,
+  Pencil,
+  Plus,
+  Trash2,
 } from 'lucide-react'
+import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
-import AdminSectionTopicsPanel, { type SectionOption } from './AdminSectionTopicsPanel'
-import type { TopicOption } from './AdminTopicMaterialsPanel'
+import { useAdminConfirm } from './AdminConfirmDialog'
+import AdminModal from './AdminModal'
 import JapanLoading from './JapanLoading'
 import LanguageFlagIcon from './LanguageFlagIcon'
 import {
+  UNIT_THEME_PRESETS,
   formatShortLevelLabel,
-  formatUnitTitleForList,
-  renderSectionNodeIcon,
   renumberUnitTitle,
   stripUnitPrefix,
 } from './learningPathHelpers'
@@ -32,6 +38,10 @@ interface CurriculumUnitDetail extends CurriculumUnitRow {
   sections?: UnitSectionRow[]
 }
 
+const inputCls =
+  'w-full rounded-xl bg-[#faf3f4] px-3.5 py-2.5 text-sm text-[#251818] outline-none transition focus:bg-white focus:ring-2 focus:ring-[#7d061d]/15'
+const btnPrimary =
+  'inline-flex items-center justify-center gap-1.5 rounded-full bg-[#7d061d] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#9e2431] disabled:opacity-50 cursor-pointer whitespace-nowrap'
 const btnSoft =
   'inline-flex items-center justify-center gap-1.5 rounded-full bg-[#fff0ef] px-3.5 py-1.5 text-xs font-semibold text-[#251818] transition hover:bg-[#ffe4e2] cursor-pointer whitespace-nowrap'
 
@@ -39,7 +49,15 @@ export interface MaterialFocusTarget {
   levelId?: string
   unitId?: string
   sectionId?: string
+  topicId?: string
 }
+
+interface MaterialsTabCache {
+  levels: LanguageLevelRow[]
+  unitsByLevel: Record<string, CurriculumUnitDetail[]>
+}
+
+const materialsTabCache = new Map<string, MaterialsTabCache>()
 
 export default function AdminMaterialsTab({
   onNotify,
@@ -56,45 +74,61 @@ export default function AdminMaterialsTab({
   initialFocus?: MaterialFocusTarget | null
   onOpenCurriculum?: () => void
 }) {
-  const [loading, setLoading] = useState(true)
-  const [levels, setLevels] = useState<LanguageLevelRow[]>([])
-  const [selectedLevelId, setSelectedLevelId] = useState<string>(initialFocus?.levelId ?? '')
-  const [units, setUnits] = useState<CurriculumUnitDetail[]>([])
-  const [selectedUnitId, setSelectedUnitId] = useState<string>(initialFocus?.unitId ?? '')
-  const [selectedSectionId, setSelectedSectionId] = useState<string>(initialFocus?.sectionId ?? '')
-  const [allSections, setAllSections] = useState<UnitSectionRow[]>([])
+  const confirm = useAdminConfirm()
+  const cached = materialsTabCache.get(selectedLang)
+  const initialLvl = initialFocus?.levelId ?? cached?.levels[0]?.id ?? ''
+  const initialUnits = initialLvl ? (cached?.unitsByLevel[initialLvl] ?? []) : []
+
+  const [loading, setLoading] = useState(!cached || cached.levels.length === 0)
+  const [levels, setLevels] = useState<LanguageLevelRow[]>(() => cached?.levels ?? [])
+  const [selectedLevelId, setSelectedLevelId] = useState<string>(initialLvl)
+  const [units, setUnits] = useState<CurriculumUnitDetail[]>(initialUnits)
   const [draggingUnitId, setDraggingUnitId] = useState<string | null>(null)
   const [dragOverUnitId, setDragOverUnitId] = useState<string | null>(null)
 
+  const [unitModalOpen, setUnitModalOpen] = useState(false)
+  const [editingUnitId, setEditingUnitId] = useState<string | null>(null)
+  const [savingUnit, setSavingUnit] = useState(false)
+  const [togglingUnitId, setTogglingUnitId] = useState<string | null>(null)
+  const [deletingUnitId, setDeletingUnitId] = useState<string | null>(null)
+  const [unitForm, setUnitForm] = useState({
+    levelId: '',
+    unitNumber: 1,
+    title: '',
+    description: '',
+    guidebookText: '',
+    themeColor: '#7d061d',
+    sequentialLock: true,
+    sortOrder: 1,
+    isActive: true,
+  })
+
   useEffect(() => {
     if (initialFocus?.levelId) setSelectedLevelId(initialFocus.levelId)
-    if (initialFocus?.unitId) setSelectedUnitId(initialFocus.unitId)
-    if (initialFocus?.sectionId) setSelectedSectionId(initialFocus.sectionId)
   }, [initialFocus])
 
   const loadLevels = useCallback(async () => {
-    setLoading(true)
+    const hasCache = (materialsTabCache.get(selectedLang)?.levels.length ?? 0) > 0
+    if (!hasCache) setLoading(true)
     try {
-      const [lvRes, secRes] = await Promise.all([
-        fetch(`/api/admin/language-levels?lang=${encodeURIComponent(selectedLang)}`).then((r) =>
-          r.json(),
-        ),
-        fetch(`/api/admin/unit-sections?lang=${encodeURIComponent(selectedLang)}`).then((r) =>
-          r.json(),
-        ),
-      ])
+      const lvRes = await fetch(
+        `/api/admin/language-levels?lang=${encodeURIComponent(selectedLang)}`,
+      ).then((r) => r.json())
+      const prevCache = materialsTabCache.get(selectedLang) ?? {
+        levels: [],
+        unitsByLevel: {},
+      }
       if (lvRes.ok) {
         const list: LanguageLevelRow[] = lvRes.data ?? []
         setLevels(list)
+        prevCache.levels = list
         setSelectedLevelId((prev) =>
           prev && list.some((l) => l.id === prev) ? prev : (list[0]?.id ?? ''),
         )
       } else {
         onNotify(lvRes.message || 'Gagal memuat level kurikulum.', true)
       }
-      if (secRes.ok) {
-        setAllSections(secRes.data ?? [])
-      }
+      materialsTabCache.set(selectedLang, prevCache)
     } catch {
       onNotify('Gagal terhubung ke server.', true)
     } finally {
@@ -105,31 +139,29 @@ export default function AdminMaterialsTab({
   const loadUnits = useCallback(async () => {
     if (!selectedLevelId) {
       setUnits([])
-      setSelectedUnitId('')
-      setSelectedSectionId('')
       return
     }
+    const prevCache = materialsTabCache.get(selectedLang)
+    const cachedUnits = prevCache?.unitsByLevel[selectedLevelId]
+    if (cachedUnits && cachedUnits.length > 0) {
+      setUnits(cachedUnits)
+    }
     try {
-      const [cuRes, secRes] = await Promise.all([
-        fetch(
-          `/api/admin/curriculum-units?lang=${encodeURIComponent(selectedLang)}&levelId=${encodeURIComponent(selectedLevelId)}`,
-        ).then((r) => r.json()),
-        fetch(`/api/admin/unit-sections?lang=${encodeURIComponent(selectedLang)}`).then((r) =>
-          r.json(),
-        ),
-      ])
+      const cuRes = await fetch(
+        `/api/admin/curriculum-units?lang=${encodeURIComponent(selectedLang)}&levelId=${encodeURIComponent(selectedLevelId)}`,
+      ).then((r) => r.json())
+      const nextCache: MaterialsTabCache = materialsTabCache.get(selectedLang) ?? {
+        levels: [],
+        unitsByLevel: {},
+      }
       if (cuRes.ok) {
         const list: CurriculumUnitDetail[] = cuRes.data ?? []
         setUnits(list)
-        setSelectedUnitId((prev) =>
-          prev && list.some((u) => u.id === prev) ? prev : (list[0]?.id ?? ''),
-        )
+        nextCache.unitsByLevel[selectedLevelId] = list
       }
-      if (secRes.ok) {
-        setAllSections(secRes.data ?? [])
-      }
+      materialsTabCache.set(selectedLang, nextCache)
     } catch {
-      onNotify('Gagal memuat unit dan bagian.', true)
+      onNotify('Gagal memuat daftar unit.', true)
     }
   }, [onNotify, selectedLang, selectedLevelId])
 
@@ -142,7 +174,6 @@ export default function AdminMaterialsTab({
   }, [loadUnits])
 
   const selectedLevel = levels.find((l) => l.id === selectedLevelId) ?? null
-  const selectedUnit = units.find((u) => u.id === selectedUnitId) ?? null
 
   const reorderUnitsByIds = async (orderedIds: string[]) => {
     if (orderedIds.length === 0) return
@@ -181,6 +212,10 @@ export default function AdminMaterialsTab({
         onNotify(json?.message || 'Gagal memperbarui urutan unit.', true)
         return
       }
+      const nextCache = materialsTabCache.get(selectedLang)
+      if (nextCache && selectedLevelId) {
+        nextCache.unitsByLevel[selectedLevelId] = reordered
+      }
       onNotify('Urutan unit diperbarui.')
     } catch {
       setUnits(previous)
@@ -211,41 +246,168 @@ export default function AdminMaterialsTab({
     await reorderUnitsByIds(next.map((u) => u.id))
   }
 
-  useEffect(() => {
-    const secs = selectedUnit?.sections ?? []
-    setSelectedSectionId((prev) =>
-      prev && secs.some((s) => s.id === prev) ? prev : (secs[0]?.id ?? ''),
-    )
-  }, [selectedUnit])
+  const openNewUnit = () => {
+    const nextNum = units.reduce((m, u) => Math.max(m, u.unitNumber), 0) + 1
+    const nextOrder = units.reduce((m, u) => Math.max(m, u.sortOrder), 0) + 1
+    const defaultColor = UNIT_THEME_PRESETS[units.length % UNIT_THEME_PRESETS.length].color
+    setEditingUnitId(null)
+    setUnitForm({
+      levelId: selectedLevelId || levels[0]?.id || '',
+      unitNumber: nextNum,
+      title: `Unit ${nextNum}: `,
+      description: '',
+      guidebookText: '',
+      themeColor: defaultColor,
+      sequentialLock: true,
+      sortOrder: nextOrder,
+      isActive: true,
+    })
+    setUnitModalOpen(true)
+  }
 
-  const selectedSection =
-    (selectedUnit?.sections ?? []).find((s) => s.id === selectedSectionId) ?? null
+  const openEditUnit = (u: CurriculumUnitDetail) => {
+    setEditingUnitId(u.id)
+    setUnitForm({
+      levelId: u.levelId,
+      unitNumber: u.unitNumber,
+      title: u.title,
+      description: u.description ?? '',
+      guidebookText: u.guidebookText ?? '',
+      themeColor: u.themeColor || u.accentColor || '#7d061d',
+      sequentialLock: u.sequentialLock,
+      sortOrder: u.sortOrder,
+      isActive: u.isActive,
+    })
+    setUnitModalOpen(true)
+  }
 
-  const unitTitleById = new Map<string, string>(
-    levels.flatMap((l) => (l.units ?? []).map((u) => [u.id, `${l.code} • ${u.title}`] as const)),
-  )
-  const availableSectionsForMove: SectionOption[] = allSections.map((s) => ({
-    id: s.id,
-    title: s.title,
-    unitLabel: unitTitleById.get(s.unitId),
-  }))
-  const availableTopicsForMove: TopicOption[] = allSections.flatMap((s) =>
-    (s.topics ?? []).map((t) => ({
-      id: t.id,
-      title: t.title,
-      sectionLabel: `${unitTitleById.get(s.unitId) ?? 'Unit'} › ${s.title}`,
-    })),
-  )
+  const saveUnit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!unitForm.levelId) {
+      onNotify('Wajib pilih Level terlebih dahulu.', true)
+      return
+    }
+    setSavingUnit(true)
+    try {
+      const payload = {
+        levelId: unitForm.levelId,
+        unitNumber: unitForm.unitNumber,
+        title: unitForm.title,
+        description: unitForm.description,
+        guidebookText: unitForm.guidebookText,
+        themeColor: unitForm.themeColor,
+        accentColor: unitForm.themeColor,
+        sequentialLock: unitForm.sequentialLock,
+        sortOrder: unitForm.sortOrder,
+        isActive: unitForm.isActive,
+      }
+      const res = await fetch('/api/admin/curriculum-units', {
+        method: editingUnitId ? 'PATCH' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          editingUnitId ? { id: editingUnitId, ...payload, action: 'moveUnit' } : payload,
+        ),
+      })
+      const json = await res.json().catch(() => null)
+      if (!res.ok || !json?.ok) {
+        onNotify(json?.message || 'Gagal menyimpan unit.', true)
+        return
+      }
+      const movedLevel = Boolean(editingUnitId && unitForm.levelId !== selectedLevelId)
+      const cache = materialsTabCache.get(selectedLang)
+      if (cache) {
+        if (selectedLevelId) delete cache.unitsByLevel[selectedLevelId]
+        delete cache.unitsByLevel[unitForm.levelId]
+      }
+      setUnitModalOpen(false)
+      onNotify(
+        movedLevel
+          ? 'Unit berhasil dipindahkan ke level lain.'
+          : editingUnitId
+            ? 'Unit diperbarui.'
+            : 'Unit baru ditambahkan.',
+      )
+      if (unitForm.levelId !== selectedLevelId) {
+        setSelectedLevelId(unitForm.levelId)
+      } else {
+        await loadUnits()
+      }
+    } catch {
+      onNotify('Gagal terhubung ke server.', true)
+    } finally {
+      setSavingUnit(false)
+    }
+  }
+
+  const toggleUnitActive = async (u: CurriculumUnitDetail) => {
+    const nextActive = !u.isActive
+    setTogglingUnitId(u.id)
+    try {
+      const res = await fetch('/api/admin/curriculum-units', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: u.id, isActive: nextActive }),
+      })
+      const json = await res.json().catch(() => null)
+      if (!res.ok || !json?.ok) {
+        onNotify(json?.message || 'Gagal mengubah status unit.', true)
+        return
+      }
+      setUnits((prev) => {
+        const next = prev.map((item) =>
+          item.id === u.id ? { ...item, isActive: nextActive } : item,
+        )
+        const cache = materialsTabCache.get(selectedLang)
+        if (cache && selectedLevelId) cache.unitsByLevel[selectedLevelId] = next
+        return next
+      })
+      onNotify(nextActive ? 'Unit diaktifkan.' : 'Unit dinonaktifkan.')
+    } catch {
+      onNotify('Gagal terhubung ke server.', true)
+    } finally {
+      setTogglingUnitId(null)
+    }
+  }
+
+  const deleteUnit = async (u: CurriculumUnitDetail) => {
+    const ok = await confirm({
+      title: 'Hapus Unit',
+      message: `Hapus "${u.title}" beserta seluruh Bagian, Pembahasan, dan Materinya?`,
+      confirmLabel: 'Ya, Hapus Unit',
+      tone: 'danger',
+    })
+    if (!ok) return
+    setDeletingUnitId(u.id)
+    try {
+      const res = await fetch(`/api/admin/curriculum-units?id=${encodeURIComponent(u.id)}`, {
+        method: 'DELETE',
+      })
+      const json = await res.json().catch(() => null)
+      if (!res.ok || !json?.ok) {
+        onNotify(json?.message || 'Gagal menghapus unit.', true)
+        return
+      }
+      setUnits((prev) => {
+        const next = prev.filter((item) => item.id !== u.id)
+        const cache = materialsTabCache.get(selectedLang)
+        if (cache && selectedLevelId) cache.unitsByLevel[selectedLevelId] = next
+        return next
+      })
+      onNotify('Unit dihapus.')
+    } catch {
+      onNotify('Gagal terhubung ke server.', true)
+    } finally {
+      setDeletingUnitId(null)
+    }
+  }
 
   if (loading) {
     return (
       <div className="rounded-3xl bg-white p-8 shadow-sm">
-        <JapanLoading message="Memuat daftar materi belajar..." />
+        <JapanLoading message="Memuat daftar unit materi belajar..." />
       </div>
     )
   }
-
-  const unitThemeColor = selectedUnit?.themeColor || selectedUnit?.accentColor || '#7d061d'
 
   return (
     <div className="space-y-5">
@@ -254,7 +416,7 @@ export default function AdminMaterialsTab({
         <div>
           <h2 className="text-lg font-bold text-[#251818]">Materi Belajar</h2>
           <p className="text-xs text-[#584141]">
-            Isi Pembahasan (Segmen Ring), jenis latihan, dan banyak Materi pada tiap Bagian.
+            Pilih bahasa dan level, lalu klik <strong>Detail Materi</strong> pada unit untuk mengelola bagian, pembahasan, dan daftar materinya.
           </p>
         </div>
 
@@ -291,7 +453,7 @@ export default function AdminMaterialsTab({
       {levels.length === 0 ? (
         <div className="rounded-3xl bg-white p-10 text-center shadow-sm space-y-3">
           <div className="mx-auto w-11 h-11 rounded-full bg-[#fff0ef] flex items-center justify-center text-[#7d061d]">
-            <Sparkles className="w-5 h-5" />
+            <Layers className="w-5 h-5" />
           </div>
           <p className="text-sm font-bold text-[#251818]">
             Bahasa ini belum punya Level &amp; Unit Kurikulum.
@@ -328,242 +490,428 @@ export default function AdminMaterialsTab({
           </div>
 
           {units.length === 0 ? (
-            <div className="rounded-3xl bg-white p-10 text-center shadow-sm space-y-2.5">
+            <div className="rounded-3xl bg-white p-10 text-center shadow-sm space-y-3">
               <p className="text-sm font-bold text-[#251818]">
                 Belum ada Unit di level {selectedLevel?.code ?? 'terpilih'}.
               </p>
               <p className="text-xs text-[#584141]">
-                Tambahkan Unit dan Bagian di menu Kurikulum terlebih dahulu.
+                Tambahkan unit belajar baru langsung di sini atau atur dari menu Kurikulum.
               </p>
-              {onOpenCurriculum && (
-                <button type="button" onClick={onOpenCurriculum} className={btnSoft}>
-                  Buat Unit di Kurikulum →
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                <button type="button" onClick={openNewUnit} className={btnPrimary}>
+                  <Plus className="w-3.5 h-3.5" />
+                  Tambah Unit
                 </button>
-              )}
+                {onOpenCurriculum && (
+                  <button type="button" onClick={onOpenCurriculum} className={btnSoft}>
+                    Buat Unit di Kurikulum →
+                  </button>
+                )}
+              </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-              {/* Kiri (4 cols): Pilih Unit & Bagian */}
-              <aside className="lg:col-span-4 rounded-3xl bg-white p-5 shadow-sm space-y-4">
-                <div className="flex items-center justify-between gap-2">
+            <div className="rounded-3xl bg-white shadow-sm overflow-hidden">
+              <div className="px-6 py-4 border-b border-[#f3e5e7] flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <BookOpen className="w-4 h-4 text-[#7d061d]" />
                   <h3 className="text-sm font-bold text-[#251818]">
-                    Pilih Unit &amp; Bagian
+                    Daftar Unit • {selectedLevel?.code ?? ''}
                   </h3>
-                  <span className="text-[11px] font-semibold text-[#584141] tabular-nums">
+                  <span className="rounded-full bg-[#fff0ef] px-2.5 py-0.5 text-[11px] font-bold text-[#7d061d] tabular-nums">
                     {units.length} Unit
                   </span>
                 </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  {units.length > 1 && (
+                    <p className="text-[11px] text-[#584141]">
+                      Seret baris atau gunakan panah untuk mengatur urutan unit.
+                    </p>
+                  )}
+                  <button type="button" onClick={openNewUnit} className={btnPrimary}>
+                    <Plus className="w-3.5 h-3.5" />
+                    Tambah Unit
+                  </button>
+                </div>
+              </div>
 
-                <div className="space-y-3">
-                  {units.map((u, uIdx) => {
-                    const uColor = u.themeColor || u.accentColor || '#7d061d'
-                    const secs = u.sections ?? []
-                    const isUnitActive = u.id === selectedUnitId
-                    const isDragging = draggingUnitId === u.id
-                    const isDragOver = dragOverUnitId === u.id && draggingUnitId !== u.id
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-[#faf3f4] text-[#584141] text-[11px] font-semibold uppercase tracking-wider">
+                    <tr>
+                      <th className="px-4 py-3 w-24">Urut</th>
+                      <th className="px-4 py-3">Unit</th>
+                      <th className="px-4 py-3">Bagian &amp; Pembahasan</th>
+                      <th className="px-4 py-3">Total Materi</th>
+                      <th className="px-4 py-3">Status</th>
+                      <th className="px-4 py-3 text-right">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#f3e5e7]">
+                    {units.map((u, uIdx) => {
+                      const uColor = u.themeColor || u.accentColor || '#7d061d'
+                      const secs = u.sections ?? []
+                      const topicCnt = secs.reduce(
+                        (sum, s) => sum + (s._count?.topics ?? s.topics?.length ?? 0),
+                        0,
+                      )
+                      const matCnt = secs.reduce(
+                        (sum, s) =>
+                          sum +
+                          (s.topics ?? []).reduce(
+                            (ts, t) => ts + (t._count?.materials ?? t.materials?.length ?? 0),
+                            0,
+                          ),
+                        0,
+                      )
+                      const isDragging = draggingUnitId === u.id
+                      const isDragOver = dragOverUnitId === u.id && draggingUnitId !== u.id
 
-                    return (
-                      <div
-                        key={u.id}
-                        draggable={units.length > 1}
-                        onDragStart={(e) => {
-                          setDraggingUnitId(u.id)
-                          e.dataTransfer.effectAllowed = 'move'
-                          e.dataTransfer.setData('text/plain', u.id)
-                        }}
-                        onDragOver={(e) => {
-                          if (!draggingUnitId || draggingUnitId === u.id) return
-                          e.preventDefault()
-                          e.dataTransfer.dropEffect = 'move'
-                          if (dragOverUnitId !== u.id) setDragOverUnitId(u.id)
-                        }}
-                        onDragLeave={() => {
-                          if (dragOverUnitId === u.id) setDragOverUnitId(null)
-                        }}
-                        onDrop={(e) => {
-                          e.preventDefault()
-                          void handleDropUnit(u.id)
-                        }}
-                        onDragEnd={() => {
-                          setDraggingUnitId(null)
-                          setDragOverUnitId(null)
-                        }}
-                        className={`rounded-2xl p-3 space-y-2 transition ${
-                          isUnitActive ? 'bg-[#faf3f4]' : 'bg-[#faf3f4]/45'
-                        } ${isDragging ? 'opacity-45' : ''} ${
-                          isDragOver ? 'ring-2 ring-[#7d061d]/60 bg-[#fff0ef]/80' : ''
-                        }`}
-                      >
-                        <div className="flex items-center gap-1.5">
-                          {units.length > 1 && (
-                            <span
-                              title="Seret untuk mengurutkan unit"
-                              className="text-[#a38b8e] hover:text-[#7d061d] cursor-grab active:cursor-grabbing shrink-0"
-                            >
-                              <GripVertical className="w-3.5 h-3.5" />
-                            </span>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => setSelectedUnitId(u.id)}
-                            className="flex-1 min-w-0 text-left flex items-center gap-2 cursor-pointer"
-                          >
-                            <span
-                              className="w-3 h-3 rounded-full shrink-0"
-                              style={{ backgroundColor: uColor }}
-                            />
-                            <span className="text-xs font-bold text-[#251818] truncate flex-1">
-                              {formatUnitTitleForList(u.title, uIdx + 1)}
-                            </span>
-                            <span className="text-[10px] font-semibold text-[#584141] tabular-nums">
+                      return (
+                        <tr
+                          key={u.id}
+                          draggable={units.length > 1}
+                          onDragStart={(e) => {
+                            setDraggingUnitId(u.id)
+                            e.dataTransfer.effectAllowed = 'move'
+                            e.dataTransfer.setData('text/plain', u.id)
+                          }}
+                          onDragOver={(e) => {
+                            if (!draggingUnitId || draggingUnitId === u.id) return
+                            e.preventDefault()
+                            e.dataTransfer.dropEffect = 'move'
+                            if (dragOverUnitId !== u.id) setDragOverUnitId(u.id)
+                          }}
+                          onDragLeave={() => {
+                            if (dragOverUnitId === u.id) setDragOverUnitId(null)
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault()
+                            void handleDropUnit(u.id)
+                          }}
+                          onDragEnd={() => {
+                            setDraggingUnitId(null)
+                            setDragOverUnitId(null)
+                          }}
+                          className={`transition hover:bg-[#fff8f8] ${
+                            isDragging ? 'opacity-45' : ''
+                          } ${isDragOver ? 'bg-[#fff0ef]' : ''} ${
+                            !u.isActive ? 'opacity-70' : ''
+                          }`}
+                        >
+                          <td className="px-4 py-3.5 align-middle">
+                            <div className="flex items-center gap-1">
+                              {units.length > 1 && (
+                                <span
+                                  title="Seret untuk mengurutkan unit"
+                                  className="text-[#a38b8e] hover:text-[#7d061d] cursor-grab active:cursor-grabbing"
+                                >
+                                  <GripVertical className="w-4 h-4" />
+                                </span>
+                              )}
+                              <span
+                                className="inline-flex h-6 min-w-6 px-1.5 items-center justify-center rounded-full text-[11px] font-bold text-white tabular-nums"
+                                style={{ backgroundColor: uColor }}
+                              >
+                                U{uIdx + 1}
+                              </span>
+                              {units.length > 1 && (
+                                <div className="flex items-center ml-0.5">
+                                  <button
+                                    type="button"
+                                    disabled={uIdx === 0}
+                                    onClick={() => void moveUnitOrder(uIdx, -1)}
+                                    title="Naikkan urutan unit"
+                                    className="p-0.5 rounded-full text-[#584141] hover:bg-[#fff0ef] disabled:opacity-30 cursor-pointer"
+                                  >
+                                    <ArrowUp className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={uIdx === units.length - 1}
+                                    onClick={() => void moveUnitOrder(uIdx, 1)}
+                                    title="Turunkan urutan unit"
+                                    className="p-0.5 rounded-full text-[#584141] hover:bg-[#fff0ef] disabled:opacity-30 cursor-pointer"
+                                  >
+                                    <ArrowDown className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          </td>
+
+                          <td className="px-4 py-3.5 align-middle">
+                            <p className="text-sm font-bold text-[#251818]">
+                              {stripUnitPrefix(u.title)}
+                            </p>
+                            {u.description && (
+                              <p className="text-[11px] text-[#584141] line-clamp-1 mt-0.5">
+                                {u.description}
+                              </p>
+                            )}
+                          </td>
+
+                          <td className="px-4 py-3.5 align-middle tabular-nums">
+                            <span className="font-semibold text-[#251818]">
                               {secs.length} Bagian
                             </span>
-                          </button>
-                          {units.length > 1 && (
-                            <div className="flex items-center shrink-0">
+                            <span className="text-[#584141]"> • {topicCnt} Pembahasan</span>
+                          </td>
+
+                          <td className="px-4 py-3.5 align-middle tabular-nums">
+                            <span
+                              className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                                matCnt > 0
+                                  ? 'bg-[#e6f3f2] text-[#004441]'
+                                  : 'bg-amber-50 text-amber-800'
+                              }`}
+                            >
+                              {matCnt > 0 ? `${matCnt} Materi` : 'Kosong'}
+                            </span>
+                          </td>
+
+                          <td className="px-4 py-3.5 align-middle">
+                            <span
+                              className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                                u.isActive
+                                  ? 'bg-[#004441]/10 text-[#004441]'
+                                  : 'bg-gray-200 text-gray-700'
+                              }`}
+                            >
+                              {u.isActive ? 'Aktif' : 'Nonaktif'}
+                            </span>
+                          </td>
+
+                          <td className="px-4 py-3.5 align-middle text-right">
+                            <div className="inline-flex items-center justify-end gap-1.5">
                               <button
                                 type="button"
-                                disabled={uIdx === 0}
-                                onClick={() => void moveUnitOrder(uIdx, -1)}
-                                title="Geser unit ke atas"
-                                className="p-1 rounded-md text-[#584141] hover:bg-white hover:text-[#7d061d] disabled:opacity-25 cursor-pointer"
+                                disabled={togglingUnitId === u.id}
+                                onClick={() => void toggleUnitActive(u)}
+                                title={u.isActive ? 'Nonaktifkan unit' : 'Aktifkan unit'}
+                                aria-label={u.isActive ? 'Nonaktifkan unit' : 'Aktifkan unit'}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#faf3f4] text-[#584141] hover:bg-[#fff0ef] hover:text-[#7d061d] disabled:opacity-40 transition cursor-pointer"
                               >
-                                <ArrowUp className="w-3 h-3" />
+                                {u.isActive ? (
+                                  <Eye className="w-3.5 h-3.5" />
+                                ) : (
+                                  <EyeOff className="w-3.5 h-3.5" />
+                                )}
                               </button>
                               <button
                                 type="button"
-                                disabled={uIdx === units.length - 1}
-                                onClick={() => void moveUnitOrder(uIdx, 1)}
-                                title="Geser unit ke bawah"
-                                className="p-1 rounded-md text-[#584141] hover:bg-white hover:text-[#7d061d] disabled:opacity-25 cursor-pointer"
+                                onClick={() => openEditUnit(u)}
+                                title="Edit unit"
+                                aria-label="Edit unit"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#faf3f4] text-[#584141] hover:bg-[#fff0ef] hover:text-[#7d061d] transition cursor-pointer"
                               >
-                                <ArrowDown className="w-3 h-3" />
+                                <Pencil className="w-3.5 h-3.5" />
                               </button>
+                              <button
+                                type="button"
+                                disabled={deletingUnitId === u.id}
+                                onClick={() => void deleteUnit(u)}
+                                title="Hapus unit"
+                                aria-label="Hapus unit"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-red-50 text-red-700 hover:bg-red-100 disabled:opacity-40 transition cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                              <Link
+                                href={`/admin/materials/${encodeURIComponent(u.id)}`}
+                                className="inline-flex items-center gap-1.5 rounded-full bg-[#7d061d] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#9e2431] transition whitespace-nowrap"
+                              >
+                                Detail Materi
+                                <ArrowRight className="w-3.5 h-3.5" />
+                              </Link>
                             </div>
-                          )}
-                        </div>
-
-                        {secs.length === 0 ? (
-                          <p className="text-[11px] text-amber-800 pl-5">
-                            Belum ada Bagian di unit ini.
-                          </p>
-                        ) : (
-                          <div className="space-y-1 pl-2">
-                            {secs.map((sec, sIdx) => {
-                              const secSelected = sec.id === selectedSectionId && isUnitActive
-                              const topicCnt = sec.topics?.length ?? sec._count?.topics ?? 0
-                              const matCnt = (sec.topics ?? []).reduce(
-                                (acc, tp) =>
-                                  acc + (tp._count?.materials ?? tp.materials?.length ?? 0),
-                                0,
-                              )
-
-                              return (
-                                <button
-                                  key={sec.id}
-                                  type="button"
-                                  onClick={() => {
-                                    setSelectedUnitId(u.id)
-                                    setSelectedSectionId(sec.id)
-                                  }}
-                                  className={`w-full text-left rounded-xl px-2.5 py-2 flex items-center gap-2 transition cursor-pointer ${
-                                    secSelected
-                                      ? 'bg-[#7d061d] text-white shadow-sm'
-                                      : 'bg-white/80 hover:bg-[#fff0ef] text-[#251818]'
-                                  }`}
-                                >
-                                  <span
-                                    className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
-                                      secSelected
-                                        ? 'bg-white/20 text-white'
-                                        : 'bg-[#fff0ef] text-[#7d061d]'
-                                    }`}
-                                  >
-                                    {renderSectionNodeIcon(sec.nodeType, 'w-3.5 h-3.5')}
-                                  </span>
-                                  <div className="min-w-0 flex-1">
-                                    <p className="text-xs font-bold truncate">
-                                      {sIdx + 1}. {sec.title}
-                                    </p>
-                                    <p
-                                      className={`text-[10px] tabular-nums ${
-                                        secSelected ? 'text-white/85' : 'text-[#584141]'
-                                      }`}
-                                    >
-                                      {topicCnt === 0
-                                        ? 'Belum ada pembahasan'
-                                        : `${topicCnt} Pembahasan • ${matCnt} Materi`}
-                                    </p>
-                                  </div>
-                                </button>
-                              )
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    )
-                  })}
-                </div>
-              </aside>
-
-              {/* Kanan (8 cols): Editor Pembahasan & Banyak Materi */}
-              <section className="lg:col-span-8 rounded-3xl bg-white p-6 shadow-sm space-y-5">
-                {!selectedSection ? (
-                  <div className="py-12 text-center space-y-3">
-                    <p className="text-sm font-bold text-[#251818]">
-                      Unit ini belum memiliki Bagian (Node Peta).
-                    </p>
-                    <p className="text-xs text-[#584141]">
-                      Tambahkan minimal 1 Bagian di menu Kurikulum agar Anda bisa mengisi Pembahasan &amp; Materi di sini.
-                    </p>
-                    {onOpenCurriculum && (
-                      <button type="button" onClick={onOpenCurriculum} className={btnSoft}>
-                        Tambah Bagian di Kurikulum →
-                      </button>
-                    )}
-                  </div>
-                ) : (
-                  <>
-                    <div
-                      className="rounded-2xl p-4 text-white flex flex-wrap items-center justify-between gap-3"
-                      style={{ backgroundColor: unitThemeColor }}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <span className="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center shrink-0">
-                          {renderSectionNodeIcon(selectedSection.nodeType, 'w-5 h-5')}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="text-[11px] font-bold uppercase tracking-wider text-white/80 truncate">
-                            {selectedLevel?.code ?? ''}, UNIT {selectedUnit?.unitNumber ?? 1} •{' '}
-                            {selectedUnit ? stripUnitPrefix(selectedUnit.title) : ''}
-                          </p>
-                          <h3 className="text-base font-bold truncate">
-                            {selectedSection.title}
-                          </h3>
-                        </div>
-                      </div>
-                      <span className="rounded-full bg-white/20 px-3 py-1 text-xs font-bold tabular-nums">
-                        +{selectedSection.xpReward} XP Node
-                      </span>
-                    </div>
-
-                    <AdminSectionTopicsPanel
-                      sectionId={selectedSection.id}
-                      sectionTitle={selectedSection.title}
-                      themeColor={unitThemeColor}
-                      languageCode={selectedLang}
-                      availableSections={availableSectionsForMove}
-                      availableTopics={availableTopicsForMove}
-                      onNotify={onNotify}
-                      onChanged={loadUnits}
-                    />
-                  </>
-                )}
-              </section>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </>
       )}
+
+      {/* Modal Tambah / Edit Unit */}
+      <AdminModal
+        open={unitModalOpen}
+        title={editingUnitId ? 'Edit Unit & Warna Banner' : 'Tambah Unit Baru'}
+        onClose={() => {
+          if (!savingUnit) setUnitModalOpen(false)
+        }}
+      >
+        <form onSubmit={saveUnit} className="space-y-3">
+          <div>
+            <label className="text-[11px] font-semibold text-[#584141]">Level Utama *</label>
+            <select
+              required
+              value={unitForm.levelId}
+              onChange={(e) => setUnitForm({ ...unitForm, levelId: e.target.value })}
+              className={inputCls}
+            >
+              <option value="">-- Pilih Level --</option>
+              {levels.map((lv) => (
+                <option key={lv.id} value={lv.id}>
+                  {formatShortLevelLabel(lv)} — {lv.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-[11px] font-semibold text-[#584141]">Nomor Unit</label>
+              <input
+                type="number"
+                min={1}
+                value={unitForm.unitNumber}
+                onChange={(e) => setUnitForm({ ...unitForm, unitNumber: Number(e.target.value) })}
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className="text-[11px] font-semibold text-[#584141]">Urutan Tampil</label>
+              <input
+                type="number"
+                min={1}
+                value={unitForm.sortOrder}
+                onChange={(e) => setUnitForm({ ...unitForm, sortOrder: Number(e.target.value) })}
+                className={inputCls}
+              />
+            </div>
+          </div>
+          <div>
+            <label className="text-[11px] font-semibold text-[#584141]">Judul Unit *</label>
+            <input
+              required
+              value={unitForm.title}
+              onChange={(e) => setUnitForm({ ...unitForm, title: e.target.value })}
+              placeholder="Unit 1: Greetings & Introductions"
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className="text-[11px] font-semibold text-[#584141]">Deskripsi Singkat</label>
+            <input
+              value={unitForm.description}
+              onChange={(e) => setUnitForm({ ...unitForm, description: e.target.value })}
+              placeholder="Salam & Perkenalan"
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className="text-[11px] font-semibold text-[#584141]">
+              Catatan Panduan Unit (Ikon Buku)
+            </label>
+            <textarea
+              rows={2}
+              value={unitForm.guidebookText}
+              onChange={(e) => setUnitForm({ ...unitForm, guidebookText: e.target.value })}
+              placeholder="Ringkasan yang muncul saat tombol Panduan Unit dibuka di aplikasi."
+              className={inputCls}
+            />
+          </div>
+
+          <div className="rounded-2xl bg-[#faf3f4] p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#251818]">
+                <Palette className="w-3.5 h-3.5 text-[#7d061d]" />
+                Warna Banner Header Unit
+              </span>
+              <span
+                className="rounded-full px-3 py-0.5 text-[10px] font-bold text-white"
+                style={{ backgroundColor: unitForm.themeColor }}
+              >
+                Pratinjau UNIT {unitForm.unitNumber}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {UNIT_THEME_PRESETS.map((preset) => {
+                const active = unitForm.themeColor.toLowerCase() === preset.color.toLowerCase()
+                return (
+                  <button
+                    key={preset.color}
+                    type="button"
+                    onClick={() => setUnitForm({ ...unitForm, themeColor: preset.color })}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                      active ? 'bg-white text-[#251818] ring-2 ring-[#7d061d]' : 'bg-white/70 text-[#584141]'
+                    }`}
+                  >
+                    <span
+                      className="w-3 h-3 rounded-full"
+                      style={{ backgroundColor: preset.color }}
+                    />
+                    <span>{preset.label}</span>
+                  </button>
+                )
+              })}
+              <label className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-[#584141] cursor-pointer">
+                <input
+                  type="color"
+                  value={unitForm.themeColor}
+                  onChange={(e) => setUnitForm({ ...unitForm, themeColor: e.target.value })}
+                  className="w-4 h-4 rounded-full cursor-pointer bg-transparent"
+                />
+                <span>Kustom</span>
+              </label>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-4 text-xs font-semibold text-[#251818]">
+            <label className="inline-flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={unitForm.sequentialLock}
+                onChange={(e) => setUnitForm({ ...unitForm, sequentialLock: e.target.checked })}
+              />
+              <span>Kunci berurutan</span>
+            </label>
+            <label className="inline-flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={unitForm.isActive}
+                onChange={(e) => setUnitForm({ ...unitForm, isActive: e.target.checked })}
+              />
+              <span>Aktif di Aplikasi</span>
+            </label>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 pt-2">
+            {editingUnitId ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const u = units.find((x) => x.id === editingUnitId)
+                  setUnitModalOpen(false)
+                  if (u) void deleteUnit(u)
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-3.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Hapus Unit
+              </button>
+            ) : (
+              <span />
+            )}
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={savingUnit}
+                onClick={() => setUnitModalOpen(false)}
+                className={btnSoft}
+              >
+                Batal
+              </button>
+              <button type="submit" disabled={savingUnit} className={btnPrimary}>
+                {savingUnit ? 'Menyimpan...' : editingUnitId ? 'Simpan Perubahan' : 'Buat Unit'}
+              </button>
+            </div>
+          </div>
+        </form>
+      </AdminModal>
     </div>
   )
 }

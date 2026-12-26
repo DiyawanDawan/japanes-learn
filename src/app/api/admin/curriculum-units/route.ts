@@ -9,6 +9,34 @@ export async function GET(request: Request) {
 
   try {
     const { searchParams } = new URL(request.url)
+    const id = searchParams.get('id')?.trim() || ''
+    if (id) {
+      const unit = await prisma.curriculumUnit.findUnique({
+        where: { id },
+        include: {
+          language: { select: { id: true, code: true, name: true } },
+          level: { select: { id: true, code: true, name: true, sortOrder: true } },
+          sections: {
+            orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+            include: {
+              topics: {
+                orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+                include: {
+                  _count: { select: { materials: true } },
+                },
+              },
+              _count: { select: { topics: true } },
+            },
+          },
+          _count: { select: { items: true, stages: true, sections: true } },
+        },
+      })
+      if (!unit) {
+        return NextResponse.json({ ok: false, message: 'Unit kurikulum tidak ditemukan.' }, { status: 404 })
+      }
+      return NextResponse.json({ ok: true, data: unit })
+    }
+
     const levelId = searchParams.get('levelId')?.trim() || ''
     const language = await resolveLanguage(extractLanguageParam(request), { allowInactive: true })
 

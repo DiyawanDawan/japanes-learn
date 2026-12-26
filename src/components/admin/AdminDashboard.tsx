@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   CharsTab,
@@ -671,28 +672,77 @@ function LogsAndOtpTab({
   )
 }
 
+let clientCachedAdminUser: AdminUser | null = null
+let clientCachedOverview: OverviewData | null = null
+let clientCachedLanguages: LanguageRow[] = []
+
 export default function AdminDashboard() {
-  const [authLoading, setAuthLoading] = useState(true)
-  const [adminUser, setAdminUser] = useState<AdminUser | null>(null)
+  const searchParams = useSearchParams()
+  const urlTab = searchParams.get('tab')
+  const urlLang = searchParams.get('lang')?.trim().toLowerCase() || ''
+  const urlLevelId = searchParams.get('levelId')?.trim() || undefined
+  const urlUnitId = searchParams.get('unitId')?.trim() || undefined
+  const urlSectionId = searchParams.get('sectionId')?.trim() || undefined
+  const urlTopicId = searchParams.get('topicId')?.trim() || undefined
+
+  const [authLoading, setAuthLoading] = useState(() => clientCachedAdminUser === null)
+  const [adminUser, setAdminUser] = useState<AdminUser | null>(() => clientCachedAdminUser)
   const [deniedMessage, setDeniedMessage] = useState('')
-  const [tab, setTab] = useState<AdminTab>(() => {
-    if (typeof window === 'undefined') return 'overview'
-    const qp = new URLSearchParams(window.location.search).get('tab')
-    return isValidAdminTab(qp) ? qp : 'overview'
-  })
-  const [overview, setOverview] = useState<OverviewData | null>(null)
+  const [tab, setTab] = useState<AdminTab>(() =>
+    isValidAdminTab(urlTab) ? urlTab : 'overview',
+  )
+  const [overview, setOverview] = useState<OverviewData | null>(() => clientCachedOverview)
   const [overviewLoading, setOverviewLoading] = useState(false)
   const [overviewError, setOverviewError] = useState('')
-  const [languages, setLanguages] = useState<LanguageRow[]>([])
+  const [languages, setLanguages] = useState<LanguageRow[]>(() => clientCachedLanguages)
   const [selectedLang, setSelectedLang] = useState<string>(() => {
-    if (typeof window === 'undefined') return 'ja'
-    return window.localStorage.getItem('admin_selected_lang')?.trim() || 'ja'
+    if (urlLang) return urlLang
+    if (typeof window !== 'undefined') {
+      return window.localStorage.getItem('admin_selected_lang')?.trim() || 'ja'
+    }
+    return 'ja'
   })
-  const [materialFocus, setMaterialFocus] = useState<MaterialFocusTarget | null>(null)
+  const [materialFocus, setMaterialFocus] = useState<MaterialFocusTarget | null>(() =>
+    urlLevelId || urlUnitId || urlSectionId || urlTopicId
+      ? {
+          levelId: urlLevelId,
+          unitId: urlUnitId,
+          sectionId: urlSectionId,
+          topicId: urlTopicId,
+        }
+      : null,
+  )
+
+  const prevSearchRef = useRef(searchParams.toString())
+  useEffect(() => {
+    const currentKey = searchParams.toString()
+    if (prevSearchRef.current === currentKey) return
+    prevSearchRef.current = currentKey
+    if (isValidAdminTab(urlTab)) {
+      setTab(urlTab)
+    }
+    if (urlLang) {
+      setSelectedLang(urlLang)
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem('admin_selected_lang', urlLang)
+      }
+    }
+    if (urlLevelId || urlUnitId || urlSectionId || urlTopicId) {
+      setMaterialFocus({
+        levelId: urlLevelId,
+        unitId: urlUnitId,
+        sectionId: urlSectionId,
+        topicId: urlTopicId,
+      })
+    }
+  }, [searchParams, urlTab, urlLang, urlLevelId, urlUnitId, urlSectionId, urlTopicId])
   const handleSelectLang = useCallback((code: string) => {
     setSelectedLang(code)
     if (typeof window !== 'undefined') {
       window.localStorage.setItem('admin_selected_lang', code)
+      const url = new URL(window.location.href)
+      url.searchParams.set('lang', code)
+      window.history.replaceState({}, '', url.toString())
     }
   }, [])
   const [toast, setToast] = useState<{ msg: string; isError?: boolean } | null>(null)
@@ -725,6 +775,7 @@ export default function AdminDashboard() {
       const res = await fetch('/api/admin/languages')
       const json = await res.json()
       if (json.ok && Array.isArray(json.data)) {
+        clientCachedLanguages = json.data
         setLanguages(json.data)
       }
     } catch {
@@ -739,6 +790,7 @@ export default function AdminDashboard() {
       const [res] = await Promise.all([fetch('/api/admin/overview'), loadLanguages()])
       const json = await res.json()
       if (json.ok) {
+        clientCachedOverview = json
         setOverview(json)
         setDeniedMessage('')
       } else if (res.status === 403 || res.status === 401) {
@@ -754,19 +806,25 @@ export default function AdminDashboard() {
   }, [loadLanguages])
 
   const checkSession = useCallback(async () => {
-    setAuthLoading(true)
+    if (!clientCachedAdminUser) {
+      setAuthLoading(true)
+    }
     try {
       const res = await fetch('/api/auth/me')
       const json = await res.json()
       if (json.ok && json.user) {
         setAdminUser(json.user)
         if (json.user.role === 'SUPER_ADMIN') {
+          clientCachedAdminUser = json.user
           setDeniedMessage('')
-          await loadOverview()
+          setAuthLoading(false)
+          void loadOverview()
         } else {
+          clientCachedAdminUser = null
           setDeniedMessage('Akun Anda bukan Super Admin.')
         }
       } else {
+        clientCachedAdminUser = null
         setAdminUser(null)
       }
     } finally {
@@ -803,6 +861,9 @@ export default function AdminDashboard() {
 
   const handleLogout = async () => {
     await fetch('/api/auth/logout', { method: 'POST' })
+    clientCachedAdminUser = null
+    clientCachedOverview = null
+    clientCachedLanguages = []
     setAdminUser(null)
     setOverview(null)
     setDeniedMessage('')
@@ -1160,6 +1221,7 @@ export default function AdminDashboard() {
           )}
           {tab === 'curriculum' && (
             <AdminCurriculumTab
+              key={`curriculum-${selectedLang}`}
               languages={languages}
               selectedLang={selectedLang}
               onSelectLang={handleSelectLang}
@@ -1195,30 +1257,37 @@ export default function AdminDashboard() {
           {tab === 'users' && <UsersTab currentAdminId={adminUser.id} onNotify={notify} />}
           {tab === 'chars' && (
             <CharsTab
+              key={`chars-${selectedLang}`}
               languages={languages}
               selectedLang={selectedLang}
               onSelectLang={handleSelectLang}
+              onOpenCurriculum={() => handleSelectTab('curriculum')}
               onNotify={notify}
             />
           )}
           {tab === 'words' && (
             <WordsTab
+              key={`words-${selectedLang}`}
               languages={languages}
               selectedLang={selectedLang}
               onSelectLang={handleSelectLang}
+              onOpenCurriculum={() => handleSelectTab('curriculum')}
               onNotify={notify}
             />
           )}
           {tab === 'levels' && (
             <LevelsAndStagesTab
+              key={`levels-${selectedLang}`}
               languages={languages}
               selectedLang={selectedLang}
               onSelectLang={handleSelectLang}
+              onOpenCurriculum={() => handleSelectTab('curriculum')}
               onNotify={notify}
             />
           )}
           {tab === 'challenge' && (
             <AdminChallengeTab
+              key={`challenge-${selectedLang}`}
               languages={languages}
               selectedLang={selectedLang}
               onSelectLang={handleSelectLang}
@@ -1227,9 +1296,11 @@ export default function AdminDashboard() {
           )}
           {tab === 'sentences' && (
             <SentencesTab
+              key={`sentences-${selectedLang}`}
               languages={languages}
               selectedLang={selectedLang}
               onSelectLang={handleSelectLang}
+              onOpenCurriculum={() => handleSelectTab('curriculum')}
               onNotify={notify}
             />
           )}

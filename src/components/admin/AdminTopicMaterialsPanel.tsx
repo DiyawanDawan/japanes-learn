@@ -6,10 +6,12 @@ import {
   ArrowUp,
   BookOpen,
   CheckCircle2,
+  CheckSquare,
   Eye,
   EyeOff,
   Pencil,
   Plus,
+  Square,
   Trash2,
   Volume2,
 } from 'lucide-react'
@@ -54,6 +56,9 @@ export default function AdminTopicMaterialsPanel({
   const [loading, setLoading] = useState(true)
   const [materials, setMaterials] = useState<TopicMaterialRow[]>([])
   const [saving, setSaving] = useState(false)
+  const [selectMode, setSelectMode] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [bulkBusy, setBulkBusy] = useState(false)
   const [modalOpen, setModalOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState({
@@ -88,6 +93,7 @@ export default function AdminTopicMaterialsPanel({
         if (res.ok && json.ok) {
           const list: TopicMaterialRow[] = json.data ?? []
           setMaterials(list)
+          setSelectedIds((prev) => prev.filter((id) => list.some((m) => m.id === id)))
           if (notifyParent) onChangedRef.current?.(list.length)
         } else {
           onNotifyRef.current(json.message || 'Gagal memuat daftar materi.', true)
@@ -201,7 +207,7 @@ export default function AdminTopicMaterialsPanel({
       body: JSON.stringify({ id: row.id, isActive: !row.isActive }),
     })
     if (res.ok) {
-      onNotify(`Materi ${!row.isActive ? 'ditampilkan' : 'disembunyikan'}.`)
+      onNotify(`Materi ${!row.isActive ? 'diaktifkan' : 'dinonaktifkan'}.`)
       await loadMaterials(true)
     } else {
       onNotify('Gagal mengubah status materi.', true)
@@ -228,6 +234,69 @@ export default function AdminTopicMaterialsPanel({
     }
   }
 
+  const toggleSelectRow = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    )
+  }
+
+  const bulkDeleteIds = async (ids: string[], label: string) => {
+    if (ids.length === 0) return
+    const ok = await confirm({
+      title: 'Hapus Materi Massal',
+      message: `${label} (${ids.length} materi)? Tindakan ini tidak bisa dibatalkan.`,
+      confirmLabel: `Ya, Hapus ${ids.length} Materi`,
+      tone: 'danger',
+    })
+    if (!ok) return
+    setBulkBusy(true)
+    try {
+      const res = await fetch('/api/admin/topic-materials', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids }),
+      })
+      const json = await res.json()
+      if (res.ok && json.ok) {
+        onNotify(`${json.deletedCount ?? ids.length} materi berhasil dihapus.`)
+        setSelectedIds([])
+        setSelectMode(false)
+        await loadMaterials(true)
+      } else {
+        onNotify(json.message || 'Gagal menghapus materi terpilih.', true)
+      }
+    } catch {
+      onNotify('Gagal terhubung ke server.', true)
+    } finally {
+      setBulkBusy(false)
+    }
+  }
+
+  const bulkSetActive = async (ids: string[], isActive: boolean) => {
+    if (ids.length === 0) return
+    setBulkBusy(true)
+    try {
+      const res = await fetch('/api/admin/topic-materials', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids, action: 'setActive', isActive }),
+      })
+      const json = await res.json()
+      if (res.ok && json.ok) {
+        onNotify(
+          `${json.updatedCount ?? ids.length} materi ${isActive ? 'diaktifkan' : 'dinonaktifkan'}.`,
+        )
+        await loadMaterials(true)
+      } else {
+        onNotify(json.message || 'Gagal memperbarui status materi.', true)
+      }
+    } catch {
+      onNotify('Gagal terhubung ke server.', true)
+    } finally {
+      setBulkBusy(false)
+    }
+  }
+
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -242,11 +311,184 @@ export default function AdminTopicMaterialsPanel({
             </span>
           </div>
         </div>
-        <Link href={`/admin/topics/${encodeURIComponent(topicId)}`} className={btnSoft}>
-          <Plus className="w-3 h-3" />
-          Tambah Materi
-        </Link>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {materials.length > 0 && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  if (selectedIds.length === 1) {
+                    const target = materials.find((m) => m.id === selectedIds[0])
+                    if (target) {
+                      openEdit(target)
+                      return
+                    }
+                  }
+                  setSelectMode((v) => {
+                    const next = !v
+                    if (!next) setSelectedIds([])
+                    return next
+                  })
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                  selectMode
+                    ? 'bg-[#7d061d] text-white'
+                    : 'bg-[#faf3f4] text-[#251818] hover:bg-[#fff0ef]'
+                }`}
+              >
+                <Pencil className="w-3 h-3" />
+                {selectMode ? 'Selesai Edit' : 'Edit'}
+              </button>
+              <button
+                type="button"
+                disabled={bulkBusy}
+                onClick={() => {
+                  if (selectedIds.length > 0) {
+                    void bulkSetActive(selectedIds, false)
+                    return
+                  }
+                  setSelectMode(true)
+                  onNotify('Pilih materi yang ingin dinonaktifkan atau klik Nonaktifkan Semua.')
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#faf3f4] px-3 py-1.5 text-xs font-semibold text-[#584141] hover:bg-[#fff0ef] disabled:opacity-50 cursor-pointer whitespace-nowrap"
+              >
+                <EyeOff className="w-3 h-3" />
+                Nonaktifkan
+              </button>
+              <button
+                type="button"
+                disabled={bulkBusy}
+                onClick={() => {
+                  if (selectedIds.length > 0) {
+                    void bulkDeleteIds(selectedIds, 'Hapus materi yang dipilih')
+                    return
+                  }
+                  setSelectMode(true)
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50 cursor-pointer whitespace-nowrap"
+              >
+                <Trash2 className="w-3 h-3" />
+                Hapus{selectedIds.length > 0 ? ` (${selectedIds.length})` : ''}
+              </button>
+            </>
+          )}
+          <Link href={`/admin/topics/${encodeURIComponent(topicId)}`} className={btnSoft}>
+            <Plus className="w-3 h-3" />
+            Tambah Materi
+          </Link>
+        </div>
       </div>
+
+      {selectMode && materials.length > 0 && (
+        <div className="rounded-2xl bg-[#fff8f8] border border-[#dfbfbe]/60 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                setSelectedIds(
+                  selectedIds.length === materials.length ? [] : materials.map((m) => m.id),
+                )
+              }
+              className="rounded-full bg-white border border-[#dfbfbe]/60 px-3 py-1 text-[11px] font-semibold text-[#251818] hover:bg-[#fff0ef] cursor-pointer"
+            >
+              {selectedIds.length === materials.length
+                ? 'Batal Pilih Semua'
+                : `Pilih Semua (${materials.length})`}
+            </button>
+            <span className="text-[11px] font-semibold text-[#584141] tabular-nums">
+              {selectedIds.length} dipilih
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {selectedIds.length > 0 ? (
+              <>
+                {selectedIds.length === 1 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = materials.find((m) => m.id === selectedIds[0])
+                      if (target) openEdit(target)
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full bg-[#7d061d] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#9e2431] cursor-pointer"
+                  >
+                    <Pencil className="w-3 h-3" />
+                    Edit Terpilih
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => void bulkSetActive(selectedIds, true)}
+                  className="rounded-full bg-white border border-[#cde0df] px-2.5 py-1 text-[11px] font-semibold text-[#004441] hover:bg-[#eef7f6] disabled:opacity-50 cursor-pointer"
+                >
+                  Aktifkan ({selectedIds.length})
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() => void bulkSetActive(selectedIds, false)}
+                  className="rounded-full bg-white border border-[#dfbfbe]/60 px-2.5 py-1 text-[11px] font-semibold text-[#584141] hover:bg-[#faf3f4] disabled:opacity-50 cursor-pointer"
+                >
+                  Nonaktifkan ({selectedIds.length})
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() =>
+                    void bulkDeleteIds(selectedIds, 'Hapus materi yang dipilih')
+                  }
+                  className="inline-flex items-center gap-1 rounded-full bg-red-700 px-3 py-1 text-[11px] font-semibold text-white hover:bg-red-800 disabled:opacity-50 cursor-pointer"
+                >
+                  <Trash2 className="w-3 h-3" />
+                  Hapus ({selectedIds.length})
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() =>
+                    void bulkSetActive(
+                      materials.map((m) => m.id),
+                      true,
+                    )
+                  }
+                  className="rounded-full bg-white border border-[#cde0df] px-2.5 py-1 text-[11px] font-semibold text-[#004441] hover:bg-[#eef7f6] disabled:opacity-50 cursor-pointer"
+                >
+                  Aktifkan Semua
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() =>
+                    void bulkSetActive(
+                      materials.map((m) => m.id),
+                      false,
+                    )
+                  }
+                  className="rounded-full bg-white border border-[#dfbfbe]/60 px-2.5 py-1 text-[11px] font-semibold text-[#584141] hover:bg-[#faf3f4] disabled:opacity-50 cursor-pointer"
+                >
+                  Nonaktifkan Semua
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={() =>
+                    void bulkDeleteIds(
+                      materials.map((m) => m.id),
+                      'Kosongkan seluruh materi di pembahasan ini',
+                    )
+                  }
+                  className="rounded-full bg-red-50 px-2.5 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50 cursor-pointer"
+                >
+                  Hapus Semua
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {loading ? (
         <JapanLoading message="Memuat daftar materi..." />
@@ -265,17 +507,44 @@ export default function AdminTopicMaterialsPanel({
         </div>
       ) : (
         <div className="rounded-2xl bg-[#faf3f4]/70 divide-y divide-[#efe2e4] overflow-hidden">
-          {materials.map((row, idx) => (
+          {materials.map((row, idx) => {
+            const isChecked = selectedIds.includes(row.id)
+            return (
             <div
               key={row.id}
+              onClick={selectMode ? () => toggleSelectRow(row.id) : undefined}
               className={`px-3.5 py-2.5 flex items-start justify-between gap-2.5 transition ${
-                row.isActive ? 'bg-white/90 hover:bg-white' : 'bg-[#f6eff0] opacity-70'
+                selectMode ? 'cursor-pointer' : ''
+              } ${
+                isChecked
+                  ? 'bg-[#fff0ef]'
+                  : row.isActive
+                    ? 'bg-white/90 hover:bg-white'
+                    : 'bg-[#f6eff0] opacity-70'
               }`}
             >
               <div className="flex items-start gap-2.5 min-w-0">
-                <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#fff0ef] text-[10px] font-bold text-[#7d061d] tabular-nums">
-                  {idx + 1}
-                </span>
+                {selectMode ? (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      toggleSelectRow(row.id)
+                    }}
+                    aria-label={`Pilih ${row.expression}`}
+                    className="mt-0.5 text-[#7d061d] shrink-0 cursor-pointer"
+                  >
+                    {isChecked ? (
+                      <CheckSquare className="w-4 h-4" />
+                    ) : (
+                      <Square className="w-4 h-4 text-[#8f7477]" />
+                    )}
+                  </button>
+                ) : (
+                  <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#fff0ef] text-[10px] font-bold text-[#7d061d] tabular-nums">
+                    {idx + 1}
+                  </span>
+                )}
                 <div className="min-w-0 space-y-0.5">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <p className="text-xs font-bold text-[#251818] break-words">
@@ -288,7 +557,7 @@ export default function AdminTopicMaterialsPanel({
                     )}
                     {!row.isActive && (
                       <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
-                        Disembunyikan
+                        Nonaktif
                       </span>
                     )}
                   </div>
@@ -309,7 +578,10 @@ export default function AdminTopicMaterialsPanel({
                 <button
                   type="button"
                   disabled={idx === 0}
-                  onClick={() => moveOrder(row, 'up')}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    moveOrder(row, 'up')
+                  }}
                   title="Naikkan urutan"
                   className="p-1 rounded-full text-[#584141] hover:bg-[#fff0ef] disabled:opacity-30 cursor-pointer"
                 >
@@ -318,7 +590,10 @@ export default function AdminTopicMaterialsPanel({
                 <button
                   type="button"
                   disabled={idx === materials.length - 1}
-                  onClick={() => moveOrder(row, 'down')}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    moveOrder(row, 'down')
+                  }}
                   title="Turunkan urutan"
                   className="p-1 rounded-full text-[#584141] hover:bg-[#fff0ef] disabled:opacity-30 cursor-pointer"
                 >
@@ -326,8 +601,11 @@ export default function AdminTopicMaterialsPanel({
                 </button>
                 <button
                   type="button"
-                  onClick={() => toggleActive(row)}
-                  title={row.isActive ? 'Sembunyikan' : 'Tampilkan'}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    toggleActive(row)
+                  }}
+                  title={row.isActive ? 'Nonaktifkan materi' : 'Aktifkan materi'}
                   className="p-1 rounded-full text-[#584141] hover:bg-[#fff0ef] cursor-pointer"
                 >
                   {row.isActive ? (
@@ -338,15 +616,21 @@ export default function AdminTopicMaterialsPanel({
                 </button>
                 <button
                   type="button"
-                  onClick={() => openEdit(row)}
-                  title="Ubah / Pindahkan materi"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    openEdit(row)
+                  }}
+                  title="Edit / Pindahkan materi"
                   className="p-1 rounded-full text-[#584141] hover:bg-[#fff0ef] cursor-pointer"
                 >
                   <Pencil className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
-                  onClick={() => deleteMaterial(row)}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    deleteMaterial(row)
+                  }}
                   title="Hapus materi"
                   className="p-1 rounded-full text-[#8f7477] hover:bg-red-50 hover:text-red-700 cursor-pointer"
                 >
@@ -354,7 +638,8 @@ export default function AdminTopicMaterialsPanel({
                 </button>
               </div>
             </div>
-          ))}
+            )
+          })}
         </div>
       )}
 

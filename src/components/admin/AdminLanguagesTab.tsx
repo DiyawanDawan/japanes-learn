@@ -1,18 +1,19 @@
 'use client'
 
-import { ArrowDown, ArrowUp, CheckCircle2, Eye, EyeOff, Globe, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUp, CheckCircle2, Eye, EyeOff, Globe, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
+import { useAdminConfirm } from './AdminConfirmDialog'
 import AdminModal from './AdminModal'
 import JapanLoading from './JapanLoading'
 import LanguageFlagIcon from './LanguageFlagIcon'
 import type { LanguageRow } from './types'
 
 const inputCls =
-  'w-full rounded-xl border border-[#e7cdd2] bg-white px-3.5 py-2.5 text-sm text-[#2b171b] outline-none focus:border-[#9e2431] focus:ring-2 focus:ring-[#9e2431]/15'
+  'w-full rounded-xl bg-[#faf3f4] px-3.5 py-2.5 text-sm text-[#251818] outline-none transition focus:bg-white focus:ring-2 focus:ring-[#7d061d]/15'
 const btnPrimary =
-  'inline-flex items-center justify-center gap-1.5 rounded-full bg-[#9e2431] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#821c27] disabled:opacity-50 cursor-pointer whitespace-nowrap'
+  'inline-flex items-center justify-center gap-1.5 rounded-full bg-[#7d061d] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#9e2431] disabled:opacity-50 cursor-pointer whitespace-nowrap'
 const btnOutline =
-  'inline-flex items-center justify-center gap-1.5 rounded-full border border-[#dfbfbe] bg-white px-4 py-2 text-xs font-semibold text-[#2b171b] transition hover:bg-[#fff0ef] cursor-pointer whitespace-nowrap'
+  'inline-flex items-center justify-center gap-1.5 rounded-full bg-[#fff0ef] px-4 py-2 text-xs font-semibold text-[#251818] transition hover:bg-[#ffe4e2] cursor-pointer whitespace-nowrap'
 
 const PRESET_LANGUAGES = [
   { code: 'en', name: 'Bahasa Inggris', nativeName: 'English', flagEmoji: '🇺🇸', ttsLocale: 'en-US' },
@@ -31,6 +32,7 @@ export default function AdminLanguagesTab({
   onLanguagesChanged?: () => void
   onSelectLanguage?: (code: string) => void
 }) {
+  const adminConfirm = useAdminConfirm()
   const [rows, setRows] = useState<LanguageRow[]>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -235,7 +237,13 @@ export default function AdminLanguagesTab({
   }
 
   async function handleDelete(lang: LanguageRow) {
-    if (!confirm(`Hapus bahasa "${lang.name}"? Semua materi dan stage di bahasa ini akan ikut terhapus.`)) {
+    const ok = await adminConfirm({
+      title: 'Hapus Bahasa',
+      message: `Hapus bahasa "${lang.name}"? Semua materi dan stage di bahasa ini akan ikut terhapus.`,
+      confirmLabel: 'Ya, Hapus Bahasa',
+      tone: 'danger',
+    })
+    if (!ok) {
       return
     }
     try {
@@ -258,25 +266,13 @@ export default function AdminLanguagesTab({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[#f0dce0] bg-[#fffafb] p-5 shadow-sm">
-        <div>
-          <h2 className="text-base font-extrabold text-[#2b171b] flex items-center gap-2">
-            <Globe className="h-4 w-4 text-[#9e2431]" />
-            Kelola Bahasa Pembelajaran
-          </h2>
-          <p className="mt-1 text-xs text-[#6f4e56]">
-            Tambahkan bahasa baru (misal Bahasa Inggris, Korea, Mandarin), aktifkan/nonaktifkan, atau atur urutan tampil di aplikasi.
-          </p>
-        </div>
-        <button type="button" onClick={openCreate} className={btnPrimary}>
-          <Plus className="h-4 w-4" /> Tambah Bahasa
-        </button>
-      </div>
-
       {rows.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-[#dfbfbe] bg-[#fffafb] p-10 text-center space-y-3">
-          <p className="text-sm font-bold text-[#2b171b]">Belum ada bahasa pembelajaran.</p>
-          <p className="text-xs text-[#6f4e56]">
+        <div className="rounded-3xl bg-white p-10 text-center shadow-sm space-y-3">
+          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-[#fff0ef] text-[#7d061d]">
+            <Globe className="h-5 w-5" />
+          </div>
+          <p className="text-sm font-bold text-[#251818]">Belum ada bahasa pembelajaran.</p>
+          <p className="text-xs text-[#584141]">
             Tambahkan bahasa pertama agar kurikulum dan arena game dapat dikelola per bahasa.
           </p>
           <button type="button" onClick={openCreate} className={btnPrimary}>
@@ -284,149 +280,206 @@ export default function AdminLanguagesTab({
           </button>
         </div>
       ) : (
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-        {rows.map((lang, idx) => (
-          <div
-            key={lang.id}
-            className={`rounded-3xl border p-5 shadow-sm transition ${
-              lang.isActive
-                ? 'border-[#f0dce0] bg-[#fffafb]'
-                : 'border-dashed border-[#dfbfbe] bg-[#fdf4f5]/60 opacity-80'
-            }`}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#f9eaed]">
-                  {lang.iconUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={lang.iconUrl}
-                      alt={lang.name}
-                      className="h-7 w-7 rounded object-cover"
-                    />
-                  ) : (
-                    <LanguageFlagIcon
-                      code={lang.code}
-                      className="w-8 h-5.5 rounded-[3px] shadow-xs"
-                    />
-                  )}
-                </div>
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-sm font-extrabold text-[#2b171b] truncate">{lang.name}</h3>
-                    <span className="rounded-full bg-[#f9eaed] px-2 py-0.5 text-[10px] font-bold uppercase text-[#9e2431]">
-                      {lang.code}
-                    </span>
-                    {lang.code === 'ja' && (
-                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
-                        Default
-                      </span>
-                    )}
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                        lang.isActive
-                          ? 'bg-emerald-100 text-emerald-800'
-                          : 'bg-slate-200 text-slate-700'
-                      }`}
-                    >
-                      {lang.isActive ? (
-                        <>
-                          <CheckCircle2 className="h-3 w-3" /> Aktif
-                        </>
-                      ) : (
-                        'Nonaktif'
-                      )}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-xs text-[#6f4e56]">
-                    {lang.nativeName} • TTS: <code className="text-[11px]">{lang.ttsLocale}</code> • Urutan #{lang.sortOrder}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  title="Naikkan urutan"
-                  disabled={idx === 0}
-                  onClick={() => moveOrder(lang, -1)}
-                  className="rounded-lg p-1.5 text-[#6f4e56] hover:bg-[#f9eaed] disabled:opacity-30 cursor-pointer"
-                >
-                  <ArrowUp className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  title="Turunkan urutan"
-                  disabled={idx === rows.length - 1}
-                  onClick={() => moveOrder(lang, 1)}
-                  className="rounded-lg p-1.5 text-[#6f4e56] hover:bg-[#f9eaed] disabled:opacity-30 cursor-pointer"
-                >
-                  <ArrowDown className="h-3.5 w-3.5" />
-                </button>
-              </div>
+        <div className="rounded-3xl bg-white shadow-sm overflow-hidden">
+          <div className="px-6 py-4 border-b border-[#f3e5e7] flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Globe className="w-4 h-4 text-[#7d061d]" />
+              <h2 className="text-sm font-bold text-[#251818]">
+                Daftar Bahasa Pembelajaran
+              </h2>
+              <span className="rounded-full bg-[#fff0ef] px-2.5 py-0.5 text-[11px] font-bold text-[#7d061d] tabular-nums">
+                {rows.length} Bahasa
+              </span>
             </div>
-
-            {lang._count && (
-              <div className="mt-4 grid grid-cols-5 gap-2 rounded-2xl bg-[#fdf4f5] p-3 text-center">
-                {[
-                  { label: 'Unit', val: lang._count.units },
-                  { label: 'Huruf', val: lang._count.chars },
-                  { label: 'Kosakata', val: lang._count.words },
-                  { label: 'Kalimat', val: lang._count.sentences },
-                  { label: 'Stage', val: lang._count.stages },
-                ].map((stat) => (
-                  <div key={stat.label}>
-                    <p className="text-[10px] font-bold uppercase text-[#6f4e56]">{stat.label}</p>
-                    <p className="text-sm font-extrabold text-[#2b171b] tabular-nums">{stat.val}</p>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button type="button" onClick={() => openEdit(lang)} className={btnOutline}>
-                  <Pencil className="h-3.5 w-3.5" /> Edit
-                </button>
-                <button
-                  type="button"
-                  onClick={() => toggleActive(lang)}
-                  className={btnOutline}
-                >
-                  {lang.isActive ? (
-                    <>
-                      <EyeOff className="h-3.5 w-3.5" /> Nonaktifkan
-                    </>
-                  ) : (
-                    <>
-                      <Eye className="h-3.5 w-3.5" /> Aktifkan
-                    </>
-                  )}
-                </button>
-                {lang.code !== 'ja' && (
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(lang)}
-                    className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" /> Hapus
-                  </button>
-                )}
-              </div>
-
-              {onSelectLanguage && (
-                <button
-                  type="button"
-                  onClick={() => onSelectLanguage(lang.code)}
-                  className="text-xs font-bold text-[#9e2431] hover:underline cursor-pointer"
-                >
-                  Kelola Materi →
-                </button>
-              )}
-            </div>
+            <button type="button" onClick={openCreate} className={btnPrimary}>
+              <Plus className="w-3.5 h-3.5" />
+              Tambah Bahasa
+            </button>
           </div>
-        ))}
-      </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-[#faf3f4] text-[#584141] text-[11px] font-semibold uppercase tracking-wider">
+                <tr>
+                  <th className="px-4 py-3 w-24">Urut</th>
+                  <th className="px-4 py-3">Bahasa</th>
+                  <th className="px-4 py-3">TTS Locale</th>
+                  <th className="px-4 py-3">Unit</th>
+                  <th className="px-4 py-3">Huruf</th>
+                  <th className="px-4 py-3">Kosakata</th>
+                  <th className="px-4 py-3">Kalimat</th>
+                  <th className="px-4 py-3">Stage</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#f3e5e7]">
+                {rows.map((lang, idx) => (
+                  <tr
+                    key={lang.id}
+                    className={`transition hover:bg-[#fff8f8] ${!lang.isActive ? 'opacity-70' : ''}`}
+                  >
+                    <td className="px-4 py-3.5 align-middle">
+                      <div className="flex items-center gap-1">
+                        <span className="inline-flex h-6 min-w-7 px-1.5 items-center justify-center rounded-full bg-[#fff0ef] text-[11px] font-bold text-[#7d061d] tabular-nums">
+                          #{lang.sortOrder}
+                        </span>
+                        {rows.length > 1 && (
+                          <div className="flex items-center ml-0.5">
+                            <button
+                              type="button"
+                              title="Naikkan urutan"
+                              disabled={idx === 0}
+                              onClick={() => moveOrder(lang, -1)}
+                              className="p-0.5 rounded-full text-[#584141] hover:bg-[#fff0ef] disabled:opacity-30 cursor-pointer"
+                            >
+                              <ArrowUp className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              title="Turunkan urutan"
+                              disabled={idx === rows.length - 1}
+                              onClick={() => moveOrder(lang, 1)}
+                              className="p-0.5 rounded-full text-[#584141] hover:bg-[#fff0ef] disabled:opacity-30 cursor-pointer"
+                            >
+                              <ArrowDown className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </td>
+
+                    <td className="px-4 py-3.5 align-middle">
+                      <div className="flex items-center gap-3 min-w-[200px]">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#faf3f4]">
+                          {lang.iconUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={lang.iconUrl}
+                              alt={lang.name}
+                              className="h-6 w-6 rounded object-cover"
+                            />
+                          ) : (
+                            <LanguageFlagIcon
+                              code={lang.code}
+                              className="w-6 h-4 rounded-[2px] shadow-xs"
+                            />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-sm font-bold text-[#251818]">
+                              {lang.name}
+                            </span>
+                            <span className="rounded-full bg-[#fff0ef] px-2 py-0.5 text-[10px] font-bold uppercase text-[#7d061d]">
+                              {lang.code}
+                            </span>
+                            {lang.code === 'ja' && (
+                              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                                Default
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-[#584141] mt-0.5">
+                            {lang.nativeName}
+                          </p>
+                        </div>
+                      </div>
+                    </td>
+
+                    <td className="px-4 py-3.5 align-middle">
+                      <code className="rounded-md bg-[#faf3f4] px-2 py-0.5 text-[11px] font-medium text-[#251818]">
+                        {lang.ttsLocale}
+                      </code>
+                    </td>
+
+                    <td className="px-4 py-3.5 align-middle font-bold text-[#251818] tabular-nums">
+                      {lang._count?.units ?? 0}
+                    </td>
+                    <td className="px-4 py-3.5 align-middle font-bold text-[#251818] tabular-nums">
+                      {lang._count?.chars ?? 0}
+                    </td>
+                    <td className="px-4 py-3.5 align-middle font-bold text-[#251818] tabular-nums">
+                      {lang._count?.words ?? 0}
+                    </td>
+                    <td className="px-4 py-3.5 align-middle font-bold text-[#251818] tabular-nums">
+                      {lang._count?.sentences ?? 0}
+                    </td>
+                    <td className="px-4 py-3.5 align-middle font-bold text-[#251818] tabular-nums">
+                      {lang._count?.stages ?? 0}
+                    </td>
+
+                    <td className="px-4 py-3.5 align-middle">
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                          lang.isActive
+                            ? 'bg-[#004441]/10 text-[#004441]'
+                            : 'bg-gray-200 text-gray-700'
+                        }`}
+                      >
+                        {lang.isActive ? (
+                          <>
+                            <CheckCircle2 className="h-3 w-3" /> Aktif
+                          </>
+                        ) : (
+                          'Nonaktif'
+                        )}
+                      </span>
+                    </td>
+
+                    <td className="px-4 py-3.5 align-middle text-right">
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => toggleActive(lang)}
+                          title={lang.isActive ? 'Nonaktifkan bahasa' : 'Aktifkan bahasa'}
+                          aria-label={lang.isActive ? 'Nonaktifkan bahasa' : 'Aktifkan bahasa'}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#faf3f4] text-[#584141] hover:bg-[#fff0ef] hover:text-[#7d061d] transition cursor-pointer"
+                        >
+                          {lang.isActive ? (
+                            <Eye className="h-3.5 w-3.5" />
+                          ) : (
+                            <EyeOff className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openEdit(lang)}
+                          title="Edit bahasa"
+                          aria-label="Edit bahasa"
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#faf3f4] text-[#584141] hover:bg-[#fff0ef] hover:text-[#7d061d] transition cursor-pointer"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        {lang.code !== 'ja' && (
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(lang)}
+                            title="Hapus bahasa"
+                            aria-label="Hapus bahasa"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-red-50 text-red-700 hover:bg-red-100 transition cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        {onSelectLanguage && (
+                          <button
+                            type="button"
+                            onClick={() => onSelectLanguage(lang.code)}
+                            className="inline-flex items-center gap-1.5 rounded-full bg-[#7d061d] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#9e2431] transition whitespace-nowrap cursor-pointer"
+                          >
+                            Kelola Materi
+                            <ArrowRight className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
       )}
 
       <AdminModal

@@ -199,6 +199,54 @@ export async function PATCH(request: Request) {
 
   try {
     const body = (await request.json()) as Record<string, unknown>
+
+    // Bulk actions on multiple materials (setActive | moveTopic)
+    if (Array.isArray(body.ids) && body.ids.length > 0) {
+      const ids = Array.from(
+        new Set(body.ids.map((x) => String(x || '').trim()).filter(Boolean)),
+      ).slice(0, 500)
+      if (ids.length === 0) {
+        return NextResponse.json({ ok: false, message: 'Pilih minimal 1 materi.' }, { status: 400 })
+      }
+      if (body.action === 'setActive' && typeof body.isActive === 'boolean') {
+        const res = await prisma.topicMaterial.updateMany({
+          where: { id: { in: ids } },
+          data: { isActive: body.isActive },
+        })
+        return NextResponse.json({ ok: true, updatedCount: res.count })
+      }
+      if (body.action === 'moveTopic' && typeof body.topicId === 'string' && body.topicId.trim()) {
+        const destTopic = await prisma.sectionTopic.findUnique({
+          where: { id: body.topicId.trim() },
+          select: { id: true, languageId: true },
+        })
+        if (!destTopic) {
+          return NextResponse.json(
+            { ok: false, message: 'Pembahasan tujuan tidak ditemukan.' },
+            { status: 404 },
+          )
+        }
+        const agg = await prisma.topicMaterial.aggregate({
+          where: { topicId: destTopic.id },
+          _max: { sortOrder: true },
+        })
+        const baseOrder = agg._max.sortOrder ?? 0
+        await prisma.$transaction(
+          ids.map((matId, idx) =>
+            prisma.topicMaterial.update({
+              where: { id: matId },
+              data: {
+                topicId: destTopic.id,
+                languageId: destTopic.languageId,
+                sortOrder: baseOrder + idx + 1,
+              },
+            }),
+          ),
+        )
+        return NextResponse.json({ ok: true, updatedCount: ids.length })
+      }
+    }
+
     const id = String(body.id || '').trim()
     if (!id) {
       return NextResponse.json({ ok: false, message: 'ID materi wajib diisi.' }, { status: 400 })
@@ -306,11 +354,41 @@ export async function DELETE(request: Request) {
   try {
     const { searchParams } = new URL(request.url)
     const id = searchParams.get('id')?.trim() || ''
-    if (!id) {
-      return NextResponse.json({ ok: false, message: 'ID materi wajib diisi.' }, { status: 400 })
+    const idsParam = searchParams.get('ids')?.trim() || ''
+
+    if (idsParam) {
+      const ids = Array.from(
+        new Set(idsParam.split(',').map((s) => s.trim()).filter(Boolean)),
+      ).slice(0, 500)
+      if (ids.length === 0) {
+        return NextResponse.json({ ok: false, message: 'Daftar ID materi kosong.' }, { status: 400 })
+      }
+      const deleted = await prisma.topicMaterial.deleteMany({
+        where: { id: { in: ids } },
+      })
+      return NextResponse.json({ ok: true, deletedCount: deleted.count })
     }
-    await prisma.topicMaterial.delete({ where: { id } })
-    return NextResponse.json({ ok: true })
+
+    if (id) {
+      await prisma.topicMaterial.delete({ where: { id } })
+      return NextResponse.json({ ok: true, deletedCount: 1 })
+    }
+
+    const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
+    if (body && Array.isArray(body.ids)) {
+      const ids = Array.from(
+        new Set(body.ids.map((x) => String(x || '').trim()).filter(Boolean)),
+      ).slice(0, 500)
+      if (ids.length === 0) {
+        return NextResponse.json({ ok: false, message: 'Pilih minimal 1 materi untuk dihapus.' }, { status: 400 })
+      }
+      const deleted = await prisma.topicMaterial.deleteMany({
+        where: { id: { in: ids } },
+      })
+      return NextResponse.json({ ok: true, deletedCount: deleted.count })
+    }
+
+    return NextResponse.json({ ok: false, message: 'ID materi wajib diisi.' }, { status: 400 })
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Gagal menghapus materi.'
     return NextResponse.json({ ok: false, message }, { status: 500 })

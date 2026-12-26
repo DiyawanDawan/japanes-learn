@@ -21,7 +21,6 @@ import {
   Pencil,
   Plus,
   Save,
-  Sparkles,
   Star,
   Trash2,
   Unlink,
@@ -32,6 +31,7 @@ import AdminModal from './AdminModal'
 import JapanLoading from './JapanLoading'
 import LanguageFlagIcon from './LanguageFlagIcon'
 import {
+  UNIT_THEME_PRESETS,
   formatShortLevelLabel,
   formatUnitTitleForList,
   renderSectionNodeIcon,
@@ -57,15 +57,6 @@ const btnPrimary =
   'inline-flex items-center justify-center gap-1.5 rounded-full bg-[#7d061d] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#9e2431] disabled:opacity-50 cursor-pointer whitespace-nowrap'
 const btnSoft =
   'inline-flex items-center justify-center gap-1.5 rounded-full bg-[#fff0ef] px-3.5 py-1.5 text-xs font-semibold text-[#251818] transition hover:bg-[#ffe4e2] cursor-pointer whitespace-nowrap'
-
-const UNIT_THEME_PRESETS: Array<{ color: string; label: string }> = [
-  { color: '#7d061d', label: 'Marun' },
-  { color: '#004441', label: 'Teal' },
-  { color: '#6d28d9', label: 'Ungu' },
-  { color: '#0369a1', label: 'Biru' },
-  { color: '#9e2431', label: 'Sakura' },
-  { color: '#b45309', label: 'Hangat' },
-]
 
 const NODE_TYPE_OPTIONS: Array<{
   value: 'star' | 'book' | 'headphone'
@@ -842,11 +833,11 @@ export default function AdminCurriculumTab({
           </p>
           <div className="flex flex-wrap justify-center gap-2 pt-1">
             <button type="button" onClick={() => createPreset('jlpt')} className={btnSoft}>
-              <Sparkles className="w-3.5 h-3.5 text-[#7d061d]" />
+              <Layers className="w-3.5 h-3.5 text-[#7d061d]" />
               Buat Paket JLPT (N5–N1)
             </button>
             <button type="button" onClick={() => createPreset('cefr')} className={btnSoft}>
-              <Sparkles className="w-3.5 h-3.5 text-[#004441]" />
+              <Award className="w-3.5 h-3.5 text-[#004441]" />
               Buat Paket CEFR (A1–C2)
             </button>
           </div>

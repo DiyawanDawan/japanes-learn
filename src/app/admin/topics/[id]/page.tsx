@@ -5,11 +5,14 @@ import {
   BookOpen,
   Check,
   CheckCircle2,
+  CheckSquare,
   ListChecks,
   Lock,
+  Pencil,
   Plus,
   Save,
   Search,
+  Square,
   Trash2,
   X,
 } from 'lucide-react'
@@ -180,6 +183,16 @@ export default function AdminTopicMaterialsBuilderPage() {
   const [customExOpen, setCustomExOpen] = useState(false)
   const [customExLabel, setCustomExLabel] = useState('')
   const [customExMode, setCustomExMode] = useState('type_answer')
+  const [selectedInstalledIds, setSelectedInstalledIds] = useState<string[]>([])
+  const [editingInstalledId, setEditingInstalledId] = useState<string | null>(null)
+  const [editingInstalledForm, setEditingInstalledForm] = useState({
+    expression: '',
+    reading: '',
+    meaning: '',
+    exampleNote: '',
+  })
+  const [savingInstalledEdit, setSavingInstalledEdit] = useState(false)
+  const [deletingBulkInstalled, setDeletingBulkInstalled] = useState(false)
 
   // Manual single entry
   const [manualForm, setManualForm] = useState({
@@ -770,10 +783,76 @@ export default function AdminTopicMaterialsBuilderPage() {
     })
     const json = await res.json()
     if (res.ok && json.ok) {
+      setSelectedInstalledIds((prev) => prev.filter((id) => id !== row.id))
       notify('Materi dihapus dari pembahasan.')
       await refreshTopicOnly()
     } else {
       notify(json.message || 'Gagal menghapus materi.', true)
+    }
+  }
+
+  const bulkDeleteInstalled = async (ids: string[], label: string) => {
+    if (ids.length === 0) return
+    const ok = await confirm({
+      title: 'Hapus Materi Massal',
+      message: `${label} (${ids.length} materi)?`,
+      confirmLabel: `Ya, Hapus ${ids.length}`,
+      tone: 'danger',
+    })
+    if (!ok) return
+    setDeletingBulkInstalled(true)
+    try {
+      const res = await fetch('/api/admin/topic-materials', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids }),
+      })
+      const json = await res.json()
+      if (res.ok && json.ok) {
+        setSelectedInstalledIds([])
+        notify(`${json.deletedCount ?? ids.length} materi terpasang dihapus.`)
+        await refreshTopicOnly()
+      } else {
+        notify(json.message || 'Gagal menghapus materi terpilih.', true)
+      }
+    } catch {
+      notify('Gagal terhubung ke server.', true)
+    } finally {
+      setDeletingBulkInstalled(false)
+    }
+  }
+
+  const saveInstalledEdit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!editingInstalledId || !editingInstalledForm.expression.trim() || !editingInstalledForm.meaning.trim()) {
+      notify('Ungkapan dan arti Indonesia wajib diisi.', true)
+      return
+    }
+    setSavingInstalledEdit(true)
+    try {
+      const res = await fetch('/api/admin/topic-materials', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: editingInstalledId,
+          expression: editingInstalledForm.expression.trim(),
+          reading: editingInstalledForm.reading.trim() || null,
+          meaning: editingInstalledForm.meaning.trim(),
+          exampleNote: editingInstalledForm.exampleNote.trim() || null,
+        }),
+      })
+      const json = await res.json()
+      if (res.ok && json.ok) {
+        setEditingInstalledId(null)
+        notify('Materi terpasang diperbarui.')
+        await refreshTopicOnly()
+      } else {
+        notify(json.message || 'Gagal memperbarui materi.', true)
+      }
+    } catch {
+      notify('Gagal terhubung ke server.', true)
+    } finally {
+      setSavingInstalledEdit(false)
     }
   }
 
@@ -833,13 +912,29 @@ export default function AdminTopicMaterialsBuilderPage() {
     await saveTopicExerciseTypes(next, `Jenis custom "${formatExerciseLabel(token)}" ditambahkan.`)
   }
 
-  const backHref = `/admin?tab=units&lang=${encodeURIComponent(langCode)}`
+  const backHref = useMemo(() => {
+    const unitId = topic?.section?.unit?.id
+    const sectionId = topic?.section?.id || topic?.sectionId
+    if (unitId) {
+      const params = new URLSearchParams()
+      if (sectionId) params.set('sectionId', sectionId)
+      if (topic?.id) params.set('topicId', topic.id)
+      const qs = params.toString()
+      return `/admin/materials/${encodeURIComponent(unitId)}${qs ? `?${qs}` : ''}`
+    }
+    const params = new URLSearchParams({
+      tab: 'units',
+      lang: langCode,
+    })
+    if (topic?.section?.unit?.level?.id) params.set('levelId', topic.section.unit.level.id)
+    return `/admin?${params.toString()}`
+  }, [langCode, topic])
 
   return (
     <AdminShell
       activeTab="units"
       backHref={backHref}
-      backLabel="Kembali ke Materi Belajar"
+      backLabel="Kembali ke Detail Materi Unit"
       title={topic ? `Tambah Materi • ${topic.title}` : 'Tambah Materi Pembahasan'}
       subtitle={
         topic?.section?.unit
@@ -857,7 +952,7 @@ export default function AdminTopicMaterialsBuilderPage() {
             className="inline-flex items-center gap-1.5 rounded-full bg-[#fff0ef] px-4 py-2 text-xs font-semibold text-[#251818] hover:bg-[#ffe4e2]"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            Kembali ke Materi Belajar
+            Kembali ke Detail Materi
           </Link>
           {candidateItems.length > 0 && (
             <button
@@ -897,7 +992,7 @@ export default function AdminTopicMaterialsBuilderPage() {
             className="inline-flex items-center gap-1.5 rounded-full bg-[#7d061d] px-4 py-2 text-xs font-semibold text-white"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            Kembali ke Materi Belajar
+            Kembali ke Detail Materi
           </Link>
         </div>
       ) : (
@@ -1926,31 +2021,197 @@ export default function AdminTopicMaterialsBuilderPage() {
                   Belum ada materi terpasang di pembahasan ini.
                 </div>
               ) : (
-                <div className="max-h-[480px] overflow-y-auto space-y-2 pr-1">
-                  {filteredInstalled.map((m, idx) => (
-                    <div
-                      key={m.id}
-                      className="rounded-2xl bg-[#faf3f4] px-3 py-2.5 flex items-start justify-between gap-2"
+                <div className="space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#faf3f4] px-3 py-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSelectedInstalledIds(
+                          selectedInstalledIds.length === filteredInstalled.length
+                            ? []
+                            : filteredInstalled.map((m) => m.id),
+                        )
+                      }
+                      className="text-[11px] font-semibold text-[#7d061d] hover:underline cursor-pointer"
                     >
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-[#251818]">
-                          {idx + 1}. {m.expression}{' '}
-                          {m.reading && (
-                            <span className="font-medium text-[#7d061d]">({m.reading})</span>
-                          )}
-                        </p>
-                        <p className="text-[11px] text-[#584141]">{m.meaning}</p>
-                      </div>
+                      {selectedInstalledIds.length === filteredInstalled.length
+                        ? 'Batal Pilih Semua'
+                        : `Pilih Semua (${filteredInstalled.length})`}
+                    </button>
+                    <div className="flex items-center gap-1.5">
+                      {selectedInstalledIds.length > 0 && (
+                        <button
+                          type="button"
+                          disabled={deletingBulkInstalled}
+                          onClick={() =>
+                            void bulkDeleteInstalled(
+                              selectedInstalledIds,
+                              'Hapus materi terpasang yang dipilih',
+                            )
+                          }
+                          className="inline-flex items-center gap-1 rounded-full bg-red-700 px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-red-800 disabled:opacity-50 cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          Hapus ({selectedInstalledIds.length})
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={() => void deleteInstalledMaterial(m)}
-                        title="Hapus materi"
-                        className="p-1.5 rounded-full text-[#8f7477] hover:bg-red-50 hover:text-red-700 cursor-pointer shrink-0"
+                        disabled={deletingBulkInstalled}
+                        onClick={() =>
+                          void bulkDeleteInstalled(
+                            filteredInstalled.map((m) => m.id),
+                            'Hapus semua materi terpasang di daftar ini',
+                          )
+                        }
+                        className="rounded-full bg-red-50 px-2.5 py-1 text-[10px] font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50 cursor-pointer"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        Hapus Semua
                       </button>
                     </div>
-                  ))}
+                  </div>
+
+                  <div className="max-h-[440px] overflow-y-auto space-y-2 pr-1">
+                    {filteredInstalled.map((m, idx) => {
+                      const isChecked = selectedInstalledIds.includes(m.id)
+                      const isEditing = editingInstalledId === m.id
+                      return (
+                        <div
+                          key={m.id}
+                          className={`rounded-2xl px-3 py-2.5 transition ${
+                            isChecked ? 'bg-[#fff0ef]' : 'bg-[#faf3f4]'
+                          }`}
+                        >
+                          {isEditing ? (
+                            <form onSubmit={saveInstalledEdit} className="space-y-2">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                <input
+                                  required
+                                  value={editingInstalledForm.expression}
+                                  onChange={(e) =>
+                                    setEditingInstalledForm({
+                                      ...editingInstalledForm,
+                                      expression: e.target.value,
+                                    })
+                                  }
+                                  placeholder="Ungkapan *"
+                                  className="rounded-lg bg-white px-2.5 py-1.5 text-xs outline-none border border-[#dfbfbe]"
+                                />
+                                <input
+                                  value={editingInstalledForm.reading}
+                                  onChange={(e) =>
+                                    setEditingInstalledForm({
+                                      ...editingInstalledForm,
+                                      reading: e.target.value,
+                                    })
+                                  }
+                                  placeholder="Romaji / Pelafalan"
+                                  className="rounded-lg bg-white px-2.5 py-1.5 text-xs outline-none border border-[#dfbfbe]"
+                                />
+                              </div>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                <input
+                                  required
+                                  value={editingInstalledForm.meaning}
+                                  onChange={(e) =>
+                                    setEditingInstalledForm({
+                                      ...editingInstalledForm,
+                                      meaning: e.target.value,
+                                    })
+                                  }
+                                  placeholder="Arti Indonesia *"
+                                  className="rounded-lg bg-white px-2.5 py-1.5 text-xs outline-none border border-[#dfbfbe]"
+                                />
+                                <input
+                                  value={editingInstalledForm.exampleNote}
+                                  onChange={(e) =>
+                                    setEditingInstalledForm({
+                                      ...editingInstalledForm,
+                                      exampleNote: e.target.value,
+                                    })
+                                  }
+                                  placeholder="Catatan (opsional)"
+                                  className="rounded-lg bg-white px-2.5 py-1.5 text-xs outline-none border border-[#dfbfbe]"
+                                />
+                              </div>
+                              <div className="flex justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingInstalledId(null)}
+                                  className="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-[#584141] cursor-pointer"
+                                >
+                                  Batal
+                                </button>
+                                <button
+                                  type="submit"
+                                  disabled={savingInstalledEdit}
+                                  className="rounded-full bg-[#004441] px-3 py-1 text-[11px] font-semibold text-white cursor-pointer disabled:opacity-50"
+                                >
+                                  {savingInstalledEdit ? 'Menyimpan...' : 'Simpan'}
+                                </button>
+                              </div>
+                            </form>
+                          ) : (
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex items-start gap-2 min-w-0">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setSelectedInstalledIds((prev) => toggleStr(prev, m.id))
+                                  }
+                                  aria-label={`Pilih ${m.expression}`}
+                                  className="mt-0.5 text-[#7d061d] shrink-0 cursor-pointer"
+                                >
+                                  {isChecked ? (
+                                    <CheckSquare className="w-4 h-4" />
+                                  ) : (
+                                    <Square className="w-4 h-4 text-[#8f7477]" />
+                                  )}
+                                </button>
+                                <div className="min-w-0">
+                                  <p className="text-xs font-bold text-[#251818]">
+                                    {idx + 1}. {m.expression}{' '}
+                                    {m.reading && (
+                                      <span className="font-medium text-[#7d061d]">
+                                        ({m.reading})
+                                      </span>
+                                    )}
+                                  </p>
+                                  <p className="text-[11px] text-[#584141]">{m.meaning}</p>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-0.5 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingInstalledId(m.id)
+                                    setEditingInstalledForm({
+                                      expression: m.expression,
+                                      reading: m.reading ?? '',
+                                      meaning: m.meaning,
+                                      exampleNote: m.exampleNote ?? '',
+                                    })
+                                  }}
+                                  title="Ubah materi"
+                                  className="p-1.5 rounded-full text-[#584141] hover:bg-white cursor-pointer"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => void deleteInstalledMaterial(m)}
+                                  title="Hapus materi"
+                                  className="p-1.5 rounded-full text-[#8f7477] hover:bg-red-50 hover:text-red-700 cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
                 </div>
               )
             ) : filteredPreviewCandidates.length === 0 ? (

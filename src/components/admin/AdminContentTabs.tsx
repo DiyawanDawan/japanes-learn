@@ -3,8 +3,11 @@
 import {
   AlertTriangle,
   ArrowDown,
+  ArrowRight,
   ArrowUp,
   CheckCircle2,
+  ChevronDown,
+  Layers,
   Pencil,
   PenTool,
   Plus,
@@ -21,6 +24,7 @@ import {
 } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import JapanLoading from './JapanLoading'
+import LanguageFlagIcon from './LanguageFlagIcon'
 import {
   detectJapaneseScript,
   JAPANESE_SCRIPTS,
@@ -29,7 +33,6 @@ import {
 } from '@/lib/japaneseScript'
 import {
   formatProficiencyLevel,
-  getDefaultLevelOptions,
   resolveLanguageLevelOptions,
   type LanguageLevelOption,
 } from '@/lib/levelLabels'
@@ -55,6 +58,87 @@ interface LangTabProps extends ToastProps {
   languages?: LanguageRow[]
   selectedLang?: string
   onSelectLang?: (code: string) => void
+  onOpenCurriculum?: () => void
+}
+
+function BankLanguageHeader({
+  languages = [],
+  selectedLang = 'ja',
+  onSelectLang,
+  onOpenCurriculum,
+}: {
+  languages?: LanguageRow[]
+  selectedLang?: string
+  onSelectLang?: (code: string) => void
+  onOpenCurriculum?: () => void
+}) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl bg-white border border-[#f0dce0] px-4 py-2.5">
+      <div className="flex items-center gap-2 text-xs font-semibold text-[#584141]">
+        <span>Bahasa aktif:</span>
+        {languages.length > 0 && onSelectLang ? (
+          <div className="relative inline-flex items-center gap-2 rounded-full bg-[#faf3f4] px-3 py-1">
+            <LanguageFlagIcon code={selectedLang} />
+            <select
+              aria-label="Pilih Bahasa"
+              value={selectedLang}
+              onChange={(e) => onSelectLang(e.target.value)}
+              className="appearance-none bg-transparent pr-5 text-xs font-bold text-[#2b171b] outline-none cursor-pointer"
+            >
+              {languages.map((l) => (
+                <option key={l.code} value={l.code}>
+                  {l.name} ({l.code.toUpperCase()})
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="w-3.5 h-3.5 text-[#584141] pointer-events-none -ml-4" />
+          </div>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 font-bold text-[#2b171b]">
+            <LanguageFlagIcon code={selectedLang} />
+            {selectedLang.toUpperCase()}
+          </span>
+        )}
+      </div>
+      {onOpenCurriculum && (
+        <button type="button" onClick={onOpenCurriculum} className={btnSoft}>
+          <Layers className="w-3.5 h-3.5 text-[#7d061d]" />
+          Atur Kurikulum
+          <ArrowRight className="w-3.5 h-3.5" />
+        </button>
+      )}
+    </div>
+  )
+}
+
+function NoCurriculumEmptyState({
+  langLabel,
+  bankName,
+  onOpenCurriculum,
+}: {
+  langLabel: string
+  bankName: string
+  onOpenCurriculum?: () => void
+}) {
+  return (
+    <div className="rounded-3xl bg-white border border-[#f0dce0] p-10 text-center space-y-3">
+      <div className="mx-auto w-11 h-11 rounded-full bg-[#f9eaed] flex items-center justify-center text-[#9e2431]">
+        <Layers className="w-5 h-5" />
+      </div>
+      <p className="text-sm font-bold text-[#2b171b]">
+        {langLabel} belum memiliki jenjang Kurikulum.
+      </p>
+      <p className="text-xs text-[#6f4e56] max-w-md mx-auto">
+        Atur minimal 1 Level &amp; Unit di menu <strong>Kurikulum</strong> terlebih dahulu sebelum menambahkan data <strong>{bankName}</strong> untuk bahasa ini.
+      </p>
+      {onOpenCurriculum && (
+        <button type="button" onClick={onOpenCurriculum} className={btnPrimary}>
+          <Layers className="w-3.5 h-3.5" />
+          Buka Menu Kurikulum →
+        </button>
+      )}
+    </div>
+  )
 }
 
 const inputCls =
@@ -836,9 +920,17 @@ export function UsersTab({ currentAdminId, onNotify }: { currentAdminId: string 
   )
 }
 
-export function CharsTab({ onNotify, languages = [], selectedLang = 'ja', onSelectLang }: LangTabProps) {
+export function CharsTab({
+  onNotify,
+  languages = [],
+  selectedLang = 'ja',
+  onSelectLang,
+  onOpenCurriculum,
+}: LangTabProps) {
   const confirm = useAdminConfirm()
   const [rows, setRows] = useState<HiraganaCharRow[]>([])
+  const [langLevels, setLangLevels] = useState<LanguageLevelOption[]>([])
+  const [levelsLoaded, setLevelsLoaded] = useState(false)
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<'all' | 'basic' | 'dakuten'>('all')
   const [scriptFilter, setScriptFilter] = useState('')
@@ -869,7 +961,16 @@ export function CharsTab({ onNotify, languages = [], selectedLang = 'ja', onSele
     if (filter !== 'all') params.set('kind', filter)
     if (scriptFilter) params.set('script', scriptFilter)
     if (q.trim()) params.set('q', q.trim())
-    const res = await fetch(`/api/admin/hiragana-chars?${params.toString()}`)
+    const [res, lvRes] = await Promise.all([
+      fetch(`/api/admin/hiragana-chars?${params.toString()}`),
+      fetch(`/api/admin/language-levels?lang=${encodeURIComponent(selectedLang)}`)
+        .then((r) => r.json())
+        .catch(() => null),
+    ])
+    if (lvRes?.ok && Array.isArray(lvRes.data)) {
+      setLangLevels(lvRes.data)
+      setLevelsLoaded(true)
+    }
     const json = await res.json()
     if (json.ok) {
       setRows(json.data ?? [])
@@ -942,9 +1043,27 @@ export function CharsTab({ onNotify, languages = [], selectedLang = 'ja', onSele
   }
 
   const filtered = rows
+  const charsLangName =
+    languages.find((l) => l.code === selectedLang)?.name || selectedLang.toUpperCase()
+  const charsHasCurriculum = !levelsLoaded || langLevels.length > 0
 
   return (
     <div className="space-y-4">
+      <BankLanguageHeader
+        languages={languages}
+        selectedLang={selectedLang}
+        onSelectLang={onSelectLang}
+        onOpenCurriculum={onOpenCurriculum}
+      />
+
+      {levelsLoaded && !charsHasCurriculum && rows.length === 0 ? (
+        <NoCurriculumEmptyState
+          langLabel={charsLangName}
+          bankName="Huruf"
+          onOpenCurriculum={onOpenCurriculum}
+        />
+      ) : (
+        <>
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="relative flex-1 min-w-[200px]">
           <Search className="w-4 h-4 text-[#9a737c] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1228,11 +1347,19 @@ export function CharsTab({ onNotify, languages = [], selectedLang = 'ja', onSele
           setPage(1)
         }}
       />
+        </>
+      )}
     </div>
   )
 }
 
-export function WordsTab({ onNotify, languages = [], selectedLang = 'ja', onSelectLang }: LangTabProps) {
+export function WordsTab({
+  onNotify,
+  languages = [],
+  selectedLang = 'ja',
+  onSelectLang,
+  onOpenCurriculum,
+}: LangTabProps) {
   const confirm = useAdminConfirm()
   const [rows, setRows] = useState<HiraganaWordRow[]>([])
   const [categories, setCategories] = useState<string[]>([])
@@ -1241,6 +1368,7 @@ export function WordsTab({ onNotify, languages = [], selectedLang = 'ja', onSele
   const [levelFilter, setLevelFilter] = useState('')
   const [scriptFilter, setScriptFilter] = useState('')
   const [langLevels, setLangLevels] = useState<LanguageLevelOption[]>([])
+  const [levelsLoaded, setLevelsLoaded] = useState(false)
   const [loading, setLoading] = useState(true)
   const [page, setPage] = useState(1)
   const [limit, setLimit] = useState(20)
@@ -1276,7 +1404,10 @@ export function WordsTab({ onNotify, languages = [], selectedLang = 'ja', onSele
       fetch(`/api/admin/language-levels?lang=${encodeURIComponent(selectedLang)}`).then((r) => r.json()).catch(() => null),
     ])
     const json = await res.json()
-    if (lvRes?.ok && Array.isArray(lvRes.data)) setLangLevels(lvRes.data)
+    if (lvRes?.ok && Array.isArray(lvRes.data)) {
+      setLangLevels(lvRes.data)
+      setLevelsLoaded(true)
+    }
     if (json.ok) {
       setRows(json.data ?? [])
       setCategories(json.categories ?? [])
@@ -1372,8 +1503,39 @@ export function WordsTab({ onNotify, languages = [], selectedLang = 'ja', onSele
     }
   }
 
+  const wordsLangName =
+    languages.find((l) => l.code === selectedLang)?.name || selectedLang.toUpperCase()
+  const wordsHasCurriculum = !levelsLoaded || langLevels.length > 0
+
   return (
     <div className="space-y-4">
+      <BankLanguageHeader
+        languages={languages}
+        selectedLang={selectedLang}
+        onSelectLang={onSelectLang}
+        onOpenCurriculum={onOpenCurriculum}
+      />
+
+      {levelsLoaded && !wordsHasCurriculum && rows.length === 0 ? (
+        <NoCurriculumEmptyState
+          langLabel={wordsLangName}
+          bankName="Kosakata"
+          onOpenCurriculum={onOpenCurriculum}
+        />
+      ) : (
+        <>
+          {levelsLoaded && !wordsHasCurriculum && rows.length > 0 && (
+            <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
+              <span>
+                <strong>{wordsLangName}</strong> belum memiliki jenjang Kurikulum. Atur Kurikulum terlebih dahulu sebelum menambah kosakata baru.
+              </span>
+              {onOpenCurriculum && (
+                <button type="button" onClick={onOpenCurriculum} className="font-bold underline cursor-pointer">
+                  Buka Kurikulum →
+                </button>
+              )}
+            </div>
+          )}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="relative flex-1 min-w-[200px]">
           <Search className="w-4 h-4 text-[#9a737c] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1434,7 +1596,17 @@ export function WordsTab({ onNotify, languages = [], selectedLang = 'ja', onSele
             </option>
           ))}
         </select>
-        <button type="button" onClick={openCreateModal} className={btnPrimary}>
+        <button
+          type="button"
+          disabled={levelsLoaded && !wordsHasCurriculum}
+          title={
+            levelsLoaded && !wordsHasCurriculum
+              ? 'Atur jenjang Kurikulum bahasa ini terlebih dahulu'
+              : undefined
+          }
+          onClick={openCreateModal}
+          className={btnPrimary}
+        >
           <Plus className="w-3.5 h-3.5" />
           Tambah Kosakata
         </button>
@@ -1739,11 +1911,19 @@ export function WordsTab({ onNotify, languages = [], selectedLang = 'ja', onSele
           setPage(1)
         }}
       />
+        </>
+      )}
     </div>
   )
 }
 
-export function LevelsAndStagesTab({ onNotify, languages = [], selectedLang = 'ja', onSelectLang }: LangTabProps) {
+export function LevelsAndStagesTab({
+  onNotify,
+  languages = [],
+  selectedLang = 'ja',
+  onSelectLang,
+  onOpenCurriculum,
+}: LangTabProps) {
   const confirm = useAdminConfirm()
   const [stages, setStages] = useState<GameStageRow[]>([])
   const [levels, setLevels] = useState<GameLevelRow[]>([])
@@ -1931,9 +2111,17 @@ export function LevelsAndStagesTab({ onNotify, languages = [], selectedLang = 'j
   }
 
   const groupSet = new Set(availableGroups)
+  const activeLangName =
+    languages.find((l) => l.code === selectedLang)?.name || selectedLang.toUpperCase()
 
   return (
     <div className="space-y-8">
+      <BankLanguageHeader
+        languages={languages}
+        selectedLang={selectedLang}
+        onSelectLang={onSelectLang}
+        onOpenCurriculum={onOpenCurriculum}
+      />
       <section className="space-y-3">
         <div>
           <h3 className="text-base font-bold text-[#2b171b]">Konfigurasi Level Utama ({levels.length})</h3>
@@ -1947,8 +2135,15 @@ export function LevelsAndStagesTab({ onNotify, languages = [], selectedLang = 'j
             <input type="number" min={1} required disabled={editingLevelNo !== null} value={levelForm.level} onChange={(e) => setLevelForm({ ...levelForm, level: Number(e.target.value) })} className={inputCls} />
           </div>
           <div>
-            <label className="text-[10px] font-bold text-[#6f4e56]">Judul JP</label>
-            <input value={levelForm.jpTitle} onChange={(e) => setLevelForm({ ...levelForm, jpTitle: e.target.value })} placeholder="第一幕・文字" className={`${inputCls} font-jp-serif`} />
+            <label className="text-[10px] font-bold text-[#6f4e56]">
+              {selectedLang === 'ja' ? 'Judul JP' : 'Sublabel'}
+            </label>
+            <input
+              value={levelForm.jpTitle}
+              onChange={(e) => setLevelForm({ ...levelForm, jpTitle: e.target.value })}
+              placeholder={selectedLang === 'ja' ? '第一幕・文字' : 'Opsional'}
+              className={`${inputCls} ${selectedLang === 'ja' ? 'font-jp-serif' : ''}`}
+            />
           </div>
           <div className="col-span-2 sm:col-span-2">
             <label className="text-[10px] font-bold text-[#6f4e56]">Judul Level</label>
@@ -2077,44 +2272,54 @@ export function LevelsAndStagesTab({ onNotify, languages = [], selectedLang = 'j
             </div>
           </div>
 
-          {availableCurriculumLevels.length > 0 && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="text-[10px] font-bold text-[#6f4e56]">Jenjang (Level)</label>
-                <select
-                  value={stageForm.levelId}
-                  onChange={(e) =>
-                    setStageForm({ ...stageForm, levelId: e.target.value, curriculumUnitId: '' })
-                  }
-                  className={inputCls}
-                >
-                  <option value="">-- Belum dipetakan ke Jenjang --</option>
-                  {availableCurriculumLevels.map((lv) => (
-                    <option key={lv.id} value={lv.id}>
-                      {lv.code} — {lv.name}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="text-[10px] font-bold text-[#6f4e56]">
+                Jenjang (Level) — {activeLangName}
+              </label>
+              <select
+                disabled={availableCurriculumLevels.length === 0}
+                value={stageForm.levelId}
+                onChange={(e) =>
+                  setStageForm({ ...stageForm, levelId: e.target.value, curriculumUnitId: '' })
+                }
+                className={inputCls}
+              >
+                <option value="">
+                  {availableCurriculumLevels.length === 0
+                    ? `-- Belum ada jenjang di Kurikulum ${selectedLang.toUpperCase()} --`
+                    : '-- Belum dipetakan ke Jenjang --'}
+                </option>
+                {availableCurriculumLevels.map((lv) => (
+                  <option key={lv.id} value={lv.id}>
+                    {lv.code} — {lv.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="text-[10px] font-bold text-[#6f4e56]">Unit Kurikulum</label>
+              <select
+                disabled={availableCurriculumLevels.length === 0}
+                value={stageForm.curriculumUnitId}
+                onChange={(e) => setStageForm({ ...stageForm, curriculumUnitId: e.target.value })}
+                className={inputCls}
+              >
+                <option value="">
+                  {availableCurriculumLevels.length === 0
+                    ? '-- Atur Kurikulum terlebih dahulu --'
+                    : '-- Pilih Unit --'}
+                </option>
+                {availableCurriculumUnits
+                  .filter((cu) => !stageForm.levelId || cu.levelId === stageForm.levelId)
+                  .map((cu) => (
+                    <option key={cu.id} value={cu.id}>
+                      {cu.title}
                     </option>
                   ))}
-                </select>
-              </div>
-              <div>
-                <label className="text-[10px] font-bold text-[#6f4e56]">Unit Kurikulum</label>
-                <select
-                  value={stageForm.curriculumUnitId}
-                  onChange={(e) => setStageForm({ ...stageForm, curriculumUnitId: e.target.value })}
-                  className={inputCls}
-                >
-                  <option value="">-- Pilih Unit --</option>
-                  {availableCurriculumUnits
-                    .filter((cu) => !stageForm.levelId || cu.levelId === stageForm.levelId)
-                    .map((cu) => (
-                      <option key={cu.id} value={cu.id}>
-                        {cu.title}
-                      </option>
-                    ))}
-                </select>
-              </div>
+              </select>
             </div>
-          )}
+          </div>
 
           {availableScripts.length > 1 && (
             <div className="space-y-1.5">
@@ -2311,13 +2516,20 @@ export function LevelsAndStagesTab({ onNotify, languages = [], selectedLang = 'j
   )
 }
 
-export function SentencesTab({ onNotify, languages = [], selectedLang = 'ja', onSelectLang }: LangTabProps) {
+export function SentencesTab({
+  onNotify,
+  languages = [],
+  selectedLang = 'ja',
+  onSelectLang,
+  onOpenCurriculum,
+}: LangTabProps) {
   const confirm = useAdminConfirm()
   const [rows, setRows] = useState<ReadingSentenceRow[]>([])
   const [q, setQ] = useState('')
   const [levelFilter, setLevelFilter] = useState('')
   const [scriptFilter, setScriptFilter] = useState('')
   const [langLevels, setLangLevels] = useState<LanguageLevelOption[]>([])
+  const [levelsLoaded, setLevelsLoaded] = useState(false)
   const [loading, setLoading] = useState(true)
   const [page, setPage] = useState(1)
   const [limit, setLimit] = useState(20)
@@ -2335,10 +2547,7 @@ export function SentencesTab({ onNotify, languages = [], selectedLang = 'ja', on
     order: 1,
   })
 
-  const sentenceLevelOptions =
-    langLevels.length > 0
-      ? resolveLanguageLevelOptions(selectedLang, langLevels)
-      : getDefaultLevelOptions(selectedLang)
+  const sentenceLevelOptions = resolveLanguageLevelOptions(selectedLang, langLevels)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -2351,7 +2560,10 @@ export function SentencesTab({ onNotify, languages = [], selectedLang = 'ja', on
       fetch(`/api/admin/language-levels?lang=${encodeURIComponent(selectedLang)}`).then((r) => r.json()).catch(() => null),
     ])
     const json = await res.json()
-    if (lvRes?.ok && Array.isArray(lvRes.data)) setLangLevels(lvRes.data)
+    if (lvRes?.ok && Array.isArray(lvRes.data)) {
+      setLangLevels(lvRes.data)
+      setLevelsLoaded(true)
+    }
     if (json.ok) {
       setRows(json.data ?? [])
       setTotal(json.total ?? (json.data?.length ?? 0))
@@ -2401,8 +2613,39 @@ export function SentencesTab({ onNotify, languages = [], selectedLang = 'ja', on
     } else onNotify(json.message || 'Gagal menghapus.', true)
   }
 
+  const sentencesLangName =
+    languages.find((l) => l.code === selectedLang)?.name || selectedLang.toUpperCase()
+  const sentencesHasCurriculum = !levelsLoaded || langLevels.length > 0
+
   return (
     <div className="space-y-4">
+      <BankLanguageHeader
+        languages={languages}
+        selectedLang={selectedLang}
+        onSelectLang={onSelectLang}
+        onOpenCurriculum={onOpenCurriculum}
+      />
+
+      {levelsLoaded && !sentencesHasCurriculum && rows.length === 0 ? (
+        <NoCurriculumEmptyState
+          langLabel={sentencesLangName}
+          bankName="Kalimat Baca"
+          onOpenCurriculum={onOpenCurriculum}
+        />
+      ) : (
+        <>
+          {levelsLoaded && !sentencesHasCurriculum && rows.length > 0 && (
+            <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
+              <span>
+                <strong>{sentencesLangName}</strong> belum memiliki jenjang Kurikulum. Atur Kurikulum terlebih dahulu sebelum menambah kalimat baru.
+              </span>
+              {onOpenCurriculum && (
+                <button type="button" onClick={onOpenCurriculum} className="font-bold underline cursor-pointer">
+                  Buka Kurikulum →
+                </button>
+              )}
+            </div>
+          )}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="relative flex-1 min-w-[200px]">
           <Search className="w-4 h-4 text-[#9a737c] absolute left-3 top-1/2 -translate-y-1/2" />
@@ -2450,6 +2693,12 @@ export function SentencesTab({ onNotify, languages = [], selectedLang = 'ja', on
         </select>
         <button
           type="button"
+          disabled={levelsLoaded && !sentencesHasCurriculum}
+          title={
+            levelsLoaded && !sentencesHasCurriculum
+              ? 'Atur jenjang Kurikulum bahasa ini terlebih dahulu'
+              : undefined
+          }
           onClick={() => {
             setEditingId(null)
             setForm({
@@ -2458,7 +2707,7 @@ export function SentencesTab({ onNotify, languages = [], selectedLang = 'ja', on
               phonetic: '',
               meaningId: '',
               script: (scriptFilter as JapaneseScript) || 'hiragana',
-              level: 1,
+              level: sentenceLevelOptions[0]?.sortOrder ?? 1,
               order: total + 1,
             })
             setModalOpen(true)
@@ -2671,6 +2920,8 @@ export function SentencesTab({ onNotify, languages = [], selectedLang = 'ja', on
           setPage(1)
         }}
       />
+        </>
+      )}
     </div>
   )
 }

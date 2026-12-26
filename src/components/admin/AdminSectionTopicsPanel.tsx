@@ -51,6 +51,7 @@ export default function AdminSectionTopicsPanel({
   sectionTitle,
   themeColor = '#7d061d',
   languageCode,
+  initialTopicId,
   availableSections = [],
   availableTopics = [],
   onNotify,
@@ -60,6 +61,7 @@ export default function AdminSectionTopicsPanel({
   sectionTitle?: string
   themeColor?: string
   languageCode?: string
+  initialTopicId?: string
   availableSections?: SectionOption[]
   availableTopics?: TopicOption[]
   onNotify: (msg: string, isError?: boolean) => void
@@ -69,7 +71,7 @@ export default function AdminSectionTopicsPanel({
 
   const [loading, setLoading] = useState(true)
   const [topics, setTopics] = useState<SectionTopicRow[]>([])
-  const [expandedTopicId, setExpandedTopicId] = useState<string | null>(null)
+  const [expandedTopicId, setExpandedTopicId] = useState<string | null>(initialTopicId ?? null)
   const [saving, setSaving] = useState(false)
   const [modalOpen, setModalOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -110,7 +112,11 @@ export default function AdminSectionTopicsPanel({
           const list: SectionTopicRow[] = json.data ?? []
           setTopics(list)
           setExpandedTopicId((prev) =>
-            prev && list.some((t) => t.id === prev) ? prev : (list[0]?.id ?? null),
+            prev && list.some((t) => t.id === prev)
+              ? prev
+              : initialTopicId && list.some((t) => t.id === initialTopicId)
+                ? initialTopicId
+                : (list[0]?.id ?? null),
           )
           if (notifyParent) onChangedRef.current?.()
         } else {
@@ -122,7 +128,7 @@ export default function AdminSectionTopicsPanel({
         setLoading(false)
       }
     },
-    [sectionId],
+    [initialTopicId, sectionId],
   )
 
   useEffect(() => {
