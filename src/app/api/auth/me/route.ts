@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getSessionUser, hasValidDatabaseUrl, normalizeUserRole } from '@/lib/auth'
+import { getOrAssignUserCardMeta } from '@/lib/memberProfile'
 import prisma from '@/lib/prisma'
 
 export async function GET() {
@@ -12,11 +13,16 @@ export async function GET() {
     try {
       const dbUser = await prisma.user.findUnique({
         where: { id: session.userId },
-        select: { id: true, name: true, email: true, role: true, isVerified: true },
+        select: { id: true, name: true, email: true, role: true, isVerified: true, createdAt: true },
       })
       if (!dbUser || !dbUser.isVerified) {
         return NextResponse.json({ ok: true, user: null })
       }
+      const meta = await getOrAssignUserCardMeta(dbUser.id, dbUser.createdAt).catch(() => ({
+        avatarUrl: null,
+        memberCode: '',
+        createdAt: dbUser.createdAt.toISOString(),
+      }))
       return NextResponse.json({
         ok: true,
         user: {
@@ -24,6 +30,9 @@ export async function GET() {
           name: dbUser.name,
           email: dbUser.email,
           role: normalizeUserRole(dbUser.role),
+          avatarUrl: meta.avatarUrl,
+          memberCode: meta.memberCode || null,
+          createdAt: meta.createdAt,
         },
       })
     } catch {

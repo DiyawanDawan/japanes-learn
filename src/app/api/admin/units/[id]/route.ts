@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { requirePortalAccess } from '@/lib/auth'
 import { collectAvailableScripts } from '@/lib/japaneseScript'
+import { getLanguagePermissions } from '@/lib/rbac'
 import prisma from '@/lib/prisma'
 
 export async function GET(
@@ -30,7 +31,12 @@ export async function GET(
     }
 
     const languageId = unit.languageId
-    const [sections, groups, wordRows, sentenceRows] = await Promise.all([
+    const [language, permissions, sections, groups, wordRows, sentenceRows] = await Promise.all([
+      prisma.language.findUnique({
+        where: { id: languageId },
+        select: { id: true, code: true, name: true, flagEmoji: true },
+      }),
+      getLanguagePermissions(auth.user!, languageId),
       prisma.learningSection.findMany({
         where: { languageId },
         orderBy: [{ order: 'asc' }, { sectionNumber: 'asc' }],
@@ -54,6 +60,8 @@ export async function GET(
 
     return NextResponse.json({
       ok: true,
+      language,
+      permissions,
       data: unit,
       sections,
       availableGroups: Array.from(new Set(groups.map((g) => g.group))),

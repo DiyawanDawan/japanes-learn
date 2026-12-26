@@ -5,6 +5,7 @@ import {
   verifyPassword,
   verifySameOrigin,
 } from '@/lib/auth'
+import { getOrAssignUserCardMeta } from '@/lib/memberProfile'
 import prisma from '@/lib/prisma'
 
 function hasValidDatabaseUrl() {
@@ -67,10 +68,24 @@ export async function POST(request: Request) {
       role: user.role,
     })
 
+    const meta = await getOrAssignUserCardMeta(user.id, user.createdAt).catch(() => ({
+      avatarUrl: null,
+      memberCode: '',
+      createdAt: user.createdAt.toISOString(),
+    }))
+
     const response = NextResponse.json({
       ok: true,
       token,
-      user: { id: user.id, name: user.name, email: user.email, role: user.role },
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        avatarUrl: meta.avatarUrl,
+        memberCode: meta.memberCode || null,
+        createdAt: meta.createdAt,
+      },
       progress: user.progress,
     })
 

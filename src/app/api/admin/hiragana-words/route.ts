@@ -45,11 +45,11 @@ export async function GET(request: Request) {
       ...(q
         ? {
             OR: [
-              { word: { contains: q, mode: 'insensitive' as const } },
-              { romaji: { contains: q, mode: 'insensitive' as const } },
-              { phonetic: { contains: q, mode: 'insensitive' as const } },
-              { meaningId: { contains: q, mode: 'insensitive' as const } },
-              { category: { contains: q, mode: 'insensitive' as const } },
+              { word: { contains: q } },
+              { romaji: { contains: q } },
+              { phonetic: { contains: q } },
+              { meaningId: { contains: q } },
+              { category: { contains: q } },
             ],
           }
         : {}),

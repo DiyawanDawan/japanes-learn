@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
-import { requireSuperAdmin, verifySameOrigin } from '@/lib/auth'
+import { requirePortalAccess, verifySameOrigin } from '@/lib/auth'
 import { parseScriptList } from '@/lib/japaneseScript'
+import { canEditArenaItem, forbiddenResponse } from '@/lib/rbac'
 import prisma from '@/lib/prisma'
 
 function parseGroups(value: unknown): string[] {
@@ -61,8 +62,8 @@ export async function POST(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
-  if (!auth.ok) return auth.response
+  const auth = await requirePortalAccess()
+  if (!auth.ok || !auth.user) return auth.response!
 
   try {
     const body = (await request.json()) as Record<string, unknown>
@@ -123,6 +124,15 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, message: 'Unit induk tidak ditemukan.' }, { status: 404 })
     }
     const languageId = parentUnit.languageId
+    if (
+      !(await canEditArenaItem(auth.user, {
+        languageId,
+        levelId,
+        curriculumUnitId,
+      }))
+    ) {
+      return forbiddenResponse('Anda belum memiliki izin untuk menambah stage pada Arena Game ini.')
+    }
 
     // Enforce mandatory Level & Unit selection when this language has curriculum levels
     const hasLevels = await prisma.languageLevel.count({ where: { languageId } })
@@ -221,8 +231,8 @@ export async function PATCH(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
-  if (!auth.ok) return auth.response
+  const auth = await requirePortalAccess()
+  if (!auth.ok || !auth.user) return auth.response!
 
   try {
     const body = (await request.json()) as Record<string, unknown>
@@ -242,10 +252,13 @@ export async function PATCH(request: Request) {
 
     const currentItem = await prisma.learningUnitItem.findUnique({
       where: { id },
-      select: { id: true, languageId: true },
+      select: { id: true, languageId: true, levelId: true, curriculumUnitId: true },
     })
     if (!currentItem) {
       return NextResponse.json({ ok: false, message: 'Materi tidak ditemukan.' }, { status: 404 })
+    }
+    if (!(await canEditArenaItem(auth.user, currentItem))) {
+      return forbiddenResponse('Anda belum memiliki izin untuk mengubah stage / materi ini.')
     }
 
     let resolvedLevelId: string | null | undefined = undefined
@@ -398,14 +411,24 @@ export async function DELETE(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
-  if (!auth.ok) return auth.response
+  const auth = await requirePortalAccess()
+  if (!auth.ok || !auth.user) return auth.response!
 
   try {
     const { searchParams } = new URL(request.url)
     const id = searchParams.get('id')?.trim() || ''
     if (!id) {
       return NextResponse.json({ ok: false, message: 'ID materi wajib diisi.' }, { status: 400 })
+    }
+    const currentItem = await prisma.learningUnitItem.findUnique({
+      where: { id },
+      select: { id: true, languageId: true, levelId: true, curriculumUnitId: true },
+    })
+    if (!currentItem) {
+      return NextResponse.json({ ok: false, message: 'Materi tidak ditemukan.' }, { status: 404 })
+    }
+    if (!(await canEditArenaItem(auth.user, currentItem))) {
+      return forbiddenResponse('Anda belum memiliki izin untuk menghapus stage / materi ini.')
     }
     await prisma.learningUnitItem.delete({ where: { id } })
     return NextResponse.json({ ok: true })

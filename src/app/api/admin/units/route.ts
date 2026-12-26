@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server'
-import { requirePortalAccess, requireSuperAdmin, verifySameOrigin } from '@/lib/auth'
+import { requirePortalAccess, verifySameOrigin } from '@/lib/auth'
 import { collectAvailableScripts } from '@/lib/japaneseScript'
 import { extractLanguageParam, resolveLanguage } from '@/lib/language'
-import { getLanguagePermissions } from '@/lib/rbac'
+import { canEditLanguage, forbiddenResponse, getLanguagePermissions } from '@/lib/rbac'
 import prisma from '@/lib/prisma'
 
 export async function GET(request: Request) {
@@ -106,12 +106,15 @@ export async function POST(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
-  if (!auth.ok) return auth.response
+  const auth = await requirePortalAccess()
+  if (!auth.ok || !auth.user) return auth.response!
 
   try {
     const body = (await request.json()) as Record<string, unknown>
     const language = await resolveLanguage(extractLanguageParam(request, body), { allowInactive: true })
+    if (!(await canEditLanguage(auth.user, language.id))) {
+      return forbiddenResponse('Anda belum memiliki izin untuk menambah Arena / Unit pada bahasa ini.')
+    }
     const unitNumber = Math.max(1, Math.round(Number(body.unitNumber) || 1))
     const rawId =
       typeof body.id === 'string' && body.id.trim()
@@ -196,14 +199,24 @@ export async function PATCH(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
-  if (!auth.ok) return auth.response
+  const auth = await requirePortalAccess()
+  if (!auth.ok || !auth.user) return auth.response!
 
   try {
     const body = await request.json()
     const id = String(body.id || '').trim()
     if (!id) {
       return NextResponse.json({ ok: false, message: 'ID unit wajib diisi.' }, { status: 400 })
+    }
+    const existing = await prisma.learningUnit.findUnique({
+      where: { id },
+      select: { id: true, languageId: true },
+    })
+    if (!existing) {
+      return NextResponse.json({ ok: false, message: 'Unit tidak ditemukan.' }, { status: 404 })
+    }
+    if (!(await canEditLanguage(auth.user, existing.languageId))) {
+      return forbiddenResponse('Anda belum memiliki izin untuk mengubah Arena / Unit pada bahasa ini.')
     }
 
     const updated = await prisma.learningUnit.update({
@@ -263,14 +276,24 @@ export async function DELETE(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
-  if (!auth.ok) return auth.response
+  const auth = await requirePortalAccess()
+  if (!auth.ok || !auth.user) return auth.response!
 
   try {
     const { searchParams } = new URL(request.url)
     const id = searchParams.get('id')?.trim() || ''
     if (!id) {
       return NextResponse.json({ ok: false, message: 'ID unit wajib diisi.' }, { status: 400 })
+    }
+    const existing = await prisma.learningUnit.findUnique({
+      where: { id },
+      select: { id: true, languageId: true },
+    })
+    if (!existing) {
+      return NextResponse.json({ ok: false, message: 'Unit tidak ditemukan.' }, { status: 404 })
+    }
+    if (!(await canEditLanguage(auth.user, existing.languageId))) {
+      return forbiddenResponse('Anda belum memiliki izin untuk menghapus Arena / Unit pada bahasa ini.')
     }
     await prisma.learningUnit.delete({ where: { id } })
     return NextResponse.json({ ok: true })

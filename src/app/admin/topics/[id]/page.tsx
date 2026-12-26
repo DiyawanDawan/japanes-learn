@@ -133,7 +133,7 @@ export default function AdminTopicMaterialsBuilderPage() {
   const [savingBulk, setSavingBulk] = useState(false)
   const [savingManual, setSavingManual] = useState(false)
   const [topic, setTopic] = useState<TopicDetailRow | null>(null)
-  const [canEditTopic, setCanEditTopic] = useState(true)
+  const [canEditTopic, setCanEditTopic] = useState(false)
   const [commentOpen, setCommentOpen] = useState(false)
   const [requestAccessOpen, setRequestAccessOpen] = useState(false)
   const [languages, setLanguages] = useState<LanguageRow[]>([])

@@ -7,7 +7,9 @@ import {
   ArrowUp,
   CheckCircle2,
   ChevronDown,
+  IdCard,
   Layers,
+  Lock,
   Pencil,
   PenTool,
   Plus,
@@ -39,6 +41,7 @@ import { RequestAccessModal } from './AdminCollaboratorsTab'
 import { useAdminConfirm } from './AdminConfirmDialog'
 import AdminModal from './AdminModal'
 import AdminPagination from './AdminPagination'
+import MemberIdCardModal from './MemberIdCardModal'
 import type {
   GameLevelRow,
   GameStageRow,
@@ -276,6 +279,7 @@ function CharSummaryBadges({
 
 export function UsersTab({ currentAdminId, onNotify }: { currentAdminId: string } & ToastProps) {
   const confirm = useAdminConfirm()
+  const [cardUser, setCardUser] = useState<ManagedUser | null>(null)
   const [subTab, setSubTab] = useState<'users' | 'progress'>('users')
   const [users, setUsers] = useState<ManagedUser[]>([])
   const [progressRows, setProgressRows] = useState<PlayerProgressAdminRow[]>([])
@@ -629,6 +633,14 @@ export function UsersTab({ currentAdminId, onNotify }: { currentAdminId: string 
                           <div className="flex items-center justify-end gap-1.5">
                             <button
                               type="button"
+                              onClick={() => setCardUser(u)}
+                              title="Lihat Kartu Anggota"
+                              className={btnSoft}
+                            >
+                              <IdCard className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => openEditor(editorKey, u.progress)}
                               title="Atur Level, Stage & XP"
                               className={btnSoft}
@@ -930,6 +942,7 @@ export function UsersTab({ currentAdminId, onNotify }: { currentAdminId: string 
           }}
         />
       )}
+      <MemberIdCardModal user={cardUser} onClose={() => setCardUser(null)} />
     </div>
   )
 }
@@ -1128,7 +1141,7 @@ export function CharsTab({
             </button>
           ))}
         </div>
-        {!langPermissions || langPermissions.canEditLanguage ? (
+        {Boolean(langPermissions?.canEditLanguage) ? (
           <button type="button" onClick={openCreateModal} className={btnPrimary}>
             <Plus className="w-3.5 h-3.5" />
             Tambah Huruf
@@ -1342,7 +1355,7 @@ export function CharsTab({
                     {r.mnemonic || '—'}
                   </td>
                   <td className="px-4 py-2.5">
-                    {!langPermissions || langPermissions.canEditLanguage ? (
+                    {Boolean(langPermissions?.canEditLanguage) ? (
                       <div className="flex justify-end gap-1.5">
                         <button
                           type="button"
@@ -1372,7 +1385,15 @@ export function CharsTab({
                         </button>
                       </div>
                     ) : (
-                      <span className="text-[11px] text-[#8c7170] float-right">Lihat Saja</span>
+                      <div className="flex justify-end">
+                        <span
+                          title="Akses hanya lihat (Read Only)"
+                          className="inline-flex items-center gap-1 rounded-full bg-[#f4e4e7] px-2.5 py-1 text-[11px] font-semibold text-[#6f4e56] whitespace-nowrap shrink-0"
+                        >
+                          <Lock className="w-3 h-3" />
+                          Lihat Saja
+                        </span>
+                      </div>
                     )}
                   </td>
                 </tr>
@@ -1654,7 +1675,7 @@ export function WordsTab({
             </option>
           ))}
         </select>
-        {!langPermissions || langPermissions.canEditLanguage ? (
+        {Boolean(langPermissions?.canEditLanguage) ? (
           <button
             type="button"
             disabled={levelsLoaded && !wordsHasCurriculum}
@@ -1943,7 +1964,7 @@ export function WordsTab({
                     </span>
                   </td>
                   <td className="px-4 py-2.5">
-                    {!langPermissions || langPermissions.canEditLanguage ? (
+                    {Boolean(langPermissions?.canEditLanguage) ? (
                       <div className="flex justify-end gap-1.5">
                         <button
                           type="button"
@@ -1977,7 +1998,15 @@ export function WordsTab({
                         </button>
                       </div>
                     ) : (
-                      <span className="text-[11px] text-[#8c7170] float-right">Lihat Saja</span>
+                      <div className="flex justify-end">
+                        <span
+                          title="Akses hanya lihat (Read Only)"
+                          className="inline-flex items-center gap-1 rounded-full bg-[#f4e4e7] px-2.5 py-1 text-[11px] font-semibold text-[#6f4e56] whitespace-nowrap shrink-0"
+                        >
+                          <Lock className="w-3 h-3" />
+                          Lihat Saja
+                        </span>
+                      </div>
                     )}
                   </td>
                 </tr>
@@ -2212,7 +2241,7 @@ export function LevelsAndStagesTab({
   const groupSet = new Set(availableGroups)
   const activeLangName =
     languages.find((l) => l.code === selectedLang)?.name || selectedLang.toUpperCase()
-  const canEdit = !langPermissions || langPermissions.canEditLanguage
+  const canEdit = Boolean(langPermissions?.canEditLanguage)
 
   return (
     <div className="space-y-8">
@@ -2625,7 +2654,15 @@ export function LevelsAndStagesTab({
                         </button>
                       </div>
                       ) : (
-                        <span className="block text-right text-[11px] text-[#8c7170]">Lihat Saja</span>
+                        <div className="flex justify-end">
+                          <span
+                            title="Akses hanya lihat (Read Only)"
+                            className="inline-flex items-center gap-1 rounded-full bg-[#f4e4e7] px-2.5 py-1 text-[11px] font-semibold text-[#6f4e56] whitespace-nowrap shrink-0"
+                          >
+                            <Lock className="w-3 h-3" />
+                            Lihat Saja
+                          </span>
+                        </div>
                       )}
                     </td>
                   </tr>
@@ -2826,7 +2863,7 @@ export function SentencesTab({
             </option>
           ))}
         </select>
-        {!langPermissions || langPermissions.canEditLanguage ? (
+        {Boolean(langPermissions?.canEditLanguage) ? (
           <button
             type="button"
             disabled={levelsLoaded && !sentencesHasCurriculum}
@@ -3057,13 +3094,21 @@ export function SentencesTab({
                     </td>
                   )}
                   <td className="px-4 py-2.5">
-                    {!langPermissions || langPermissions.canEditLanguage ? (
+                    {Boolean(langPermissions?.canEditLanguage) ? (
                       <div className="flex justify-end gap-1.5">
                         <button type="button" onClick={() => { setEditingId(r.id); setForm({ sentence: r.sentence, romaji: r.romaji, phonetic: r.phonetic || '', meaningId: r.meaningId, script: r.script || 'hiragana', level: r.level, order: r.order }); setModalOpen(true) }} className={btnSoft}><Pencil className="w-3.5 h-3.5" /></button>
                         <button type="button" onClick={() => handleDelete(r)} className="rounded-xl bg-red-50 px-2.5 py-1.5 text-red-700 hover:bg-red-100 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
                       </div>
                     ) : (
-                      <span className="text-[11px] text-[#8c7170] float-right">Lihat Saja</span>
+                      <div className="flex justify-end">
+                        <span
+                          title="Akses hanya lihat (Read Only)"
+                          className="inline-flex items-center gap-1 rounded-full bg-[#f4e4e7] px-2.5 py-1 text-[11px] font-semibold text-[#6f4e56] whitespace-nowrap shrink-0"
+                        >
+                          <Lock className="w-3 h-3" />
+                          Lihat Saja
+                        </span>
+                      </div>
                     )}
                   </td>
                 </tr>

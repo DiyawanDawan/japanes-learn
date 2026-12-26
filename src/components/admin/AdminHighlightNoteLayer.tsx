@@ -1,6 +1,6 @@
 'use client'
 
-import { CheckCircle2, MessageSquare, MessageSquarePlus, Quote, Send, X } from 'lucide-react'
+import { CheckCircle2, MessageSquare, MessageSquarePlus, Pencil, Quote, Save, Send, X } from 'lucide-react'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { CommentKind } from './AdminCommentsPanel'
@@ -32,6 +32,7 @@ interface FocusedComment {
   author: { id: string; name: string; email: string }
   resolver?: { id: string; name: string } | null
   canResolve?: boolean
+  canEdit?: boolean
 }
 
 function cleanCurrentSourceUrl(activeTab?: AdminTab, selectedLang?: string): string {
@@ -306,6 +307,10 @@ export default function AdminHighlightNoteLayer({
     placement: 'bottom' | 'top'
   } | null>(null)
   const [resolving, setResolving] = useState(false)
+  const [editingFocused, setEditingFocused] = useState(false)
+  const [editType, setEditType] = useState<CommentKind>('koreksi')
+  const [editContent, setEditContent] = useState('')
+  const [savingEdit, setSavingEdit] = useState(false)
   const popoverRef = useRef<HTMLDivElement | null>(null)
   const noteCardRef = useRef<HTMLDivElement | null>(null)
   const mutatingDomRef = useRef(false)
@@ -355,6 +360,7 @@ export default function AdminHighlightNoteLayer({
 
   const selectAndFocusNote = useCallback((note: FocusedComment) => {
     setFocusedComment(note)
+    setEditingFocused(false)
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href)
       url.searchParams.set('commentId', note.id)
@@ -678,8 +684,56 @@ export default function AdminHighlightNoteLayer({
     }
   }
 
+  const startEditFocused = () => {
+    if (!focusedComment) return
+    setEditType(focusedComment.commentType)
+    setEditContent(focusedComment.content)
+    setEditingFocused(true)
+  }
+
+  const handleSaveFocusedEdit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!focusedComment) return
+    const trimmed = editContent.trim()
+    if (trimmed.length < 3) {
+      showFeedback('Isi catatan minimal 3 karakter.', true)
+      return
+    }
+    setSavingEdit(true)
+    try {
+      const res = await fetch('/api/admin/comments', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: focusedComment.id,
+          commentType: editType,
+          content: trimmed,
+        }),
+      })
+      const json = await res.json()
+      if (!res.ok || !json.ok) {
+        showFeedback(json.message || 'Gagal memperbarui catatan.', true)
+        return
+      }
+      const updated: FocusedComment = {
+        ...focusedComment,
+        commentType: editType,
+        content: trimmed,
+      }
+      setFocusedComment(updated)
+      setPageNotes((prev) => prev.map((n) => (n.id === updated.id ? updated : n)))
+      setEditingFocused(false)
+      showFeedback('Catatan berhasil diperbarui.')
+    } catch {
+      showFeedback('Gagal terhubung ke server.', true)
+    } finally {
+      setSavingEdit(false)
+    }
+  }
+
   const dismissFocusedComment = () => {
     setFocusedComment(null)
+    setEditingFocused(false)
     setAnchorPos(null)
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href)
@@ -856,14 +910,27 @@ export default function AdminHighlightNoteLayer({
               </div>
               <p className="text-[10px] text-[#8c7170]">{focusedComment.author.email}</p>
             </div>
-            <button
-              type="button"
-              onClick={dismissFocusedComment}
-              aria-label="Tutup kartu catatan"
-              className="rounded-full p-1 text-[#584141] hover:bg-[#fff0ef] cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-1 shrink-0">
+              {focusedComment.canEdit && !editingFocused && (
+                <button
+                  type="button"
+                  onClick={startEditFocused}
+                  title="Edit catatan"
+                  aria-label="Edit catatan"
+                  className="rounded-full p-1 text-[#584141] hover:bg-[#fff0ef] hover:text-[#7d061d] cursor-pointer"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={dismissFocusedComment}
+                aria-label="Tutup kartu catatan"
+                className="rounded-full p-1 text-[#584141] hover:bg-[#fff0ef] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
           {focusedComment.highlightedText && (
@@ -885,9 +952,52 @@ export default function AdminHighlightNoteLayer({
             </button>
           )}
 
-          <p className="text-xs text-[#251818] whitespace-pre-wrap leading-relaxed">
-            {focusedComment.content}
-          </p>
+          {editingFocused ? (
+            <form onSubmit={handleSaveFocusedEdit} className="space-y-2.5">
+              <select
+                aria-label="Kategori catatan"
+                value={editType}
+                onChange={(e) => setEditType(e.target.value as CommentKind)}
+                className="w-full rounded-xl bg-[#faf3f4] px-3 py-1.5 text-xs font-semibold text-[#251818] outline-none focus:bg-white focus:ring-2 focus:ring-[#7d061d]/15"
+              >
+                <option value="koreksi">Koreksi Materi / Teks</option>
+                <option value="saran">Saran Perbaikan</option>
+                <option value="kesalahan">Laporan Kesalahan</option>
+                <option value="umum">Catatan Umum</option>
+              </select>
+              <textarea
+                rows={3}
+                autoFocus
+                required
+                value={editContent}
+                onChange={(e) => setEditContent(e.target.value)}
+                placeholder="Perbarui isi catatan Anda..."
+                className="w-full rounded-xl bg-[#faf3f4] px-3 py-2 text-xs text-[#251818] outline-none focus:bg-white focus:ring-2 focus:ring-[#7d061d]/15"
+              />
+              <div className="flex justify-end gap-1.5">
+                <button
+                  type="button"
+                  disabled={savingEdit}
+                  onClick={() => setEditingFocused(false)}
+                  className="rounded-full bg-[#fff0ef] px-3 py-1.5 text-[11px] font-semibold text-[#251818] hover:bg-[#ffe4e2] cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEdit}
+                  className="inline-flex items-center gap-1 rounded-full bg-[#7d061d] px-3.5 py-1.5 text-[11px] font-bold text-white hover:bg-[#9e2431] disabled:opacity-50 cursor-pointer"
+                >
+                  <Save className="w-3 h-3" />
+                  {savingEdit ? 'Menyimpan...' : 'Simpan'}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <p className="text-xs text-[#251818] whitespace-pre-wrap leading-relaxed">
+              {focusedComment.content}
+            </p>
+          )}
 
           {focusedComment.status === 'resolved' && (
             <p className="text-[11px] font-semibold text-[#004441]">

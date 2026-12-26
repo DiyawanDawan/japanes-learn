@@ -20,8 +20,8 @@ export async function GET(request: Request) {
       ...(q
         ? {
             OR: [
-              { playerName: { contains: q, mode: 'insensitive' as const } },
-              { playerKey: { contains: q, mode: 'insensitive' as const } },
+              { playerName: { contains: q } },
+              { playerKey: { contains: q } },
             ],
           }
         : {}),

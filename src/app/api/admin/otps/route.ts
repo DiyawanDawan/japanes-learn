@@ -1,6 +1,9 @@
+import { type OtpPurpose, type Prisma } from '@prisma/client'
 import { NextResponse } from 'next/server'
 import { requireSuperAdmin, verifySameOrigin } from '@/lib/auth'
 import prisma from '@/lib/prisma'
+
+const ALL_OTP_PURPOSES: OtpPurpose[] = ['ACTIVATION', 'RESET_PASSWORD']
 
 export async function GET(request: Request) {
   const auth = await requireSuperAdmin()
@@ -13,11 +16,15 @@ export async function GET(request: Request) {
     const page = Math.max(1, Math.round(Number(searchParams.get('page')) || 1))
     const skip = (page - 1) * limit
 
-    const where = q
+    const matchingPurposes = q
+      ? ALL_OTP_PURPOSES.filter((p) => p.toLowerCase().includes(q.toLowerCase()))
+      : []
+
+    const where: Prisma.EmailOtpWhereInput = q
       ? {
           OR: [
-            { email: { contains: q, mode: 'insensitive' as const } },
-            { purpose: { contains: q, mode: 'insensitive' as const } },
+            { email: { contains: q } },
+            ...(matchingPurposes.length > 0 ? [{ purpose: { in: matchingPurposes } }] : []),
           ],
         }
       : {}

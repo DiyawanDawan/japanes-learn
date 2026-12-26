@@ -11,6 +11,7 @@ import {
   Eye,
   EyeOff,
   ListChecks,
+  Lock,
   Pencil,
   Plus,
   Trash2,
@@ -488,6 +489,15 @@ export default function AdminSectionTopicsPanel({
                   </button>
 
                   <div className="flex items-center gap-1 shrink-0">
+                    {!canEdit && (
+                      <span
+                        title="Akses hanya lihat (Read Only)"
+                        className="inline-flex items-center gap-1 rounded-full bg-[#f4e4e7] px-2.5 py-1 text-[11px] font-semibold text-[#6f4e56] whitespace-nowrap shrink-0"
+                      >
+                        <Lock className="w-3 h-3" />
+                        Lihat Saja
+                      </span>
+                    )}
                     <button
                       type="button"
                       onClick={() => setExpandedTopicId(expanded ? null : topic.id)}

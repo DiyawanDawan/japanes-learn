@@ -1,6 +1,7 @@
 'use client'
 
 import {
+  ArrowRight,
   Check,
   ChevronDown,
   Mail,
@@ -14,6 +15,7 @@ import {
   Users,
   X,
 } from 'lucide-react'
+import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAdminConfirm } from './AdminConfirmDialog'
 import AdminModal from './AdminModal'
@@ -32,6 +34,7 @@ interface CollaboratorRow {
   accessScope: ScopeKind
   scopeTargetId: string | null
   targetLabel?: string | null
+  targetHref?: string | null
   requestNote?: string | null
   canEdit: boolean
   status: 'pending' | 'accepted' | 'rejected'
@@ -68,8 +71,14 @@ const btnPrimary =
 const btnSoft =
   'inline-flex items-center justify-center gap-1.5 rounded-full bg-[#fff0ef] px-3.5 py-1.5 text-xs font-semibold text-[#251818] transition hover:bg-[#ffe4e2] cursor-pointer whitespace-nowrap'
 
-function formatScopeLabel(scope: ScopeKind, targetLabel?: string | null): string {
-  if (scope === 'full_language') return 'Semua Kurikulum Bahasa Ini (Tanpa Hapus Bahasa)'
+function formatScopeLabel(
+  scope: ScopeKind,
+  targetLabel?: string | null,
+  languageName?: string | null,
+): string {
+  if (scope === 'full_language') {
+    return `Full 1 Bahasa: ${languageName || 'Bahasa Ini'} (Tanpa Hapus Bahasa)`
+  }
   if (scope === 'level') return `Level Tertentu: ${targetLabel || '-'}`
   if (scope === 'unit') return `Unit Tertentu: ${targetLabel || '-'}`
   if (scope === 'section') return `Bagian Tertentu: ${targetLabel || '-'}`
@@ -189,7 +198,9 @@ export function RequestAccessModal({
                     : `Bagian / Pembahasan Ini (${defaultTargetLabel || 'Terpilih'})`}
               </option>
             )}
-            <option value="full_language">Semua Kurikulum Bahasa Ini (Tanpa Hapus Bahasa)</option>
+            <option value="full_language">
+              Full 1 Bahasa: {languageName || 'Bahasa Ini'} (Semua Kurikulum &amp; Materi)
+            </option>
           </select>
         </div>
         <div>
@@ -258,6 +269,8 @@ export default function AdminCollaboratorsTab({
   const [editScope, setEditScope] = useState<ScopeKind>('full_language')
   const [editTargetId, setEditTargetId] = useState('')
   const [requestModalOpen, setRequestModalOpen] = useState(false)
+  const [inviteSearch, setInviteSearch] = useState('')
+  const [collabSearch, setCollabSearch] = useState('')
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -296,6 +309,62 @@ export default function AdminCollaboratorsTab({
     document.addEventListener('mousedown', handleOutside)
     return () => document.removeEventListener('mousedown', handleOutside)
   }, [])
+
+  const filteredMyInvitations = useMemo(() => {
+    const q = inviteSearch.trim().toLowerCase()
+    if (!q) return myInvitations
+    return myInvitations.filter((inv) => {
+      const langName = (inv.language?.name ?? '').toLowerCase()
+      const scopeText = formatScopeLabel(
+        inv.accessScope,
+        inv.targetLabel,
+        inv.language?.name,
+      ).toLowerCase()
+      const inviterName = (inv.inviter?.name ?? '').toLowerCase()
+      const ownerName = (inv.owner?.name ?? '').toLowerCase()
+      const statusText =
+        inv.status === 'accepted'
+          ? 'aktif'
+          : inv.status === 'rejected'
+            ? 'ditolak'
+            : 'menunggu konfirmasi'
+      return (
+        langName.includes(q) ||
+        scopeText.includes(q) ||
+        inviterName.includes(q) ||
+        ownerName.includes(q) ||
+        statusText.includes(q)
+      )
+    })
+  }, [myInvitations, inviteSearch])
+
+  const filteredCollaborators = useMemo(() => {
+    const q = collabSearch.trim().toLowerCase()
+    if (!q) return collaborators
+    return collaborators.filter((c) => {
+      const name = (c.collaborator?.name ?? '').toLowerCase()
+      const email = (c.collaborator?.email ?? '').toLowerCase()
+      const scopeText = formatScopeLabel(
+        c.accessScope,
+        c.targetLabel,
+        c.language?.name ?? languageInfo?.name,
+      ).toLowerCase()
+      const note = (c.requestNote ?? '').toLowerCase()
+      const statusText =
+        c.status === 'accepted'
+          ? 'aktif'
+          : c.status === 'rejected'
+            ? 'ditolak'
+            : 'menunggu konfirmasi'
+      return (
+        name.includes(q) ||
+        email.includes(q) ||
+        scopeText.includes(q) ||
+        note.includes(q) ||
+        statusText.includes(q)
+      )
+    })
+  }, [collaborators, collabSearch, languageInfo?.name])
 
   const filteredTeachers = useMemo(() => {
     const q = inviteEmail.trim().toLowerCase()
@@ -539,22 +608,60 @@ export default function AdminCollaboratorsTab({
       {/* Section 1: Undangan Masuk untuk Saya */}
       {myInvitations.length > 0 && (
         <div className="rounded-3xl bg-white shadow-sm overflow-hidden">
-          <div className="px-6 py-4 border-b border-[#f3e5e7] flex items-center justify-between gap-2">
+          <div className="px-6 py-4 border-b border-[#f3e5e7] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <Mail className="w-4 h-4 text-[#7d061d]" />
               <h3 className="text-sm font-bold text-[#251818]">Undangan Kolaborasi untuk Anda</h3>
               <span className="rounded-full bg-[#fff0ef] px-2.5 py-0.5 text-[11px] font-bold text-[#7d061d] tabular-nums">
-                {myInvitations.length}
+                {filteredMyInvitations.length}
+                {inviteSearch.trim() ? ` / ${myInvitations.length}` : ''}
               </span>
             </div>
+            <div className="relative w-full sm:w-64">
+              <Search className="w-3.5 h-3.5 text-[#8c7170] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={inviteSearch}
+                onChange={(e) => setInviteSearch(e.target.value)}
+                placeholder="Cari bahasa, cakupan, pengundang..."
+                className="w-full rounded-full bg-[#faf3f4] pl-8 pr-7 py-1.5 text-xs text-[#251818] placeholder:text-[#8c7170] outline-none focus:bg-white focus:ring-2 focus:ring-[#7d061d]/15"
+              />
+              {inviteSearch && (
+                <button
+                  type="button"
+                  aria-label="Hapus pencarian undangan"
+                  onClick={() => setInviteSearch('')}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-[#8c7170] hover:bg-[#fff0ef] hover:text-[#7d061d] cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
           </div>
+          {filteredMyInvitations.length === 0 ? (
+            <div className="px-6 py-8 text-center space-y-2">
+              <p className="text-xs font-semibold text-[#584141]">
+                Tidak ada undangan yang cocok dengan &ldquo;{inviteSearch.trim()}&rdquo;.
+              </p>
+              <button type="button" onClick={() => setInviteSearch('')} className={btnSoft}>
+                Reset Pencarian
+              </button>
+            </div>
+          ) : (
           <div className="divide-y divide-[#f3e5e7]">
-            {myInvitations.map((inv) => (
+            {filteredMyInvitations.map((inv) => {
+              const targetHref =
+                inv.targetHref ||
+                `/admin?tab=units&lang=${encodeURIComponent(inv.language?.code ?? selectedLang)}`
+              return (
               <div
                 key={inv.id}
-                className="px-6 py-4 flex flex-wrap items-center justify-between gap-3 hover:bg-[#fff8f8]"
+                className="px-6 py-4 flex flex-wrap items-center justify-between gap-3 hover:bg-[#fff8f8] transition"
               >
-                <div className="space-y-1 min-w-0">
+                <Link
+                  href={targetHref}
+                  className="group space-y-1 min-w-0 flex-1 block cursor-pointer"
+                >
                   <div className="flex flex-wrap items-center gap-2">
                     {inv.language && (
                       <LanguageFlagIcon
@@ -562,27 +669,39 @@ export default function AdminCollaboratorsTab({
                         className="w-5 h-3.5 rounded-[2px] shrink-0"
                       />
                     )}
-                    <p className="text-sm font-bold text-[#251818]">
+                    <p className="text-sm font-bold text-[#251818] group-hover:text-[#7d061d] transition">
                       {inv.language?.name ?? 'Kurikulum'}
                     </p>
                     {renderStatusBadge(inv.status)}
                   </div>
                   <p className="text-xs text-[#584141]">
-                    Cakupan: <strong>{formatScopeLabel(inv.accessScope, inv.targetLabel)}</strong>
+                    Cakupan:{' '}
+                    <strong className="group-hover:text-[#7d061d] group-hover:underline transition">
+                      {formatScopeLabel(inv.accessScope, inv.targetLabel, inv.language?.name)}
+                    </strong>
                   </p>
-                    <p className="text-[11px] text-[#8c7170]">
-                      {inv.invitedBy === inv.collaboratorUserId
-                        ? `Permintaan akses Anda ke ${inv.owner?.name || 'Pemilik Bahasa'}`
-                        : `Diundang oleh ${inv.inviter?.name || inv.owner?.name || 'Pemilik Bahasa'}`}
+                  <p className="text-[11px] text-[#8c7170]">
+                    {inv.invitedBy === inv.collaboratorUserId
+                      ? `Permintaan akses Anda ke ${inv.owner?.name || 'Pemilik Bahasa'}`
+                      : `Diundang oleh ${inv.inviter?.name || inv.owner?.name || 'Pemilik Bahasa'}`}
+                  </p>
+                  {inv.requestNote && (
+                    <p className="text-[11px] text-[#584141] italic">
+                      Catatan: &ldquo;{inv.requestNote}&rdquo;
                     </p>
-                    {inv.requestNote && (
-                      <p className="text-[11px] text-[#584141] italic">
-                        Catatan: &ldquo;{inv.requestNote}&rdquo;
-                      </p>
-                    )}
-                </div>
+                  )}
+                </Link>
 
                 <div className="flex items-center gap-2">
+                  {inv.status === 'accepted' && (
+                    <Link
+                      href={targetHref}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#7d061d] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#9e2431] transition cursor-pointer whitespace-nowrap"
+                    >
+                      Buka Materi Kolaborasi
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </Link>
+                  )}
                   {inv.status === 'pending' && inv.invitedBy !== inv.collaboratorUserId && (
                     <>
                       <button
@@ -607,8 +726,10 @@ export default function AdminCollaboratorsTab({
                   )}
                 </div>
               </div>
-            ))}
+              )
+            })}
           </div>
+          )}
         </div>
       )}
 
@@ -728,6 +849,25 @@ export default function AdminCollaboratorsTab({
                 </div>
               )}
             </div>
+            {languages.length > 0 && onSelectLang && (
+              <div>
+                <label className="text-[11px] font-semibold text-[#584141]">Bahasa Target *</label>
+                <select
+                  value={selectedLang}
+                  onChange={(e) => {
+                    setInviteTargetId('')
+                    onSelectLang(e.target.value)
+                  }}
+                  className={inputCls}
+                >
+                  {languages.map((lang) => (
+                    <option key={lang.id} value={lang.code}>
+                      {lang.name} ({lang.code.toUpperCase()})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div>
               <label className="text-[11px] font-semibold text-[#584141]">Cakupan Akses *</label>
               <select
@@ -738,7 +878,9 @@ export default function AdminCollaboratorsTab({
                 }}
                 className={inputCls}
               >
-                <option value="full_language">Semua Kurikulum Bahasa Ini (Tanpa Hapus Bahasa)</option>
+                <option value="full_language">
+                  Full 1 Bahasa: {languageInfo?.name ?? 'Bahasa Ini'} (Tanpa Hapus Bahasa)
+                </option>
                 <option value="level">Hanya Level Kurikulum Tertentu</option>
                 <option value="unit">Hanya Unit Tertentu</option>
                 <option value="section">Hanya Bagian Tertentu</option>
@@ -757,16 +899,39 @@ export default function AdminCollaboratorsTab({
 
           {/* Daftar Kolaborator Bahasa */}
           <div className="lg:col-span-2 rounded-3xl bg-white shadow-sm overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#f3e5e7] flex items-center justify-between gap-2">
+            <div className="px-6 py-4 border-b border-[#f3e5e7] flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <Users className="w-4 h-4 text-[#7d061d]" />
                 <h3 className="text-sm font-bold text-[#251818]">
                   Daftar Kolaborator • {languageInfo?.name}
                 </h3>
                 <span className="rounded-full bg-[#fff0ef] px-2.5 py-0.5 text-[11px] font-bold text-[#7d061d] tabular-nums">
-                  {collaborators.length}
+                  {filteredCollaborators.length}
+                  {collabSearch.trim() ? ` / ${collaborators.length}` : ''}
                 </span>
               </div>
+              {collaborators.length > 0 && (
+                <div className="relative w-full sm:w-60">
+                  <Search className="w-3.5 h-3.5 text-[#8c7170] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={collabSearch}
+                    onChange={(e) => setCollabSearch(e.target.value)}
+                    placeholder="Cari guru, email, cakupan..."
+                    className="w-full rounded-full bg-[#faf3f4] pl-8 pr-7 py-1.5 text-xs text-[#251818] placeholder:text-[#8c7170] outline-none focus:bg-white focus:ring-2 focus:ring-[#7d061d]/15"
+                  />
+                  {collabSearch && (
+                    <button
+                      type="button"
+                      aria-label="Hapus pencarian kolaborator"
+                      onClick={() => setCollabSearch('')}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-[#8c7170] hover:bg-[#fff0ef] hover:text-[#7d061d] cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
 
             {collaborators.length === 0 ? (
@@ -775,6 +940,15 @@ export default function AdminCollaboratorsTab({
                 <p className="text-xs text-[#584141]">
                   Gunakan formulir di samping untuk mengundang sesama guru membantu menyusun materi.
                 </p>
+              </div>
+            ) : filteredCollaborators.length === 0 ? (
+              <div className="p-8 text-center space-y-2">
+                <p className="text-xs font-semibold text-[#584141]">
+                  Tidak ada kolaborator yang cocok dengan &ldquo;{collabSearch.trim()}&rdquo;.
+                </p>
+                <button type="button" onClick={() => setCollabSearch('')} className={btnSoft}>
+                  Reset Pencarian
+                </button>
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -788,14 +962,36 @@ export default function AdminCollaboratorsTab({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#f3e5e7]">
-                    {collaborators.map((c) => (
+                    {filteredCollaborators.map((c) => (
                       <tr key={c.id} className="hover:bg-[#fff8f8]">
                         <td className="px-4 py-3.5 align-middle">
                           <p className="font-bold text-[#251818]">{c.collaborator?.name ?? '-'}</p>
                           <p className="text-[11px] text-[#584141]">{c.collaborator?.email ?? '-'}</p>
                         </td>
                         <td className="px-4 py-3.5 align-middle text-[#251818]">
-                          <p>{formatScopeLabel(c.accessScope, c.targetLabel)}</p>
+                          {c.targetHref ? (
+                            <Link
+                              href={c.targetHref}
+                              className="inline-flex items-center gap-1 font-medium text-[#251818] hover:text-[#7d061d] hover:underline transition"
+                            >
+                              <span>
+                                {formatScopeLabel(
+                                  c.accessScope,
+                                  c.targetLabel,
+                                  c.language?.name ?? languageInfo?.name,
+                                )}
+                              </span>
+                              <ArrowRight className="w-3 h-3 shrink-0 opacity-70" />
+                            </Link>
+                          ) : (
+                            <p>
+                              {formatScopeLabel(
+                                c.accessScope,
+                                c.targetLabel,
+                                c.language?.name ?? languageInfo?.name,
+                              )}
+                            </p>
+                          )}
                           {c.requestNote && (
                             <p className="mt-1 text-[11px] text-[#584141] italic">
                               Catatan: &ldquo;{c.requestNote}&rdquo;
@@ -885,7 +1081,9 @@ export default function AdminCollaboratorsTab({
               }}
               className={inputCls}
             >
-              <option value="full_language">Semua Kurikulum Bahasa Ini (Tanpa Hapus Bahasa)</option>
+              <option value="full_language">
+                Full 1 Bahasa: {languageInfo?.name ?? 'Bahasa Ini'} (Tanpa Hapus Bahasa)
+              </option>
               <option value="level">Hanya Level Kurikulum Tertentu</option>
               <option value="unit">Hanya Unit Tertentu</option>
               <option value="section">Hanya Bagian Tertentu</option>

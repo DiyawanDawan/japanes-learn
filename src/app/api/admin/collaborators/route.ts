@@ -13,6 +13,31 @@ function normalizeScope(raw: unknown): 'full_language' | 'level' | 'unit' | 'sec
     : 'unit'
 }
 
+function resolveCollaboratorTargetHref(
+  scope: string,
+  targetId: string | null | undefined,
+  langCode: string,
+  sectionUnitMap: Map<string, string>,
+): string {
+  const encLang = encodeURIComponent(langCode)
+  if (scope === 'unit' && targetId) {
+    return `/admin/materials/${encodeURIComponent(targetId)}`
+  }
+  if (scope === 'section' && targetId) {
+    const unitId = sectionUnitMap.get(targetId)
+    if (unitId) {
+      return `/admin/materials/${encodeURIComponent(unitId)}?sectionId=${encodeURIComponent(targetId)}`
+    }
+  }
+  if (scope === 'topic' && targetId) {
+    return `/admin/topics/${encodeURIComponent(targetId)}`
+  }
+  if (scope === 'level' && targetId) {
+    return `/admin?tab=units&lang=${encLang}&levelId=${encodeURIComponent(targetId)}`
+  }
+  return `/admin?tab=units&lang=${encLang}`
+}
+
 export async function GET(request: Request) {
   const auth = await requirePortalAccess()
   if (!auth.ok || !auth.user) return auth.response!
@@ -48,24 +73,37 @@ export async function GET(request: Request) {
           }),
           prisma.unitSection.findMany({
             where: { id: { in: targetIds } },
-            select: { id: true, title: true },
+            select: { id: true, title: true, unitId: true },
           }),
           prisma.sectionTopic.findMany({
             where: { id: { in: targetIds } },
-            select: { id: true, title: true },
+            select: { id: true, title: true, sectionId: true, section: { select: { unitId: true } } },
           }),
         ])
       : [[], [], [], []]
 
     const labelMap = new Map<string, string>()
+    const sectionUnitMap = new Map<string, string>()
     for (const lv of invLevels) labelMap.set(lv.id, `${lv.code} — ${lv.name}`)
     for (const u of invUnits) labelMap.set(u.id, u.title)
-    for (const s of invSections) labelMap.set(s.id, s.title)
-    for (const t of invTopics) labelMap.set(t.id, t.title)
+    for (const s of invSections) {
+      labelMap.set(s.id, s.title)
+      sectionUnitMap.set(s.id, s.unitId)
+    }
+    for (const t of invTopics) {
+      labelMap.set(t.id, t.title)
+      if (t.section?.unitId) sectionUnitMap.set(t.sectionId, t.section.unitId)
+    }
 
     const enrichedMyInvitations = myInvitations.map((inv) => ({
       ...inv,
       targetLabel: inv.scopeTargetId ? (labelMap.get(inv.scopeTargetId) ?? inv.scopeTargetId) : null,
+      targetHref: resolveCollaboratorTargetHref(
+        inv.accessScope,
+        inv.scopeTargetId,
+        inv.language?.code ?? 'ja',
+        sectionUnitMap,
+      ),
     }))
 
     // Selected language collaborators (only if user is Owner or Super Admin)
@@ -149,12 +187,21 @@ export async function GET(request: Request) {
 
     for (const lv of levels) labelMap.set(lv.id, `${lv.code} — ${lv.name}`)
     for (const u of units) labelMap.set(u.id, u.title)
-    for (const s of sections) labelMap.set(s.id, `${s.unit.title} › ${s.title}`)
+    for (const s of sections) {
+      labelMap.set(s.id, `${s.unit.title} › ${s.title}`)
+      sectionUnitMap.set(s.id, s.unitId)
+    }
     for (const t of topics) labelMap.set(t.id, `${t.section.unit.title} › ${t.section.title} › ${t.title}`)
 
     const enrichedCollaborators = collaborators.map((c) => ({
       ...c,
       targetLabel: c.scopeTargetId ? (labelMap.get(c.scopeTargetId) ?? c.scopeTargetId) : null,
+      targetHref: resolveCollaboratorTargetHref(
+        c.accessScope,
+        c.scopeTargetId,
+        language.code,
+        sectionUnitMap,
+      ),
     }))
 
     return NextResponse.json({

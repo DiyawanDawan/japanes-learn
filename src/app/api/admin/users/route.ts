@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { requireSuperAdmin, verifySameOrigin } from '@/lib/auth'
+import { buildFallbackMemberCode } from '@/lib/memberProfile'
 import prisma from '@/lib/prisma'
 
 export async function GET(request: Request) {
@@ -21,8 +22,8 @@ export async function GET(request: Request) {
       ...(search
         ? {
             OR: [
-              { name: { contains: search, mode: 'insensitive' as const } },
-              { email: { contains: search, mode: 'insensitive' as const } },
+              { name: { contains: search } },
+              { email: { contains: search } },
             ],
           }
         : {}),
@@ -71,13 +72,52 @@ export async function GET(request: Request) {
       }),
     ])
 
+    // Merge avatar_url, member_code, and activeLanguageCode cleanly via raw query
+    const userIds = users.map((u) => u.id)
+    const metaMap = new Map<
+      string,
+      { avatarUrl: string | null; memberCode: string | null; activeLanguageCode: string | null }
+    >()
+    if (userIds.length > 0) {
+      const metaRows = await prisma.$queryRaw<
+        Array<{
+          id: string
+          avatar_url: string | null
+          member_code: string | null
+          activeLanguageCode: string | null
+        }>
+      >`
+        SELECT u.id, u.avatar_url, u.member_code, p."activeLanguageCode"
+        FROM "User" u
+        LEFT JOIN "PlayerProgress" p ON p."userId" = u.id
+        WHERE u.id = ANY(${userIds}::text[])
+      `.catch(() => [])
+      for (const r of metaRows) {
+        metaMap.set(r.id, {
+          avatarUrl: r.avatar_url ?? null,
+          memberCode: r.member_code ?? null,
+          activeLanguageCode: r.activeLanguageCode ?? 'ja',
+        })
+      }
+    }
+
+    const enrichedUsers = users.map((u) => {
+      const meta = metaMap.get(u.id)
+      return {
+        ...u,
+        avatarUrl: meta?.avatarUrl ?? null,
+        memberCode: meta?.memberCode || buildFallbackMemberCode(u.id, u.createdAt),
+        activeLanguageCode: meta?.activeLanguageCode ?? 'ja',
+      }
+    })
+
     return NextResponse.json({
       ok: true,
       page,
       limit,
       total,
       totalPages: Math.max(1, Math.ceil(total / limit)),
-      data: users,
+      data: enrichedUsers,
     })
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Gagal memuat daftar pengguna.'

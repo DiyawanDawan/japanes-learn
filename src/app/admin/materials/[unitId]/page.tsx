@@ -44,7 +44,7 @@ function UnitMaterialsDetailInner() {
 
   const [loading, setLoading] = useState(true)
   const [unit, setUnit] = useState<UnitDetailData | null>(null)
-  const [canEditThisUnit, setCanEditThisUnit] = useState(true)
+  const [canEditThisUnit, setCanEditThisUnit] = useState(false)
   const [commentOpen, setCommentOpen] = useState(false)
   const [requestAccessOpen, setRequestAccessOpen] = useState(false)
   const [languages, setLanguages] = useState<LanguageRow[]>([])

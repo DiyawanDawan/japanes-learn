@@ -10,11 +10,14 @@ import {
   EyeOff,
   GripVertical,
   Layers,
+  Lock,
   MessageSquarePlus,
   Palette,
   Pencil,
   Plus,
+  Search,
   Trash2,
+  X,
 } from 'lucide-react'
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
@@ -94,6 +97,7 @@ export default function AdminMaterialsTab({
     targetLabel: string
   } | null>(null)
   const [requestAccessOpen, setRequestAccessOpen] = useState(false)
+  const [unitSearch, setUnitSearch] = useState('')
   const [draggingUnitId, setDraggingUnitId] = useState<string | null>(null)
   const [dragOverUnitId, setDragOverUnitId] = useState<string | null>(null)
 
@@ -117,6 +121,10 @@ export default function AdminMaterialsTab({
   useEffect(() => {
     if (initialFocus?.levelId) setSelectedLevelId(initialFocus.levelId)
   }, [initialFocus])
+
+  useEffect(() => {
+    setUnitSearch('')
+  }, [selectedLang, selectedLevelId])
 
   const loadLevels = useCallback(async () => {
     const hasCache = (materialsTabCache.get(selectedLang)?.levels.length ?? 0) > 0
@@ -189,11 +197,12 @@ export default function AdminMaterialsTab({
   const canEditWholeLang = langPermissions
     ? langPermissions.canEditLanguage ||
       Boolean(selectedLevelId && langPermissions.editableLevelIds?.includes(selectedLevelId))
-    : true
+    : false
   const canEditUnitRow = (unitId: string) =>
-    !langPermissions ||
-    canEditWholeLang ||
-    langPermissions.editableUnitIds.includes(unitId)
+    Boolean(
+      langPermissions &&
+        (canEditWholeLang || langPermissions.editableUnitIds.includes(unitId)),
+    )
   const activeLanguageObj = languages.find((l) => l.code === selectedLang) ?? null
 
   const reorderUnitsByIds = async (orderedIds: string[]) => {
@@ -571,7 +580,27 @@ export default function AdminMaterialsTab({
                 </div>
               )}
             </div>
-          ) : (
+          ) : (() => {
+            const q = unitSearch.trim().toLowerCase()
+            const filteredUnits = !q
+              ? units
+              : units.filter((u, idx) => {
+                  const unitCode = `u${idx + 1}`
+                  const sectionMatch = (u.sections ?? []).some(
+                    (s) =>
+                      s.title.toLowerCase().includes(q) ||
+                      (s.topics ?? []).some((t) => t.title.toLowerCase().includes(q)),
+                  )
+                  return (
+                    unitCode.includes(q) ||
+                    u.title.toLowerCase().includes(q) ||
+                    (u.description ?? '').toLowerCase().includes(q) ||
+                    sectionMatch
+                  )
+                })
+            const canReorderUnits = canEditWholeLang && units.length > 1 && !q
+
+            return (
             <div className="rounded-3xl bg-white shadow-sm overflow-hidden">
               <div className="px-6 py-4 border-b border-[#f3e5e7] flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
@@ -580,12 +609,33 @@ export default function AdminMaterialsTab({
                     Daftar Unit • {selectedLevel?.code ?? ''}
                   </h3>
                   <span className="rounded-full bg-[#fff0ef] px-2.5 py-0.5 text-[11px] font-bold text-[#7d061d] tabular-nums">
-                    {units.length} Unit
+                    {q ? `${filteredUnits.length}/${units.length} Unit` : `${units.length} Unit`}
                   </span>
                 </div>
-                <div className="flex flex-wrap items-center gap-3">
-                  {canEditWholeLang && units.length > 1 && (
-                    <p className="text-[11px] text-[#584141]">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="relative w-full sm:w-64">
+                    <Search className="w-3.5 h-3.5 text-[#8c7170] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={unitSearch}
+                      onChange={(e) => setUnitSearch(e.target.value)}
+                      placeholder="Cari unit, bagian, atau pembahasan..."
+                      aria-label="Cari unit materi belajar"
+                      className="w-full rounded-full bg-[#faf3f4] pl-8 pr-8 py-1.5 text-xs text-[#251818] placeholder:text-[#8c7170] outline-none transition focus:bg-white focus:ring-2 focus:ring-[#7d061d]/20"
+                    />
+                    {unitSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setUnitSearch('')}
+                        aria-label="Hapus pencarian"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8c7170] hover:text-[#7d061d] cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                  {canReorderUnits && (
+                    <p className="text-[11px] text-[#584141] hidden xl:block">
                       Seret baris atau gunakan panah untuk mengatur urutan unit.
                     </p>
                   )}
@@ -611,7 +661,24 @@ export default function AdminMaterialsTab({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#f3e5e7]">
-                    {units.map((u, uIdx) => {
+                    {filteredUnits.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="px-6 py-10 text-center space-y-2">
+                          <p className="text-xs font-semibold text-[#251818]">
+                            Tidak ada unit yang cocok dengan &ldquo;{unitSearch.trim()}&rdquo;.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => setUnitSearch('')}
+                            className={btnSoft}
+                          >
+                            Reset Pencarian
+                          </button>
+                        </td>
+                      </tr>
+                    ) : (
+                    filteredUnits.map((u) => {
+                      const uIdx = units.findIndex((item) => item.id === u.id)
                       const uColor = u.themeColor || u.accentColor || '#7d061d'
                       const secs = u.sections ?? []
                       const topicCnt = secs.reduce(
@@ -633,14 +700,15 @@ export default function AdminMaterialsTab({
                       return (
                         <tr
                           key={u.id}
-                          draggable={canEditWholeLang && units.length > 1}
+                          draggable={canReorderUnits}
                           onDragStart={(e) => {
+                            if (!canReorderUnits) return
                             setDraggingUnitId(u.id)
                             e.dataTransfer.effectAllowed = 'move'
                             e.dataTransfer.setData('text/plain', u.id)
                           }}
                           onDragOver={(e) => {
-                            if (!draggingUnitId || draggingUnitId === u.id) return
+                            if (!canReorderUnits || !draggingUnitId || draggingUnitId === u.id) return
                             e.preventDefault()
                             e.dataTransfer.dropEffect = 'move'
                             if (dragOverUnitId !== u.id) setDragOverUnitId(u.id)
@@ -649,6 +717,7 @@ export default function AdminMaterialsTab({
                             if (dragOverUnitId === u.id) setDragOverUnitId(null)
                           }}
                           onDrop={(e) => {
+                            if (!canReorderUnits) return
                             e.preventDefault()
                             void handleDropUnit(u.id)
                           }}
@@ -664,7 +733,7 @@ export default function AdminMaterialsTab({
                         >
                           <td className="px-4 py-3.5 align-middle">
                             <div className="flex items-center gap-1">
-                              {canEditWholeLang && units.length > 1 && (
+                              {canReorderUnits && (
                                 <span
                                   title="Seret untuk mengurutkan unit"
                                   className="text-[#a38b8e] hover:text-[#7d061d] cursor-grab active:cursor-grabbing"
@@ -678,7 +747,7 @@ export default function AdminMaterialsTab({
                               >
                                 U{uIdx + 1}
                               </span>
-                              {canEditWholeLang && units.length > 1 && (
+                              {canReorderUnits && (
                                 <div className="flex items-center ml-0.5">
                                   <button
                                     type="button"
@@ -774,6 +843,15 @@ export default function AdminMaterialsTab({
                                   </button>
                                 </>
                               )}
+                              {!canEditUnitRow(u.id) && (
+                                <span
+                                  title="Akses hanya lihat (Read Only)"
+                                  className="inline-flex items-center gap-1 rounded-full bg-[#f4e4e7] px-2.5 py-1 text-[11px] font-semibold text-[#6f4e56] whitespace-nowrap shrink-0"
+                                >
+                                  <Lock className="w-3 h-3" />
+                                  Lihat Saja
+                                </span>
+                              )}
                               {canEditWholeLang && (
                                 <button
                                   type="button"
@@ -812,12 +890,13 @@ export default function AdminMaterialsTab({
                           </td>
                         </tr>
                       )
-                    })}
+                    }))}
                   </tbody>
                 </table>
               </div>
             </div>
-          )}
+            )
+          })()}
         </>
       )}
 

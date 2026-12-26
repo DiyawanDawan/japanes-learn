@@ -13,6 +13,7 @@ export interface ResolvedLanguage {
   ttsLocale: string
   isActive: boolean
   sortOrder: number
+  createdBy?: string | null
 }
 
 /**

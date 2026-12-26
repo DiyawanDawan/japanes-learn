@@ -24,88 +24,80 @@ export async function GET(request: Request) {
     }
     const languageId = language.id
 
-    const [
-      chars,
-      words,
-      stages,
-      levels,
-      sentences,
-      donationConfig,
-      sections,
-      units,
-      languageLevels,
-      curriculumUnits,
-    ] = await Promise.all([
-        prisma.hiraganaChar.findMany({
-          where: { languageId },
-          orderBy: { order: 'asc' },
-        }),
-        prisma.hiraganaWord.findMany({
-          where: { languageId },
-          orderBy: { order: 'asc' },
-        }),
-        prisma.gameStage.findMany({
-          where: { languageId },
-          orderBy: [{ order: 'asc' }, { id: 'asc' }],
-        }),
-        prisma.gameLevel.findMany({
-          where: { languageId },
-          orderBy: { level: 'asc' },
-        }),
-        prisma.readingSentence.findMany({
-          where: { languageId },
-          orderBy: [{ level: 'asc' }, { order: 'asc' }],
-        }),
-        prisma.donationConfig.findUnique({ where: { id: 'default' } }),
-        prisma.learningSection.findMany({
-          where: { languageId, isActive: true },
-          orderBy: [{ order: 'asc' }, { sectionNumber: 'asc' }],
-        }),
-        prisma.learningUnit.findMany({
-          where: { languageId, isActive: true },
-          orderBy: [{ order: 'asc' }, { unitNumber: 'asc' }],
-          include: {
-            section: { select: { id: true, sectionNumber: true, title: true } },
-            items: {
-              where: { isActive: true },
-              orderBy: [{ order: 'asc' }, { stepNumber: 'asc' }],
-              include: {
-                materialItems: {
-                  where: { isActive: true, languageId },
-                  orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
-                },
+    const [chars, words, stages, levels, sentences] = await Promise.all([
+      prisma.hiraganaChar.findMany({
+        where: { languageId },
+        orderBy: { order: 'asc' },
+      }),
+      prisma.hiraganaWord.findMany({
+        where: { languageId },
+        orderBy: { order: 'asc' },
+      }),
+      prisma.gameStage.findMany({
+        where: { languageId },
+        orderBy: [{ order: 'asc' }, { id: 'asc' }],
+      }),
+      prisma.gameLevel.findMany({
+        where: { languageId },
+        orderBy: { level: 'asc' },
+      }),
+      prisma.readingSentence.findMany({
+        where: { languageId },
+        orderBy: [{ level: 'asc' }, { order: 'asc' }],
+      }),
+    ])
+
+    const [donationConfig, sections, units, languageLevels, curriculumUnits] = await Promise.all([
+      prisma.donationConfig.findUnique({ where: { id: 'default' } }),
+      prisma.learningSection.findMany({
+        where: { languageId, isActive: true },
+        orderBy: [{ order: 'asc' }, { sectionNumber: 'asc' }],
+      }),
+      prisma.learningUnit.findMany({
+        where: { languageId, isActive: true },
+        orderBy: [{ order: 'asc' }, { unitNumber: 'asc' }],
+        include: {
+          section: { select: { id: true, sectionNumber: true, title: true } },
+          items: {
+            where: { isActive: true },
+            orderBy: [{ order: 'asc' }, { stepNumber: 'asc' }],
+            include: {
+              materialItems: {
+                where: { isActive: true, languageId },
+                orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
               },
             },
           },
-        }),
-        prisma.languageLevel.findMany({
-          where: { languageId, isActive: true },
-          orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }],
-          include: { exam: true },
-        }),
-        prisma.curriculumUnit.findMany({
-          where: { languageId, isActive: true },
-          orderBy: [{ sortOrder: 'asc' }, { unitNumber: 'asc' }],
-          include: {
-            sections: {
-              where: { isActive: true },
-              orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
-              include: {
-                topics: {
-                  where: { isActive: true },
-                  orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
-                  include: {
-                    materials: {
-                      where: { isActive: true },
-                      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
-                    },
+        },
+      }),
+      prisma.languageLevel.findMany({
+        where: { languageId, isActive: true },
+        orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }],
+        include: { exam: true },
+      }),
+      prisma.curriculumUnit.findMany({
+        where: { languageId, isActive: true },
+        orderBy: [{ sortOrder: 'asc' }, { unitNumber: 'asc' }],
+        include: {
+          sections: {
+            where: { isActive: true },
+            orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+            include: {
+              topics: {
+                where: { isActive: true },
+                orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+                include: {
+                  materials: {
+                    where: { isActive: true },
+                    orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
                   },
                 },
               },
             },
           },
-        }),
-      ])
+        },
+      }),
+    ])
 
     const isJa = languageId === 'lang-ja'
     const hiraganaChars = chars
@@ -427,7 +419,8 @@ export async function GET(request: Request) {
               id: topic.id,
               sectionId: topic.sectionId,
               title: topic.title,
-              description: topic.description,
+              subtitle: topic.subtitle,
+              description: topic.subtitle ?? '',
               exerciseTypes: topic.exerciseTypes,
               xpReward: topic.xpReward,
               sortOrder: topic.sortOrder,

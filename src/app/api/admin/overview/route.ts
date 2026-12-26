@@ -10,33 +10,17 @@ export async function GET() {
     const sevenDaysAgo = new Date(Date.now() - 6 * 86400000)
     sevenDaysAgo.setUTCHours(0, 0, 0, 0)
 
-    const [
-      totalUsers,
-      verifiedUsers,
-      superAdmins,
-      totalProgress,
-      totalStudySessions,
-      studyAgg,
-      progressAgg,
-      totalChars,
-      basicChars,
-      totalWords,
-      totalStages,
-      totalLevels,
-      totalSentences,
-      activeOtps,
-      recentUsers,
-      recentLogs,
-      weeklyLogs,
-      topModes,
-      donationConfig,
-      languageRows,
-    ] = await Promise.all([
-      prisma.user.count(),
-      prisma.user.count({ where: { isVerified: true } }),
-      prisma.user.count({ where: { role: 'super_admin' } }),
-      prisma.playerProgress.count(),
-      prisma.studyLog.count(),
+    // Batch queries in small groups (max 4–5 concurrent) so we never exhaust the Prisma connection pool
+    const [totalUsers, verifiedUsers, superAdmins, totalProgress, totalStudySessions] =
+      await Promise.all([
+        prisma.user.count(),
+        prisma.user.count({ where: { isVerified: true } }),
+        prisma.user.count({ where: { role: 'super_admin' } }),
+        prisma.playerProgress.count(),
+        prisma.studyLog.count(),
+      ])
+
+    const [studyAgg, progressAgg, totalChars, basicChars, totalWords] = await Promise.all([
       prisma.studyLog.aggregate({
         _sum: { durationSeconds: true, xpEarned: true, score: true },
         _avg: { accuracy: true },
@@ -47,12 +31,20 @@ export async function GET() {
       prisma.hiraganaChar.count(),
       prisma.hiraganaChar.count({ where: { isDakuten: false } }),
       prisma.hiraganaWord.count(),
-      prisma.gameStage.count(),
-      prisma.gameLevel.count(),
-      prisma.readingSentence.count(),
-      prisma.emailOtp.count({
-        where: { usedAt: null, expiresAt: { gt: new Date() } },
-      }),
+    ])
+
+    const [totalStages, totalLevels, totalSentences, activeOtps, donationConfig] =
+      await Promise.all([
+        prisma.gameStage.count(),
+        prisma.gameLevel.count(),
+        prisma.readingSentence.count(),
+        prisma.emailOtp.count({
+          where: { usedAt: null, expiresAt: { gt: new Date() } },
+        }),
+        prisma.donationConfig.findUnique({ where: { id: 'default' } }),
+      ])
+
+    const [recentUsers, recentLogs, weeklyLogs, topModes, languageRows] = await Promise.all([
       prisma.user.findMany({
         orderBy: { createdAt: 'desc' },
         take: 6,
@@ -95,7 +87,6 @@ export async function GET() {
         orderBy: { _count: { mode: 'desc' } },
         take: 6,
       }),
-      prisma.donationConfig.findUnique({ where: { id: 'default' } }),
       prisma.language.findMany({
         orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
         include: {

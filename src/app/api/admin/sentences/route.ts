@@ -30,10 +30,10 @@ export async function GET(request: Request) {
       ...(q
         ? {
             OR: [
-              { sentence: { contains: q, mode: 'insensitive' as const } },
-              { romaji: { contains: q, mode: 'insensitive' as const } },
-              { phonetic: { contains: q, mode: 'insensitive' as const } },
-              { meaningId: { contains: q, mode: 'insensitive' as const } },
+              { sentence: { contains: q } },
+              { romaji: { contains: q } },
+              { phonetic: { contains: q } },
+              { meaningId: { contains: q } },
             ],
           }
         : {}),

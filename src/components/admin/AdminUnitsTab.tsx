@@ -6,6 +6,7 @@ import {
   Eye,
   EyeOff,
   FolderOpen,
+  Lock,
   MoreVertical,
   Pencil,
   Plus,
@@ -653,6 +654,16 @@ export default function AdminUnitsTab({
     return true
   })
 
+  const canEditWholeLang = Boolean(langPermissions?.canEditLanguage)
+  const canEditItemRow = (item: LearningUnitItemRow) =>
+    canEditWholeLang ||
+    Boolean(
+      langPermissions &&
+        ((item.levelId && langPermissions.editableLevelIds.includes(item.levelId)) ||
+          (item.curriculumUnitId &&
+            langPermissions.editableUnitIds.includes(item.curriculumUnitId))),
+    )
+
   const filteredUnits = modeUnits.filter((u) => {
     if (bagianFilter !== 'all' && u.sectionId !== bagianFilter) return false
     const term = unitSearch.trim().toLowerCase()
@@ -690,7 +701,7 @@ export default function AdminUnitsTab({
           </p>
         </div>
 
-        {!langPermissions || langPermissions.canEditLanguage ? (
+        {canEditWholeLang ? (
           <div className="flex items-center gap-2.5">
             {!isGameMode && (
               <button type="button" onClick={openBagianModal} className={btnOutline}>
@@ -717,7 +728,18 @@ export default function AdminUnitsTab({
       {langPermissions && !langPermissions.canEditLanguage && (
         <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
           <span>
-            <strong>Mode Lihat Saja</strong> — Anda belum memiliki izin untuk menambah atau mengubah {isGameMode ? 'Arena Game' : 'Unit Belajar'} pada bahasa ini.
+            {langPermissions.isCollaborator ? (
+              <>
+                <strong>Akses Kolaborator Terbatas</strong> — Anda dapat mengatur{' '}
+                {isGameMode ? 'stage Arena Game' : 'materi'} yang terhubung ke level/unit Anda.
+                Item lainnya berstatus Lihat Saja.
+              </>
+            ) : (
+              <>
+                <strong>Mode Lihat Saja</strong> — Anda belum memiliki izin untuk menambah atau
+                mengubah {isGameMode ? 'Arena Game' : 'Unit Belajar'} pada bahasa ini.
+              </>
+            )}
           </span>
           <button
             type="button"
@@ -816,7 +838,7 @@ export default function AdminUnitsTab({
             >
               Reset Filter
             </button>
-          ) : !langPermissions || langPermissions.canEditLanguage ? (
+          ) : canEditWholeLang ? (
             <button type="button" onClick={openNewUnitModal} className={btnPrimary}>
               <Plus className="w-4 h-4" />
               {isGameMode ? 'Buat Stage Pertama' : 'Buat Unit Pertama'}
@@ -868,7 +890,7 @@ export default function AdminUnitsTab({
                     </div>
                   </div>
 
-                  {(!langPermissions || langPermissions.canEditLanguage) && (
+                  {canEditWholeLang ? (
                   <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
@@ -960,6 +982,14 @@ export default function AdminUnitsTab({
                       )}
                     </div>
                   </div>
+                  ) : (
+                    <span
+                      title="Akses hanya lihat (Read Only)"
+                      className="inline-flex items-center gap-1 rounded-full bg-[#f4e4e7] px-2.5 py-1 text-[11px] font-semibold text-[#6f4e56] whitespace-nowrap shrink-0"
+                    >
+                      <Lock className="w-3 h-3" />
+                      Lihat Saja
+                    </span>
                   )}
                 </div>
 
@@ -971,7 +1001,7 @@ export default function AdminUnitsTab({
                         ? 'Belum ada stage di arena ini.'
                         : 'Belum ada materi di unit ini.'}
                     </span>
-                    {(!langPermissions || langPermissions.canEditLanguage) && (
+                    {canEditWholeLang && (
                       <button type="button" onClick={() => openNewItem(unit)} className={btnSoft}>
                         <Plus className="w-3.5 h-3.5" />
                         {isGameMode ? 'Tambah Stage' : 'Tambah Materi'}
@@ -1062,14 +1092,23 @@ export default function AdminUnitsTab({
                             )}
                           </div>
 
-                          <div className="flex items-center gap-1 shrink-0">
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {!canEditItemRow(item) && (
+                              <span
+                                title="Akses hanya lihat (Read Only)"
+                                className="inline-flex items-center gap-1 rounded-full bg-[#f4e4e7] px-2.5 py-1 text-[11px] font-semibold text-[#6f4e56] whitespace-nowrap shrink-0"
+                              >
+                                <Lock className="w-3 h-3" />
+                                Lihat Saja
+                              </span>
+                            )}
                             <Link
                               href={`/admin/items/${encodeURIComponent(item.id)}`}
                               className="px-3.5 py-1.5 rounded-full bg-[#fff0ef] text-[#7d061d] hover:bg-[#ffe9e8] text-xs font-semibold transition"
                             >
-                              Atur
+                              {canEditItemRow(item) ? 'Atur' : 'Lihat'}
                             </Link>
-                            {(!langPermissions || langPermissions.canEditLanguage) && (
+                            {canEditItemRow(item) && (
                             <div className="relative" data-kebab-menu="true">
                               <button
                                 type="button"

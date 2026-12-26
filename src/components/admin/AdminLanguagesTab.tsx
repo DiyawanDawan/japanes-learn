@@ -1,6 +1,6 @@
 'use client'
 
-import { ArrowDown, ArrowRight, ArrowUp, CheckCircle2, Eye, EyeOff, Globe, MessageSquarePlus, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUp, CheckCircle2, Eye, EyeOff, Globe, Lock, MessageSquarePlus, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { CommentQuickModal } from './AdminCommentsPanel'
 import { useAdminConfirm } from './AdminConfirmDialog'
@@ -326,7 +326,7 @@ export default function AdminLanguagesTab({
                         <span className="inline-flex h-6 min-w-7 px-1.5 items-center justify-center rounded-full bg-[#fff0ef] text-[11px] font-bold text-[#7d061d] tabular-nums">
                           #{lang.sortOrder}
                         </span>
-                        {rows.length > 1 && (
+                        {rows.length > 1 && Boolean(lang.permissions?.canEditLanguage) && (
                           <div className="flex items-center ml-0.5">
                             <button
                               type="button"
@@ -383,7 +383,7 @@ export default function AdminLanguagesTab({
                             )}
                             {lang.permissions && (
                               <span
-                                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                                   lang.permissions.relation === 'owner' ||
                                   lang.permissions.relation === 'super_admin'
                                     ? 'bg-[#004441]/10 text-[#004441]'
@@ -393,6 +393,9 @@ export default function AdminLanguagesTab({
                                       : 'bg-amber-50 text-amber-800'
                                 }`}
                               >
+                                {lang.permissions.relation === 'readonly_teacher' && (
+                                  <Lock className="w-2.5 h-2.5 shrink-0" />
+                                )}
                                 {lang.permissions.relation === 'super_admin'
                                   ? 'Super Admin'
                                   : lang.permissions.relation === 'owner'

@@ -38,10 +38,10 @@ export async function GET(request: Request) {
       ...(q
         ? {
             OR: [
-              { char: { contains: q, mode: 'insensitive' as const } },
-              { romaji: { contains: q, mode: 'insensitive' as const } },
-              { group: { contains: q, mode: 'insensitive' as const } },
-              { mnemonic: { contains: q, mode: 'insensitive' as const } },
+              { char: { contains: q } },
+              { romaji: { contains: q } },
+              { group: { contains: q } },
+              { mnemonic: { contains: q } },
             ],
           }
         : {}),

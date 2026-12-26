@@ -41,6 +41,7 @@ export async function GET(request: Request) {
         data: {
           ...one,
           canResolve: isSuperAdmin || isOwner,
+          canEdit: isSuperAdmin || (isAuthor && one.status === 'open'),
           canDelete: isSuperAdmin || (isAuthor && one.status === 'open'),
         },
       })
@@ -107,6 +108,7 @@ export async function GET(request: Request) {
             ? c.language.name
             : (labelMap.get(`${c.targetType}:${c.targetId}`) ?? c.targetId),
         canResolve: isSuperAdmin || isOwner,
+        canEdit: isSuperAdmin || (isAuthor && c.status === 'open'),
         canDelete: isSuperAdmin || (isAuthor && c.status === 'open'),
       }
     })
@@ -229,6 +231,13 @@ export async function PATCH(request: Request) {
     const isSuperAdmin = auth.user.role === 'super_admin'
     if (!isSuperAdmin && (!isAuthor || existing.status !== 'open')) {
       return forbiddenResponse('Anda hanya dapat mengubah masukan milik sendiri yang belum selesai.')
+    }
+
+    if (typeof body.content === 'string' && body.content.trim().length < 3) {
+      return NextResponse.json(
+        { ok: false, message: 'Isi masukan minimal 3 karakter.' },
+        { status: 400 },
+      )
     }
 
     const content =

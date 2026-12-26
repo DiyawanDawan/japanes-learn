@@ -162,6 +162,9 @@ export interface ManagedUser {
   name: string
   email: string
   role: AppUserRole
+  avatarUrl?: string | null
+  memberCode?: string | null
+  activeLanguageCode?: string | null
   isVerified: boolean
   verifiedAt: string | null
   createdAt: string

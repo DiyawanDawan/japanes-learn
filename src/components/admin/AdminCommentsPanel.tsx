@@ -6,10 +6,13 @@ import {
   ExternalLink,
   MessageSquareHeart,
   MessageSquarePlus,
+  Pencil,
   Quote,
   RefreshCw,
+  Save,
   Send,
   Trash2,
+  X,
 } from 'lucide-react'
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
@@ -39,6 +42,7 @@ interface CommentItem {
   author: { id: string; name: string; email: string; role: string }
   resolver?: { id: string; name: string } | null
   canResolve?: boolean
+  canEdit?: boolean
   canDelete?: boolean
 }
 
@@ -197,6 +201,9 @@ export default function AdminCommentsPanel({
   const [typeFilter, setTypeFilter] = useState<'all' | CommentKind>('all')
   const [quickOpen, setQuickOpen] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editType, setEditType] = useState<CommentKind>('koreksi')
+  const [editContent, setEditContent] = useState('')
 
   const currentLang = languages.find((l) => l.code === selectedLang) ?? null
 
@@ -244,6 +251,49 @@ export default function AdminCommentsPanel({
           : 'Masukan dibuka kembali.',
       )
       await load()
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const startEdit = (item: CommentItem) => {
+    setEditingId(item.id)
+    setEditType(item.commentType)
+    setEditContent(item.content)
+  }
+
+  const cancelEdit = () => {
+    setEditingId(null)
+    setEditContent('')
+  }
+
+  const handleSaveEdit = async (item: CommentItem) => {
+    const trimmed = editContent.trim()
+    if (trimmed.length < 3) {
+      onNotify('Isi catatan minimal 3 karakter.', true)
+      return
+    }
+    setBusyId(item.id)
+    try {
+      const res = await fetch('/api/admin/comments', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: item.id,
+          commentType: editType,
+          content: trimmed,
+        }),
+      })
+      const json = await res.json()
+      if (!res.ok || !json.ok) {
+        onNotify(json.message || 'Gagal memperbarui catatan.', true)
+        return
+      }
+      onNotify('Catatan berhasil diperbarui.')
+      setEditingId(null)
+      await load()
+    } catch {
+      onNotify('Gagal terhubung ke server.', true)
     } finally {
       setBusyId(null)
     }
@@ -425,12 +475,25 @@ export default function AdminCommentsPanel({
                         {c.status === 'resolved' ? 'Buka Kembali' : 'Tandai Selesai'}
                       </button>
                     )}
+                    {c.canEdit && editingId !== c.id && (
+                      <button
+                        type="button"
+                        disabled={busyId === c.id}
+                        onClick={() => startEdit(c)}
+                        title="Edit catatan"
+                        aria-label="Edit catatan"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#faf3f4] text-[#584141] hover:bg-[#fff0ef] hover:text-[#7d061d] disabled:opacity-40 cursor-pointer transition"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                     {c.canDelete && (
                       <button
                         type="button"
                         disabled={busyId === c.id}
                         onClick={() => void handleDelete(c)}
                         title="Hapus masukan"
+                        aria-label="Hapus masukan"
                         className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-red-50 text-red-700 hover:bg-red-100 disabled:opacity-40 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -448,9 +511,59 @@ export default function AdminCommentsPanel({
                   </div>
                 )}
 
-                <p className="text-sm text-[#251818] whitespace-pre-wrap leading-relaxed">
-                  {c.content}
-                </p>
+                {editingId === c.id ? (
+                  <div className="rounded-2xl bg-[#faf3f4] p-3.5 space-y-3">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(Object.keys(COMMENT_TYPE_LABELS) as CommentKind[]).map((kind) => (
+                        <button
+                          key={kind}
+                          type="button"
+                          disabled={busyId === c.id}
+                          onClick={() => setEditType(kind)}
+                          className={`rounded-full px-3 py-1 text-[11px] font-semibold transition cursor-pointer ${
+                            editType === kind
+                              ? 'bg-[#7d061d] text-white'
+                              : 'bg-white text-[#584141] hover:bg-[#fff0ef]'
+                          }`}
+                        >
+                          {COMMENT_TYPE_LABELS[kind].label}
+                        </button>
+                      ))}
+                    </div>
+                    <textarea
+                      rows={3}
+                      autoFocus
+                      value={editContent}
+                      onChange={(e) => setEditContent(e.target.value)}
+                      placeholder="Perbarui isi catatan Anda..."
+                      className="w-full rounded-xl bg-white px-3.5 py-2.5 text-sm text-[#251818] outline-none transition focus:ring-2 focus:ring-[#7d061d]/20"
+                    />
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        disabled={busyId === c.id}
+                        onClick={cancelEdit}
+                        className={btnSoft}
+                      >
+                        <X className="w-3.5 h-3.5" />
+                        Batal
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busyId === c.id}
+                        onClick={() => void handleSaveEdit(c)}
+                        className={btnPrimary}
+                      >
+                        <Save className="w-3.5 h-3.5" />
+                        {busyId === c.id ? 'Menyimpan...' : 'Simpan Catatan'}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-sm text-[#251818] whitespace-pre-wrap leading-relaxed">
+                    {c.content}
+                  </p>
+                )}
 
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   {c.status === 'resolved' ? (

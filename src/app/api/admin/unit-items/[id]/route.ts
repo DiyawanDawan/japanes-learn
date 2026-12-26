@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { requirePortalAccess } from '@/lib/auth'
 import { collectAvailableScripts } from '@/lib/japaneseScript'
+import { canEditArenaItem, getLanguagePermissions } from '@/lib/rbac'
 import prisma from '@/lib/prisma'
 
 export async function GET(
@@ -36,8 +37,19 @@ export async function GET(
     }
 
     const languageId = item.languageId
-    const [units, chars, words, sentences, languageLevels, curriculumUnits] = await Promise.all([
-      prisma.learningUnit.findMany({
+    const [language, permissions, canEditItem, units, chars, words, sentences, languageLevels, curriculumUnits] =
+      await Promise.all([
+        prisma.language.findUnique({
+          where: { id: languageId },
+          select: { id: true, code: true, name: true, flagEmoji: true },
+        }),
+        getLanguagePermissions(auth.user!, languageId),
+        canEditArenaItem(auth.user!, {
+          languageId,
+          levelId: item.levelId,
+          curriculumUnitId: item.curriculumUnitId,
+        }),
+        prisma.learningUnit.findMany({
         where: { languageId },
         orderBy: [{ order: 'asc' }, { unitNumber: 'asc' }],
         select: { id: true, unitNumber: true, title: true, kind: true },
@@ -134,6 +146,9 @@ export async function GET(
 
     return NextResponse.json({
       ok: true,
+      language,
+      permissions,
+      canEditItem,
       data: {
         ...item,
         scripts: itemScripts,

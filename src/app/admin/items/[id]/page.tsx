@@ -1,13 +1,15 @@
 'use client'
 
-import { ArrowLeft, Check, Save, Search, Trash2 } from 'lucide-react'
+import { ArrowLeft, Check, Lock, Save, Search, Trash2 } from 'lucide-react'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
+import { RequestAccessModal } from '@/components/admin/AdminCollaboratorsTab'
 import { useAdminConfirm } from '@/components/admin/AdminConfirmDialog'
 import AdminMaterialItemsPanel from '@/components/admin/AdminMaterialItemsPanel'
 import AdminShell from '@/components/admin/AdminShell'
 import JapanLoading from '@/components/admin/JapanLoading'
+import type { LanguagePermissions } from '@/components/admin/types'
 import { SCRIPT_META, type JapaneseScript } from '@/lib/japaneseScript'
 import { formatProficiencyLevel } from '@/lib/levelLabels'
 
@@ -131,6 +133,15 @@ export default function AdminItemDetailPage() {
   const [previewTab, setPreviewTab] = useState<'chars' | 'words' | 'sentences'>('chars')
 
   const [item, setItem] = useState<ItemDetail | null>(null)
+  const [languageInfo, setLanguageInfo] = useState<{
+    id: string
+    code: string
+    name: string
+    flagEmoji?: string
+  } | null>(null)
+  const [permissions, setPermissions] = useState<LanguagePermissions | null>(null)
+  const [canEditItem, setCanEditItem] = useState(false)
+  const [requestModalOpen, setRequestModalOpen] = useState(false)
   const [units, setUnits] = useState<UnitSummary[]>([])
   const [availableLevels, setAvailableLevels] = useState<Array<{ id: string; code: string; name: string }>>([])
   const [availableCurriculumUnits, setAvailableCurriculumUnits] = useState<Array<{ id: string; levelId: string; title: string }>>([])
@@ -194,6 +205,13 @@ export default function AdminItemDetailPage() {
       const resolvedTypes: ContentTypeKey[] = validTypes.length > 0 ? validTypes : ['chars']
 
       setItem(d)
+      setLanguageInfo(json.language ?? null)
+      setPermissions(json.permissions ?? null)
+      setCanEditItem(
+        typeof json.canEditItem === 'boolean'
+          ? json.canEditItem
+          : Boolean(json.permissions?.canEditLanguage),
+      )
       setUnits(json.units ?? [])
       setAvailableLevels(json.availableLevels ?? [])
       setAvailableCurriculumUnits(json.availableCurriculumUnits ?? [])
@@ -450,49 +468,80 @@ export default function AdminItemDetailPage() {
                   <span>Kembali ke {isGame ? 'Arena Game' : 'Materi Belajar'}</span>
                 </Link>
                 <h1 className="text-[22px] font-bold tracking-tight text-[#251818] truncate">
-                  Atur Materi: {form.title || item.title}
+                  {canEditItem ? (isGame ? 'Atur Stage' : 'Atur Materi') : (isGame ? 'Lihat Stage' : 'Lihat Materi')}:{' '}
+                  {form.title || item.title}
                 </h1>
                 <p className="text-xs text-[#584141]">
                   {item.unit.title} • Step #{form.stepNumber}
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5">
-                <label className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white border border-[#dfbfbe]/70 text-xs font-semibold text-[#251818] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={form.isActive}
-                    onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
-                    className="rounded text-[#7d061d]"
-                  />
-                  <span>Tampil di aplikasi</span>
-                </label>
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => handleSave()}
-                  className={btnPrimary}
-                >
-                  <Save className="w-4 h-4" />
-                  <span>{saving ? 'Menyimpan...' : 'Simpan Perubahan'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDelete}
-                  title="Hapus materi ini"
-                  aria-label="Hapus materi"
-                  className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-red-50 text-red-700 hover:bg-red-100 cursor-pointer"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
+              {canEditItem ? (
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <label className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white border border-[#dfbfbe]/70 text-xs font-semibold text-[#251818] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={form.isActive}
+                      onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
+                      className="rounded text-[#7d061d]"
+                    />
+                    <span>Tampil di aplikasi</span>
+                  </label>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => handleSave()}
+                    className={btnPrimary}
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>{saving ? 'Menyimpan...' : 'Simpan Perubahan'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDelete}
+                    title="Hapus materi ini"
+                    aria-label="Hapus materi"
+                    className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-red-50 text-red-700 hover:bg-red-100 cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f4e4e7] px-3 py-1.5 text-xs font-semibold text-[#6f4e56] whitespace-nowrap shrink-0">
+                    <Lock className="w-3.5 h-3.5" />
+                    Lihat Saja
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setRequestModalOpen(true)}
+                    className="rounded-full bg-amber-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-amber-800 cursor-pointer"
+                  >
+                    Minta Akses Edit
+                  </button>
+                </div>
+              )}
             </div>
+
+            {!canEditItem && (
+              <div className="rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
+                <span className="inline-flex items-center gap-2">
+                  <Lock className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    <strong>Mode Lihat Saja</strong> — Anda belum memiliki izin untuk mengubah{' '}
+                    {isGame ? 'stage Arena Game' : 'materi'} ini
+                    {permissions?.isCollaborator ? ' (akses kolaborator terbatas)' : ''}.
+                  </span>
+                </span>
+              </div>
+            )}
 
             {/* Stitch 2-Column Focused Editor Layout */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               {/* Left Column: Configuration (7 cols) */}
               <div className="lg:col-span-7 flex flex-col gap-5">
               <form onSubmit={handleSave} className="flex flex-col gap-5">
+              <fieldset disabled={!canEditItem} className="flex flex-col gap-5">
                 {/* Card 1: Informasi Dasar */}
                 <section className="rounded-3xl bg-white border border-[#dfbfbe]/50 p-6 space-y-4">
                   <h2 className="text-base font-bold text-[#251818]">1. Informasi Dasar</h2>
@@ -1023,10 +1072,12 @@ export default function AdminItemDetailPage() {
                     </div>
                   )}
                 </section>
+              </fieldset>
               </form>
 
               {/* Card: Daftar Banyak Pembahasan (1-ke-Banyak) */}
               <section className="rounded-3xl bg-white p-6 shadow-sm">
+                <fieldset disabled={!canEditItem} className="min-w-0">
                 <AdminMaterialItemsPanel
                   materialId={item.id}
                   materialTitle={form.title || item.title}
@@ -1037,6 +1088,7 @@ export default function AdminItemDetailPage() {
                   }
                   onNotify={notify}
                 />
+                </fieldset>
               </section>
               </div>
 
@@ -1232,6 +1284,19 @@ export default function AdminItemDetailPage() {
           </>
         ) : null}
       </div>
+
+      <RequestAccessModal
+        open={requestModalOpen}
+        onClose={() => setRequestModalOpen(false)}
+        languageId={languageInfo?.id ?? item?.languageId}
+        langCode={languageInfo?.code}
+        languageName={languageInfo?.name}
+        defaultScope={item?.curriculumUnitId ? 'unit' : item?.levelId ? 'level' : 'full_language'}
+        defaultTargetId={item?.curriculumUnitId ?? item?.levelId ?? ''}
+        defaultTargetLabel={item?.title}
+        onNotify={notify}
+        onSubmitted={() => void load()}
+      />
     </AdminShell>
   )
 }

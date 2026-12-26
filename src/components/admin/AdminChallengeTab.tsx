@@ -4,6 +4,7 @@ import {
   ArrowLeftRight,
   CheckSquare,
   Keyboard,
+  Lock,
   MessageSquareText,
   PenTool,
   Puzzle,
@@ -218,14 +219,17 @@ export default function AdminChallengeTab({
   }
 
   const enabledCount = challengeItems.filter((i) => form[i.key]).length
-  const canEdit = !langPermissions || langPermissions.canEditLanguage
+  const canEdit = Boolean(langPermissions?.canEditLanguage)
 
   return (
     <div className="space-y-4">
       {!canEdit && (
         <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
-          <span>
-            <strong>Mode Lihat Saja</strong> — Anda belum memiliki izin untuk mengubah pengaturan Challenge bahasa ini.
+          <span className="inline-flex items-center gap-2">
+            <Lock className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              <strong>Mode Lihat Saja</strong> — Anda belum memiliki izin untuk mengubah pengaturan Challenge bahasa ini.
+            </span>
           </span>
           <button
             type="button"
@@ -237,9 +241,20 @@ export default function AdminChallengeTab({
         </div>
       )}
       <div className="rounded-3xl border border-[#f0dce0] bg-white p-5 space-y-1">
-        <p className="text-[11px] font-bold uppercase tracking-wider text-[#9e2431]">
-          Pengaturan Sesi Challenge ({langName})
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#9e2431]">
+            Pengaturan Sesi Challenge ({langName})
+          </p>
+          {!canEdit && (
+            <span
+              title="Akses hanya lihat (Read Only)"
+              className="inline-flex items-center gap-1 rounded-full bg-[#f4e4e7] px-2.5 py-1 text-[11px] font-semibold text-[#6f4e56] whitespace-nowrap shrink-0"
+            >
+              <Lock className="w-3 h-3" />
+              Lihat Saja
+            </span>
+          )}
+        </div>
         <h2 className="text-base font-bold text-[#2b171b]">
           Variasi Tantangan {langName} ({enabledCount}/{challengeItems.length} aktif)
         </h2>
@@ -251,20 +266,28 @@ export default function AdminChallengeTab({
       </div>
 
       <div className="rounded-3xl border border-[#f0dce0] bg-white p-5 space-y-4">
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[#9e2431]">
-            Pengaturan Jumlah Soal
-          </p>
-          <h3 className="text-sm font-bold text-[#2b171b]">
-            Durasi &amp; Jumlah Soal per Sesi
-          </h3>
-          <p className="text-xs text-[#6f4e56]">
-            {isJa
-              ? 'Atur berapa banyak soal yang dibuat saat pemain membuka Challenge 1 Huruf di Tabel Gojūon atau sesi Pelajari Karakternya.'
-              : `Atur berapa banyak soal yang dibuat dalam satu sesi latihan ${langName}.`}
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#9e2431]">
+              Pengaturan Jumlah Soal
+            </p>
+            <h3 className="text-sm font-bold text-[#2b171b]">
+              Durasi &amp; Jumlah Soal per Sesi
+            </h3>
+            <p className="text-xs text-[#6f4e56]">
+              {isJa
+                ? 'Atur berapa banyak soal yang dibuat saat pemain membuka Challenge 1 Huruf di Tabel Gojūon atau sesi Pelajari Karakternya.'
+                : `Atur berapa banyak soal yang dibuat dalam satu sesi latihan ${langName}.`}
+            </p>
+          </div>
+          {!canEdit && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#f4e4e7] px-2.5 py-1 text-[11px] font-semibold text-[#6f4e56] whitespace-nowrap shrink-0">
+              <Lock className="w-3 h-3" />
+              Lihat Saja
+            </span>
+          )}
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <fieldset disabled={!canEdit} className="grid grid-cols-1 md:grid-cols-2 gap-4 disabled:opacity-75">
           <label className="block space-y-1.5">
             <span className="text-xs font-bold text-[#2b171b]">
               {isJa ? 'Jumlah Soal Challenge 1 Huruf (1–30)' : 'Jumlah Soal per Sesi Latihan (1–30)'}
@@ -353,20 +376,28 @@ export default function AdminChallengeTab({
               Batas soal Susun Kalimat dalam satu sesi (default: 1).
             </span>
           </label>
-        </div>
+        </fieldset>
       </div>
 
       <div className="rounded-3xl border border-[#f0dce0] bg-white p-5 space-y-4">
-        <div>
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[#9e2431]">
-            Rekomendasi &amp; Pilihan Materi
-          </p>
-          <h3 className="text-sm font-bold text-[#2b171b]">
-            Pilih Kata &amp; Kalimat untuk Challenge
-          </h3>
-          <p className="text-xs text-[#6f4e56]">
-            Jika tidak ada yang dicentang, aplikasi otomatis memilih dari seluruh bank Kosakata &amp; Kalimat Baca yang cocok.
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#9e2431]">
+              Rekomendasi &amp; Pilihan Materi
+            </p>
+            <h3 className="text-sm font-bold text-[#2b171b]">
+              Pilih Kata &amp; Kalimat untuk Challenge
+            </h3>
+            <p className="text-xs text-[#6f4e56]">
+              Jika tidak ada yang dicentang, aplikasi otomatis memilih dari seluruh bank Kosakata &amp; Kalimat Baca yang cocok.
+            </p>
+          </div>
+          {!canEdit && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#f4e4e7] px-2.5 py-1 text-[11px] font-semibold text-[#6f4e56] whitespace-nowrap shrink-0">
+              <Lock className="w-3 h-3" />
+              Lihat Saja
+            </span>
+          )}
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -375,7 +406,7 @@ export default function AdminChallengeTab({
               <p className="text-xs font-bold text-[#2b171b]">
                 Kata Pilihan ({form.selectedWordIds.length === 0 ? 'Otomatis semua' : `${form.selectedWordIds.length} dipilih`})
               </p>
-              {form.selectedWordIds.length > 0 && (
+              {canEdit && form.selectedWordIds.length > 0 && (
                 <button
                   type="button"
                   onClick={() => setForm((prev) => ({ ...prev, selectedWordIds: [] }))}
@@ -408,21 +439,25 @@ export default function AdminChallengeTab({
                   return (
                     <label
                       key={w.id}
-                      className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs cursor-pointer ${
+                      className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs ${
+                        canEdit ? 'cursor-pointer' : 'cursor-default opacity-80'
+                      } ${
                         active ? 'border-[#9e2431] bg-[#fff0f2]' : 'border-[#efe0e3] bg-white'
                       }`}
                     >
                       <input
                         type="checkbox"
+                        disabled={!canEdit}
                         checked={active}
-                        onChange={() =>
+                        onChange={() => {
+                          if (!canEdit) return
                           setForm((prev) => ({
                             ...prev,
                             selectedWordIds: active
                               ? prev.selectedWordIds.filter((id) => id !== w.id)
                               : [...prev.selectedWordIds, w.id],
                           }))
-                        }
+                        }}
                         className="accent-[#9e2431]"
                       />
                       <span className="font-bold text-[#2b171b]">{w.word}</span>
@@ -447,7 +482,7 @@ export default function AdminChallengeTab({
               <p className="text-xs font-bold text-[#2b171b]">
                 Kalimat Pilihan ({form.selectedSentenceIds.length === 0 ? 'Otomatis semua' : `${form.selectedSentenceIds.length} dipilih`})
               </p>
-              {form.selectedSentenceIds.length > 0 && (
+              {canEdit && form.selectedSentenceIds.length > 0 && (
                 <button
                   type="button"
                   onClick={() => setForm((prev) => ({ ...prev, selectedSentenceIds: [] }))}
@@ -480,21 +515,25 @@ export default function AdminChallengeTab({
                   return (
                     <label
                       key={s.id}
-                      className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs cursor-pointer ${
+                      className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs ${
+                        canEdit ? 'cursor-pointer' : 'cursor-default opacity-80'
+                      } ${
                         active ? 'border-[#9e2431] bg-[#fff0f2]' : 'border-[#efe0e3] bg-white'
                       }`}
                     >
                       <input
                         type="checkbox"
+                        disabled={!canEdit}
                         checked={active}
-                        onChange={() =>
+                        onChange={() => {
+                          if (!canEdit) return
                           setForm((prev) => ({
                             ...prev,
                             selectedSentenceIds: active
                               ? prev.selectedSentenceIds.filter((id) => id !== s.id)
                               : [...prev.selectedSentenceIds, s.id],
                           }))
-                        }
+                        }}
                         className="accent-[#9e2431]"
                       />
                       <span className="font-bold text-[#2b171b] truncate">{s.sentence}</span>
@@ -518,8 +557,14 @@ export default function AdminChallengeTab({
             <button
               key={item.key}
               type="button"
-              onClick={() => setForm((prev) => ({ ...prev, [item.key]: !prev[item.key] }))}
-              className={`text-left rounded-2xl border p-4 transition flex items-start gap-3 cursor-pointer ${
+              disabled={!canEdit}
+              onClick={() => {
+                if (!canEdit) return
+                setForm((prev) => ({ ...prev, [item.key]: !prev[item.key] }))
+              }}
+              className={`text-left rounded-2xl border p-4 transition flex items-start gap-3 ${
+                canEdit ? 'cursor-pointer' : 'cursor-default'
+              } ${
                 checked
                   ? 'border-[#9e2431]/40 bg-[#fffafb] shadow-sm'
                   : 'border-dashed border-[#e2cfd3] bg-gray-50/70 opacity-75'

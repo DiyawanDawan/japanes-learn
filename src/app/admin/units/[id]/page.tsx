@@ -1,15 +1,17 @@
 'use client'
 
-import { ArrowLeft, Plus, RefreshCw, Save, Trash2 } from 'lucide-react'
+import { ArrowLeft, Lock, Plus, RefreshCw, Save, Trash2 } from 'lucide-react'
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
+import { RequestAccessModal } from '@/components/admin/AdminCollaboratorsTab'
 import { useAdminConfirm } from '@/components/admin/AdminConfirmDialog'
 import AdminModal from '@/components/admin/AdminModal'
 import JapanLoading from '@/components/admin/JapanLoading'
 import AdminShell from '@/components/admin/AdminShell'
 import { SCRIPT_META, type JapaneseScript } from '@/lib/japaneseScript'
 import type {
+  LanguagePermissions,
   LearningSectionRow,
   LearningUnitItemRow,
   LearningUnitRow,
@@ -34,6 +36,14 @@ export default function AdminUnitDetailPage() {
   const [toast, setToast] = useState<{ msg: string; isError?: boolean } | null>(null)
 
   const [unit, setUnit] = useState<LearningUnitRow | null>(null)
+  const [languageInfo, setLanguageInfo] = useState<{
+    id: string
+    code: string
+    name: string
+    flagEmoji?: string
+  } | null>(null)
+  const [permissions, setPermissions] = useState<LanguagePermissions | null>(null)
+  const [requestModalOpen, setRequestModalOpen] = useState(false)
   const [sections, setSections] = useState<LearningSectionRow[]>([])
   const [availableGroups, setAvailableGroups] = useState<string[]>([])
   const [availableScripts, setAvailableScripts] = useState<JapaneseScript[]>([])
@@ -94,6 +104,8 @@ export default function AdminUnitDetailPage() {
       }
       const u = json.data as LearningUnitRow
       setUnit(u)
+      setLanguageInfo(json.language ?? null)
+      setPermissions(json.permissions ?? null)
       setSections(json.sections ?? [])
       setAvailableGroups(json.availableGroups ?? [])
       setAvailableScripts(json.availableScripts ?? [])
@@ -237,6 +249,8 @@ export default function AdminUnitDetailPage() {
     }
   }
 
+  const canEdit = Boolean(permissions?.canEditLanguage)
+
   const filteredItems = (unit?.items ?? []).filter((item) => {
     const term = itemSearch.trim().toLowerCase()
     if (!term) return true
@@ -291,11 +305,39 @@ export default function AdminUnitDetailPage() {
           </div>
         ) : (
           <>
+            {!canEdit && (
+              <div className="rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-900">
+                <span className="inline-flex items-center gap-2">
+                  <Lock className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    <strong>Mode Lihat Saja</strong> — Anda belum memiliki izin untuk mengubah{' '}
+                    {unitForm.kind === 'game' ? 'Arena Game' : 'Unit'} ini.
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setRequestModalOpen(true)}
+                  className="rounded-full bg-amber-900 px-3 py-1 text-[11px] font-semibold text-white hover:bg-amber-800 cursor-pointer"
+                >
+                  Minta Akses
+                </button>
+              </div>
+            )}
+
             <form
               onSubmit={saveUnit}
               className="rounded-3xl border border-[#f0dce0] bg-white p-6 space-y-4"
             >
-              <h2 className="text-sm font-bold text-[#2b171b]">Informasi Unit</h2>
+              <fieldset disabled={!canEdit} className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-bold text-[#2b171b]">Informasi Unit</h2>
+                {!canEdit && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#f4e4e7] px-2.5 py-1 text-[11px] font-semibold text-[#6f4e56] whitespace-nowrap shrink-0">
+                    <Lock className="w-3 h-3" />
+                    Lihat Saja
+                  </span>
+                )}
+              </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>
                   <label className="text-[11px] font-semibold text-[#6f4e56]">No. Unit</label>
@@ -411,17 +453,20 @@ export default function AdminUnitDetailPage() {
                     Aktif di Aplikasi
                   </label>
                 </div>
-                <button type="submit" disabled={saving} className={btnPrimary}>
-                  <Save className="w-3.5 h-3.5" />
-                  {saving ? 'Menyimpan...' : 'Simpan Unit'}
-                </button>
+                {canEdit && (
+                  <button type="submit" disabled={saving} className={btnPrimary}>
+                    <Save className="w-3.5 h-3.5" />
+                    {saving ? 'Menyimpan...' : 'Simpan Unit'}
+                  </button>
+                )}
               </div>
+              </fieldset>
             </form>
 
             <section className="rounded-3xl border border-[#f0dce0] bg-white p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-sm font-bold text-[#2b171b]">
-                  Daftar Materi di Unit Ini ({unit?.items.length ?? 0})
+                  Daftar {unitForm.kind === 'game' ? 'Stage' : 'Materi'} di Unit Ini ({unit?.items.length ?? 0})
                 </h2>
                 <div className="flex flex-wrap items-center gap-2">
                   <input
@@ -430,10 +475,12 @@ export default function AdminUnitDetailPage() {
                     placeholder="Cari materi / key..."
                     className="rounded-xl border border-[#e7cdd2] bg-white px-3 py-1.5 text-xs outline-none focus:border-[#9e2431]"
                   />
-                  <button type="button" onClick={openNewItem} className={btnPrimary}>
-                    <Plus className="w-3.5 h-3.5" />
-                    Tambah Materi
-                  </button>
+                  {canEdit && (
+                    <button type="button" onClick={openNewItem} className={btnPrimary}>
+                      <Plus className="w-3.5 h-3.5" />
+                      Tambah {unitForm.kind === 'game' ? 'Stage' : 'Materi'}
+                    </button>
+                  )}
                 </div>
               </div>
               {filteredItems.length === 0 ? (
@@ -469,19 +516,27 @@ export default function AdminUnitDetailPage() {
                         <p className="text-xs text-[#6f4e56] truncate">{item.subtitle}</p>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
+                        {!canEdit && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#f4e4e7] px-2.5 py-1 text-[11px] font-semibold text-[#6f4e56] whitespace-nowrap shrink-0">
+                            <Lock className="w-3 h-3" />
+                            Lihat Saja
+                          </span>
+                        )}
                         <Link
                           href={`/admin/items/${encodeURIComponent(item.id)}`}
                           className={btnSoft}
                         >
-                          Detail &amp; Edit
+                          {canEdit ? 'Detail & Edit' : 'Lihat Detail'}
                         </Link>
-                        <button
-                          type="button"
-                          onClick={() => deleteItem(item)}
-                          className="rounded-xl bg-red-50 p-2 text-red-700 hover:bg-red-100 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => deleteItem(item)}
+                            className="rounded-xl bg-red-50 p-2 text-red-700 hover:bg-red-100 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -659,6 +714,17 @@ export default function AdminUnitDetailPage() {
           </div>
         </form>
       </AdminModal>
+
+      <RequestAccessModal
+        open={requestModalOpen}
+        onClose={() => setRequestModalOpen(false)}
+        languageId={languageInfo?.id}
+        langCode={languageInfo?.code}
+        languageName={languageInfo?.name}
+        defaultScope="full_language"
+        onNotify={notify}
+        onSubmitted={() => void load()}
+      />
     </AdminShell>
   )
 }

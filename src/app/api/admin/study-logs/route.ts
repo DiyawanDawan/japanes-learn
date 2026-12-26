@@ -27,10 +27,10 @@ export async function GET(request: Request) {
       ...(q
         ? {
             OR: [
-              { playerKey: { contains: q, mode: 'insensitive' as const } },
-              { mode: { contains: q, mode: 'insensitive' as const } },
-              { user: { name: { contains: q, mode: 'insensitive' as const } } },
-              { user: { email: { contains: q, mode: 'insensitive' as const } } },
+              { playerKey: { contains: q } },
+              { mode: { contains: q } },
+              { user: { name: { contains: q } } },
+              { user: { email: { contains: q } } },
             ],
           }
         : {}),

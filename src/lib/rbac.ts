@@ -291,3 +291,19 @@ export async function canEditMaterial(
   if (!mat) return false
   return canEditTopic(user, mat.topicId)
 }
+
+export async function canEditArenaItem(
+  user: VerifiedAdminUser,
+  item: {
+    languageId: string
+    levelId?: string | null
+    curriculumUnitId?: string | null
+  },
+): Promise<boolean> {
+  if (user.role === 'super_admin') return true
+  const perm = await getLanguagePermissions(user, item.languageId)
+  if (perm.canEditLanguage) return true
+  if (item.levelId && perm.editableLevelIds.includes(item.levelId)) return true
+  if (item.curriculumUnitId && perm.editableUnitIds.includes(item.curriculumUnitId)) return true
+  return false
+}

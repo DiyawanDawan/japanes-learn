@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
-import { requirePortalAccess, requireSuperAdmin, verifySameOrigin } from '@/lib/auth'
+import { requirePortalAccess, verifySameOrigin } from '@/lib/auth'
 import { extractLanguageParam, resolveLanguage } from '@/lib/language'
+import { canEditLanguage, forbiddenResponse } from '@/lib/rbac'
 import prisma from '@/lib/prisma'
 
 export async function GET(request: Request) {
@@ -30,12 +31,15 @@ export async function POST(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
-  if (!auth.ok) return auth.response
+  const auth = await requirePortalAccess()
+  if (!auth.ok || !auth.user) return auth.response!
 
   try {
     const body = (await request.json()) as Record<string, unknown>
     const language = await resolveLanguage(extractLanguageParam(request, body), { allowInactive: true })
+    if (!(await canEditLanguage(auth.user, language.id))) {
+      return forbiddenResponse('Anda belum memiliki izin untuk menambah Bagian pada bahasa ini.')
+    }
     const sectionNumber = Math.max(1, Math.round(Number(body.sectionNumber) || 1))
     const id =
       typeof body.id === 'string' && body.id.trim()
@@ -93,14 +97,24 @@ export async function PATCH(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
-  if (!auth.ok) return auth.response
+  const auth = await requirePortalAccess()
+  if (!auth.ok || !auth.user) return auth.response!
 
   try {
     const body = await request.json()
     const id = String(body.id || '').trim()
     if (!id) {
       return NextResponse.json({ ok: false, message: 'ID Bagian wajib diisi.' }, { status: 400 })
+    }
+    const existing = await prisma.learningSection.findUnique({
+      where: { id },
+      select: { id: true, languageId: true },
+    })
+    if (!existing) {
+      return NextResponse.json({ ok: false, message: 'Bagian tidak ditemukan.' }, { status: 404 })
+    }
+    if (!(await canEditLanguage(auth.user, existing.languageId))) {
+      return forbiddenResponse('Anda belum memiliki izin untuk mengubah Bagian pada bahasa ini.')
     }
 
     const updated = await prisma.learningSection.update({
@@ -140,14 +154,24 @@ export async function DELETE(request: Request) {
   if (!verifySameOrigin(request)) {
     return NextResponse.json({ ok: false, message: 'Permintaan tidak diizinkan.' }, { status: 403 })
   }
-  const auth = await requireSuperAdmin()
-  if (!auth.ok) return auth.response
+  const auth = await requirePortalAccess()
+  if (!auth.ok || !auth.user) return auth.response!
 
   try {
     const { searchParams } = new URL(request.url)
     const id = searchParams.get('id')?.trim() || ''
     if (!id) {
       return NextResponse.json({ ok: false, message: 'ID Bagian wajib diisi.' }, { status: 400 })
+    }
+    const existing = await prisma.learningSection.findUnique({
+      where: { id },
+      select: { id: true, languageId: true },
+    })
+    if (!existing) {
+      return NextResponse.json({ ok: false, message: 'Bagian tidak ditemukan.' }, { status: 404 })
+    }
+    if (!(await canEditLanguage(auth.user, existing.languageId))) {
+      return forbiddenResponse('Anda belum memiliki izin untuk menghapus Bagian pada bahasa ini.')
     }
     await prisma.learningSection.delete({ where: { id } })
     return NextResponse.json({ ok: true })

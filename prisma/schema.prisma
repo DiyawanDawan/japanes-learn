@@ -71,6 +71,8 @@ model User {
   email                  String                   @unique
   passwordHash           String
   role                   UserRole                 @default(student)
+  avatarUrl              String?                  @map("avatar_url")
+  memberCode             String?                  @unique @map("member_code")
   isVerified             Boolean                  @default(false)
   verifiedAt             DateTime?
   progress               PlayerProgress?
