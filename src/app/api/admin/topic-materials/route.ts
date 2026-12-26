@@ -52,19 +52,9 @@ export async function POST(request: Request) {
   try {
     const body = (await request.json()) as Record<string, unknown>
     const topicId = String(body.topicId || '').trim()
-    const expression = String(body.expression || '').trim().slice(0, 240)
-    const meaning = String(body.meaning || '').trim().slice(0, 400)
-    const reading = cleanOptional(body.reading, 200)
-    const exampleNote = cleanOptional(body.exampleNote, 800)
-    const audioUrl = cleanOptional(body.audioUrl, 500)
-    const audioText = cleanOptional(body.audioText, 300)
-    const isActive = typeof body.isActive === 'boolean' ? body.isActive : true
 
-    if (!topicId || !expression || !meaning) {
-      return NextResponse.json(
-        { ok: false, message: 'Pembahasan, ungkapan/kalimat materi, dan arti wajib diisi.' },
-        { status: 400 },
-      )
+    if (!topicId) {
+      return NextResponse.json({ ok: false, message: 'Pembahasan wajib dipilih.' }, { status: 400 })
     }
 
     const parentTopic = await prisma.sectionTopic.findUnique({
@@ -73,6 +63,96 @@ export async function POST(request: Request) {
     })
     if (!parentTopic) {
       return NextResponse.json({ ok: false, message: 'Pembahasan tidak ditemukan.' }, { status: 404 })
+    }
+
+    // Bulk insert from full-page bank selector
+    if (Array.isArray(body.items)) {
+      const existingRows = await prisma.topicMaterial.findMany({
+        where: { topicId: parentTopic.id },
+        select: { expression: true, sortOrder: true },
+      })
+      const existingExprs = new Set(
+        existingRows.map((r) => r.expression.trim().toLowerCase()),
+      )
+      let nextOrder = existingRows.reduce((m, r) => Math.max(m, r.sortOrder), 0) + 1
+
+      const drafts: Array<{
+        id: string
+        topicId: string
+        languageId: string
+        expression: string
+        reading: string | null
+        meaning: string
+        exampleNote: string | null
+        audioUrl: string | null
+        audioText: string | null
+        sortOrder: number
+        isActive: boolean
+      }> = []
+      let skippedCount = 0
+
+      for (let i = 0; i < body.items.length; i++) {
+        const raw = (body.items[i] ?? {}) as Record<string, unknown>
+        const expr = String(raw.expression || '').trim().slice(0, 240)
+        const mean = String(raw.meaning || '').trim().slice(0, 400)
+        if (!expr || !mean) continue
+        const key = expr.toLowerCase()
+        if (existingExprs.has(key)) {
+          skippedCount++
+          continue
+        }
+        existingExprs.add(key)
+        drafts.push({
+          id: `tm-${Date.now().toString(36)}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+          topicId: parentTopic.id,
+          languageId: parentTopic.languageId,
+          expression: expr,
+          reading: cleanOptional(raw.reading, 200),
+          meaning: mean,
+          exampleNote: cleanOptional(raw.exampleNote, 800),
+          audioUrl: cleanOptional(raw.audioUrl, 500),
+          audioText: cleanOptional(raw.audioText, 300) ?? expr,
+          sortOrder: nextOrder++,
+          isActive: typeof raw.isActive === 'boolean' ? raw.isActive : true,
+        })
+      }
+
+      if (drafts.length === 0) {
+        return NextResponse.json({
+          ok: true,
+          createdCount: 0,
+          skippedCount,
+          data: [],
+        })
+      }
+
+      const createdRows = await prisma.$transaction(
+        drafts.map((d) => prisma.topicMaterial.create({ data: d })),
+      )
+      return NextResponse.json(
+        {
+          ok: true,
+          createdCount: createdRows.length,
+          skippedCount,
+          data: createdRows,
+        },
+        { status: 201 },
+      )
+    }
+
+    const expression = String(body.expression || '').trim().slice(0, 240)
+    const meaning = String(body.meaning || '').trim().slice(0, 400)
+    const reading = cleanOptional(body.reading, 200)
+    const exampleNote = cleanOptional(body.exampleNote, 800)
+    const audioUrl = cleanOptional(body.audioUrl, 500)
+    const audioText = cleanOptional(body.audioText, 300)
+    const isActive = typeof body.isActive === 'boolean' ? body.isActive : true
+
+    if (!expression || !meaning) {
+      return NextResponse.json(
+        { ok: false, message: 'Pembahasan, ungkapan/kalimat materi, dan arti wajib diisi.' },
+        { status: 400 },
+      )
     }
 
     let sortOrder: number

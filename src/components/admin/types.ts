@@ -192,6 +192,7 @@ export interface HiraganaWordRow {
   meaningId: string
   category: string
   script: 'hiragana' | 'katakana' | 'kanji' | 'campuran'
+  level?: number
   order: number
 }
 

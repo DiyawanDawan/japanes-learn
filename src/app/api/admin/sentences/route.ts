@@ -13,8 +13,10 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url)
     const q = searchParams.get('q')?.trim() || ''
     const levelParam = searchParams.get('level')?.trim() || ''
+    const maxLevelParam = searchParams.get('maxLevel')?.trim() || ''
     const script = searchParams.get('script')?.trim().toLowerCase() || ''
     const levelNum = levelParam ? Number(levelParam) : 0
+    const maxLevelNum = maxLevelParam ? Number(maxLevelParam) : 0
     const limit = Math.min(100, Math.max(5, Math.round(Number(searchParams.get('limit')) || 20)))
     const page = Math.max(1, Math.round(Number(searchParams.get('page')) || 1))
     const skip = (page - 1) * limit
@@ -22,6 +24,7 @@ export async function GET(request: Request) {
     const where = {
       languageId: language.id,
       ...(levelNum >= 1 ? { level: levelNum } : {}),
+      ...(maxLevelNum >= 1 && levelNum < 1 ? { level: { lte: maxLevelNum } } : {}),
       ...(isJapaneseScript(script) ? { script } : {}),
       ...(q
         ? {
@@ -78,7 +81,7 @@ export async function POST(request: Request) {
       language.code === 'ja'
         ? normalizeScript(body.script, sentence)
         : String(body.script || 'latin').trim()
-    const level = Math.max(1, Math.min(4, Math.round(Number(body.level) || 1)))
+    const level = Math.max(1, Math.min(6, Math.round(Number(body.level) || 1)))
     const order = Math.max(1, Math.round(Number(body.order) || 1))
 
     if (!sentence || !meaningId) {
@@ -158,7 +161,7 @@ export async function PATCH(request: Request) {
             }
           : {}),
         ...(body.level !== undefined
-          ? { level: Math.max(1, Math.min(4, Math.round(Number(body.level) || 1))) }
+          ? { level: Math.max(1, Math.min(6, Math.round(Number(body.level) || 1))) }
           : {}),
         ...(body.order !== undefined ? { order: Math.max(1, Math.round(Number(body.order) || 1)) } : {}),
       },

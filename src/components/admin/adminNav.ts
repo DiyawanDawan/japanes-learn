@@ -42,18 +42,17 @@ export const TAB_ITEMS: TabItemDef[] = [
   },
   {
     id: 'curriculum',
-    label: 'Kurikulum & Materi',
-    hint: 'Pilih Bahasa → Level (A1/N5) → Unit → Bagian (Node Peta) → Pembahasan (Segmen Ring) → Materi & Latihan.',
+    label: 'Kurikulum',
+    hint: 'Susun Bahasa → Level (A1/N5) → Unit → Bagian (Node Peta) & Ujian Kelulusan.',
     icon: GraduationCap,
     group: 'Kurikulum & Game',
   },
   {
     id: 'units',
-    label: 'Materi Belajar (Lama)',
-    hint: 'Tampilan lama berbasis Bagian. Gunakan menu Kurikulum & Materi untuk alur terbaru.',
+    label: 'Materi Belajar',
+    hint: 'Isi Pembahasan (Segmen Ring), jenis latihan, dan banyak Materi pada tiap Bagian.',
     icon: BookOpen,
     group: 'Kurikulum & Game',
-    sidebarHidden: true,
   },
   {
     id: 'games',

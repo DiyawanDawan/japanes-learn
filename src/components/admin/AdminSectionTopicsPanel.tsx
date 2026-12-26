@@ -14,13 +14,24 @@ import {
   Pencil,
   Plus,
   Trash2,
+  X,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  buildCustomExerciseToken,
+  CUSTOM_BASE_MODE_OPTIONS,
+  formatExerciseLabel,
+  isCustomExerciseToken,
+  parseExerciseToken,
+  TREE_EXERCISE_OPTIONS,
+} from '@/lib/exerciseTypes'
 import { useAdminConfirm } from './AdminConfirmDialog'
 import AdminModal from './AdminModal'
 import AdminTopicMaterialsPanel, { type TopicOption } from './AdminTopicMaterialsPanel'
 import JapanLoading from './JapanLoading'
 import type { SectionTopicRow } from './types'
+
+export { TREE_EXERCISE_OPTIONS }
 
 const inputCls =
   'w-full rounded-xl bg-[#faf3f4] px-3.5 py-2.5 text-sm text-[#251818] outline-none transition focus:bg-white focus:ring-2 focus:ring-[#7d061d]/15'
@@ -28,18 +39,6 @@ const btnPrimary =
   'inline-flex items-center justify-center gap-1.5 rounded-full bg-[#7d061d] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#9e2431] disabled:opacity-50 cursor-pointer whitespace-nowrap'
 const btnSoft =
   'inline-flex items-center justify-center gap-1.5 rounded-full bg-[#fff0ef] px-3.5 py-1.5 text-xs font-semibold text-[#251818] transition hover:bg-[#ffe4e2] cursor-pointer whitespace-nowrap'
-
-export const TREE_EXERCISE_OPTIONS: Array<{ key: string; label: string }> = [
-  { key: 'audio_card', label: 'Kartu Audio' },
-  { key: 'multiple_choice', label: 'Pilihan Ganda' },
-  { key: 'word_bank', label: 'Susun Kata/Kalimat' },
-  { key: 'listening', label: 'Listening' },
-  { key: 'review_quiz', label: 'Kuis Campuran' },
-]
-
-const EXERCISE_LABEL_MAP = new Map<string, string>(
-  TREE_EXERCISE_OPTIONS.map((o) => [o.key, o.label] as const),
-)
 
 export interface SectionOption {
   id: string
@@ -78,11 +77,17 @@ export default function AdminSectionTopicsPanel({
     sectionId,
     title: '',
     subtitle: '',
-    exerciseTypes: ['audio_card', 'multiple_choice'] as string[],
+    exerciseTypes: ['word_bank', 'multiple_choice', 'match_pairs'] as string[],
     xpReward: 20,
     sortOrder: 1,
     isActive: true,
   })
+  const [customModalOpen, setCustomModalOpen] = useState(false)
+  const [customModalLabel, setCustomModalLabel] = useState('')
+  const [customModalMode, setCustomModalMode] = useState('type_answer')
+  const [customInlineTopicId, setCustomInlineTopicId] = useState<string | null>(null)
+  const [customInlineLabel, setCustomInlineLabel] = useState('')
+  const [customInlineMode, setCustomInlineMode] = useState('type_answer')
 
   const onNotifyRef = useRef(onNotify)
   const onChangedRef = useRef(onChanged)
@@ -131,7 +136,7 @@ export default function AdminSectionTopicsPanel({
       sectionId,
       title: '',
       subtitle: '',
-      exerciseTypes: ['audio_card', 'multiple_choice'],
+      exerciseTypes: ['word_bank', 'multiple_choice', 'match_pairs'],
       xpReward: 20,
       sortOrder: nextOrder,
       isActive: true,
@@ -148,7 +153,7 @@ export default function AdminSectionTopicsPanel({
       exerciseTypes:
         row.exerciseTypes && row.exerciseTypes.length > 0
           ? row.exerciseTypes
-          : ['audio_card', 'multiple_choice'],
+          : ['word_bank', 'multiple_choice', 'match_pairs'],
       xpReward: row.xpReward,
       sortOrder: row.sortOrder,
       isActive: row.isActive,
@@ -189,11 +194,58 @@ export default function AdminSectionTopicsPanel({
       body: JSON.stringify({ id: row.id, exerciseTypes: next }),
     })
     if (res.ok) {
+      setTopics((prev) => prev.map((t) => (t.id === row.id ? { ...t, exerciseTypes: next } : t)))
       onNotify('Jenis latihan pembahasan diperbarui.')
-      await loadTopics(true)
+      onChangedRef.current?.()
     } else {
       onNotify('Gagal mengubah jenis latihan.', true)
     }
+  }
+
+  const quickAddCustomExercise = async (row: SectionTopicRow) => {
+    const token = buildCustomExerciseToken(customInlineMode, customInlineLabel)
+    if (!token) {
+      onNotify('Nama jenis custom wajib diisi.', true)
+      return
+    }
+    const current =
+      row.exerciseTypes && row.exerciseTypes.length > 0
+        ? row.exerciseTypes
+        : ['word_bank', 'multiple_choice']
+    if (current.some((k) => k.toLowerCase() === token.toLowerCase())) {
+      onNotify('Jenis latihan custom ini sudah ada di pembahasan.', true)
+      return
+    }
+    const next = [...current, token]
+    const res = await fetch('/api/admin/section-topics', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: row.id, exerciseTypes: next }),
+    })
+    if (res.ok) {
+      setTopics((prev) => prev.map((t) => (t.id === row.id ? { ...t, exerciseTypes: next } : t)))
+      setCustomInlineLabel('')
+      setCustomInlineTopicId(null)
+      onNotify(`Jenis custom "${formatExerciseLabel(token)}" ditambahkan.`)
+      onChangedRef.current?.()
+    } else {
+      onNotify('Gagal menambahkan jenis custom.', true)
+    }
+  }
+
+  const addCustomToForm = () => {
+    const token = buildCustomExerciseToken(customModalMode, customModalLabel)
+    if (!token) {
+      onNotify('Nama jenis custom wajib diisi.', true)
+      return
+    }
+    if (form.exerciseTypes.some((k) => k.toLowerCase() === token.toLowerCase())) {
+      onNotify('Jenis custom tersebut sudah ditambahkan.', true)
+      return
+    }
+    setForm((prev) => ({ ...prev, exerciseTypes: [...prev.exerciseTypes, token] }))
+    setCustomModalLabel('')
+    setCustomModalOpen(false)
   }
 
   const saveTopic = async (e: React.FormEvent) => {
@@ -407,9 +459,13 @@ export default function AdminSectionTopicsPanel({
                           {exList.map((key) => (
                             <span
                               key={key}
-                              className="rounded-full bg-white/90 px-2 py-0.5 text-[10px] font-medium text-[#584141]"
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                                isCustomExerciseToken(key)
+                                  ? 'bg-[#004441]/10 text-[#004441]'
+                                  : 'bg-white/90 text-[#584141]'
+                              }`}
                             >
-                              {EXERCISE_LABEL_MAP.get(key) ?? key}
+                              {formatExerciseLabel(key)}
                             </span>
                           ))}
                         </div>
@@ -478,29 +534,87 @@ export default function AdminSectionTopicsPanel({
                 {expanded && (
                   <div className="px-4 pb-4 pt-1 space-y-3">
                     {/* Pilihan Cepat Jenis Latihan */}
-                    <div className="rounded-2xl bg-white/90 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[11px] font-bold text-[#251818]">
-                        Jenis Latihan Aktif:
-                      </span>
-                      <div className="flex flex-wrap gap-1.5">
-                        {TREE_EXERCISE_OPTIONS.map((opt) => {
-                          const active = exList.includes(opt.key)
-                          return (
-                            <button
-                              key={opt.key}
-                              type="button"
-                              onClick={() => quickToggleTopicExercise(topic, opt.key)}
-                              className={`rounded-full px-2.5 py-1 text-[10px] font-semibold transition cursor-pointer ${
-                                active
-                                  ? 'bg-[#7d061d] text-white'
-                                  : 'bg-[#faf3f4] text-[#584141] hover:bg-[#fff0ef]'
-                              }`}
-                            >
-                              {opt.label}
-                            </button>
-                          )
-                        })}
+                    <div className="rounded-2xl bg-white/90 px-3.5 py-2.5 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold text-[#251818]">
+                          Jenis Latihan Aktif:
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {TREE_EXERCISE_OPTIONS.map((opt) => {
+                            const active = exList.includes(opt.key)
+                            return (
+                              <button
+                                key={opt.key}
+                                type="button"
+                                onClick={() => quickToggleTopicExercise(topic, opt.key)}
+                                className={`rounded-full px-2.5 py-1 text-[10px] font-semibold transition cursor-pointer ${
+                                  active
+                                    ? 'bg-[#7d061d] text-white'
+                                    : 'bg-[#faf3f4] text-[#584141] hover:bg-[#fff0ef]'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            )
+                          })}
+                          {exList.filter(isCustomExerciseToken).map((tok) => {
+                            const parsed = parseExerciseToken(tok)
+                            return (
+                              <button
+                                key={tok}
+                                type="button"
+                                title={`Mode: ${formatExerciseLabel(parsed.baseMode)} (klik untuk hapus)`}
+                                onClick={() => quickToggleTopicExercise(topic, tok)}
+                                className="inline-flex items-center gap-1 rounded-full bg-[#004441] px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-[#005e5a] cursor-pointer"
+                              >
+                                <span>{parsed.label}</span>
+                                <X className="w-2.5 h-2.5 opacity-80" />
+                              </button>
+                            )
+                          })}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCustomInlineTopicId((prev) =>
+                                prev === topic.id ? null : topic.id,
+                              )
+                            }
+                            className="inline-flex items-center gap-1 rounded-full border border-[#004441]/30 bg-[#eef7f6] px-2.5 py-1 text-[10px] font-semibold text-[#004441] hover:bg-[#d8eeec] cursor-pointer"
+                          >
+                            <Plus className="w-3 h-3" />
+                            Custom
+                          </button>
+                        </div>
                       </div>
+
+                      {customInlineTopicId === topic.id && (
+                        <div className="rounded-xl bg-[#faf3f4] p-2.5 flex flex-wrap items-center gap-2">
+                          <input
+                            value={customInlineLabel}
+                            onChange={(e) => setCustomInlineLabel(e.target.value)}
+                            placeholder="Nama custom (mis. Dikte Romaji / Dialog)"
+                            className="flex-1 min-w-[160px] rounded-lg bg-white px-2.5 py-1.5 text-xs outline-none border border-[#dfbfbe]/60"
+                          />
+                          <select
+                            value={customInlineMode}
+                            onChange={(e) => setCustomInlineMode(e.target.value)}
+                            className="rounded-lg bg-white px-2.5 py-1.5 text-xs outline-none border border-[#dfbfbe]/60"
+                          >
+                            {CUSTOM_BASE_MODE_OPTIONS.map((m) => (
+                              <option key={m.key} value={m.key}>
+                                Mode: {m.label}
+                              </option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => void quickAddCustomExercise(topic)}
+                            className="rounded-lg bg-[#004441] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#005e5a] cursor-pointer"
+                          >
+                            + Tambah
+                          </button>
+                        </div>
+                      )}
                     </div>
 
                     <div className="rounded-2xl bg-white p-3.5">
@@ -553,10 +667,20 @@ export default function AdminSectionTopicsPanel({
             />
           </div>
 
-          <div className="space-y-1.5">
-            <label className="text-[11px] font-semibold text-[#584141]">
-              Jenis Latihan di Pembahasan Ini
-            </label>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-[11px] font-semibold text-[#584141]">
+                Jenis Latihan di Pembahasan Ini
+              </label>
+              <button
+                type="button"
+                onClick={() => setCustomModalOpen((v) => !v)}
+                className="inline-flex items-center gap-1 rounded-full border border-[#004441]/30 bg-[#eef7f6] px-2.5 py-0.5 text-[10px] font-semibold text-[#004441] hover:bg-[#d8eeec] cursor-pointer"
+              >
+                <Plus className="w-3 h-3" />
+                Jenis Custom
+              </button>
+            </div>
             <div className="flex flex-wrap gap-1.5">
               {TREE_EXERCISE_OPTIONS.map((opt) => {
                 const active = form.exerciseTypes.includes(opt.key)
@@ -575,7 +699,56 @@ export default function AdminSectionTopicsPanel({
                   </button>
                 )
               })}
+              {form.exerciseTypes.filter(isCustomExerciseToken).map((tok) => {
+                const parsed = parseExerciseToken(tok)
+                return (
+                  <button
+                    key={tok}
+                    type="button"
+                    title={`Mode: ${formatExerciseLabel(parsed.baseMode)} (klik untuk hapus)`}
+                    onClick={() => toggleFormExercise(tok)}
+                    className="inline-flex items-center gap-1 rounded-full bg-[#004441] px-3 py-1 text-xs font-semibold text-white hover:bg-[#005e5a] cursor-pointer"
+                  >
+                    <span>{parsed.label}</span>
+                    <X className="w-3 h-3 opacity-80" />
+                  </button>
+                )
+              })}
             </div>
+
+            {customModalOpen && (
+              <div className="rounded-xl bg-[#faf3f4] p-2.5 space-y-2">
+                <p className="text-[11px] font-semibold text-[#004441]">
+                  Tambah Jenis Latihan / Pembahasan Custom
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    value={customModalLabel}
+                    onChange={(e) => setCustomModalLabel(e.target.value)}
+                    placeholder="Nama jenis custom (mis. Dikte Cepat)"
+                    className="flex-1 min-w-[160px] rounded-lg bg-white px-2.5 py-1.5 text-xs outline-none border border-[#dfbfbe]/60"
+                  />
+                  <select
+                    value={customModalMode}
+                    onChange={(e) => setCustomModalMode(e.target.value)}
+                    className="rounded-lg bg-white px-2.5 py-1.5 text-xs outline-none border border-[#dfbfbe]/60"
+                  >
+                    {CUSTOM_BASE_MODE_OPTIONS.map((m) => (
+                      <option key={m.key} value={m.key}>
+                        Mode: {m.label}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={addCustomToForm}
+                    className="rounded-lg bg-[#004441] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#005e5a] cursor-pointer"
+                  >
+                    + Tambah
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-3">

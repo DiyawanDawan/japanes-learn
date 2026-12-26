@@ -1,10 +1,12 @@
 'use client'
 
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
   CheckCircle2,
   Pencil,
+  PenTool,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -12,6 +14,7 @@ import {
   Shield,
   ShieldOff,
   SlidersHorizontal,
+  Star,
   Trash2,
   Unlock,
   XCircle,
@@ -24,6 +27,12 @@ import {
   SCRIPT_META,
   type JapaneseScript,
 } from '@/lib/japaneseScript'
+import {
+  formatProficiencyLevel,
+  getDefaultLevelOptions,
+  resolveLanguageLevelOptions,
+  type LanguageLevelOption,
+} from '@/lib/levelLabels'
 import { useAdminConfirm } from './AdminConfirmDialog'
 import AdminModal from './AdminModal'
 import AdminPagination from './AdminPagination'
@@ -153,25 +162,28 @@ function CharSummaryBadges({
     <div className="flex flex-wrap items-center justify-end gap-1">
       <span
         title="Huruf dikuasai 100%"
-        className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900 tabular-nums"
+        className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900 tabular-nums"
       >
-        ★ {masteredChars.length}
+        <Star className="w-3 h-3 fill-current" />
+        <span>{masteredChars.length}</span>
       </span>
       <span
         title="Huruf sudah ditulis"
-        className="rounded-full bg-[#005e5a]/10 px-2 py-0.5 text-[10px] font-bold text-[#005e5a] tabular-nums"
+        className="inline-flex items-center gap-1 rounded-full bg-[#005e5a]/10 px-2 py-0.5 text-[10px] font-bold text-[#005e5a] tabular-nums"
       >
-        ✎ {writtenChars.length}
+        <PenTool className="w-3 h-3" />
+        <span>{writtenChars.length}</span>
       </span>
       <span
         title="Huruf perlu ulang"
-        className={`rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums ${
+        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums ${
           weakEntries.length > 0
             ? 'bg-rose-100 text-rose-800'
             : 'bg-[#f4e4e7] text-[#6f4e56]'
         }`}
       >
-        ! {weakEntries.length}
+        <AlertTriangle className="w-3 h-3" />
+        <span>{weakEntries.length}</span>
       </span>
     </div>
   )
@@ -1226,7 +1238,9 @@ export function WordsTab({ onNotify, languages = [], selectedLang = 'ja', onSele
   const [categories, setCategories] = useState<string[]>([])
   const [q, setQ] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('')
+  const [levelFilter, setLevelFilter] = useState('')
   const [scriptFilter, setScriptFilter] = useState('')
+  const [langLevels, setLangLevels] = useState<LanguageLevelOption[]>([])
   const [loading, setLoading] = useState(true)
   const [page, setPage] = useState(1)
   const [limit, setLimit] = useState(20)
@@ -1244,17 +1258,25 @@ export function WordsTab({ onNotify, languages = [], selectedLang = 'ja', onSele
     meaningId: '',
     category: 'Umum',
     script: 'hiragana' as JapaneseScript,
+    level: 1,
     order: 1,
   })
+
+  const wordLevelOptions = resolveLanguageLevelOptions(selectedLang, langLevels)
 
   const load = useCallback(async () => {
     setLoading(true)
     const params = new URLSearchParams({ lang: selectedLang, page: String(page), limit: String(limit) })
     if (q.trim()) params.set('q', q.trim())
     if (categoryFilter) params.set('category', categoryFilter)
+    if (levelFilter) params.set('level', levelFilter)
     if (scriptFilter) params.set('script', scriptFilter)
-    const res = await fetch(`/api/admin/hiragana-words?${params.toString()}`)
+    const [res, lvRes] = await Promise.all([
+      fetch(`/api/admin/hiragana-words?${params.toString()}`),
+      fetch(`/api/admin/language-levels?lang=${encodeURIComponent(selectedLang)}`).then((r) => r.json()).catch(() => null),
+    ])
     const json = await res.json()
+    if (lvRes?.ok && Array.isArray(lvRes.data)) setLangLevels(lvRes.data)
     if (json.ok) {
       setRows(json.data ?? [])
       setCategories(json.categories ?? [])
@@ -1262,7 +1284,7 @@ export function WordsTab({ onNotify, languages = [], selectedLang = 'ja', onSele
       setTotalPages(json.totalPages ?? 1)
     } else onNotify(json.message || 'Gagal memuat kosakata.', true)
     setLoading(false)
-  }, [page, limit, q, categoryFilter, scriptFilter, onNotify, selectedLang])
+  }, [page, limit, q, categoryFilter, levelFilter, scriptFilter, onNotify, selectedLang])
 
   useEffect(() => {
     load()
@@ -1285,6 +1307,7 @@ export function WordsTab({ onNotify, languages = [], selectedLang = 'ja', onSele
       meaningId: '',
       category: categoryFilter || categoryOptions[0] || 'Umum',
       script: (scriptFilter as JapaneseScript) || 'hiragana',
+      level: levelFilter ? Number(levelFilter) || 1 : 1,
       order: total + 1,
     })
   }
@@ -1301,6 +1324,7 @@ export function WordsTab({ onNotify, languages = [], selectedLang = 'ja', onSele
       meaningId: '',
       category: categoryFilter || categoryOptions[0] || 'Umum',
       script: (scriptFilter as JapaneseScript) || 'hiragana',
+      level: levelFilter ? Number(levelFilter) || 1 : 1,
       order: total + 1,
     })
     setModalOpen(true)
@@ -1380,6 +1404,21 @@ export function WordsTab({ onNotify, languages = [], selectedLang = 'ja', onSele
             ))}
           </select>
         )}
+        <select
+          value={levelFilter}
+          onChange={(e) => {
+            setLevelFilter(e.target.value)
+            setPage(1)
+          }}
+          className="rounded-xl border border-[#e7cdd2] bg-white px-3 py-2 text-sm text-[#2b171b]"
+        >
+          <option value="">Semua Level</option>
+          {wordLevelOptions.map((lv) => (
+            <option key={lv.sortOrder} value={String(lv.sortOrder)}>
+              {lv.code}
+            </option>
+          ))}
+        </select>
         <select
           value={categoryFilter}
           onChange={(e) => {
@@ -1540,6 +1579,20 @@ export function WordsTab({ onNotify, languages = [], selectedLang = 'ja', onSele
             </div>
           )}
           <div>
+            <label className="text-[11px] font-semibold text-[#6f4e56]">Level Bahasa</label>
+            <select
+              value={form.level}
+              onChange={(e) => setForm({ ...form, level: Number(e.target.value) || 1 })}
+              className={inputCls}
+            >
+              {wordLevelOptions.map((lv) => (
+                <option key={lv.sortOrder} value={lv.sortOrder}>
+                  {lv.code} {lv.name ? `— ${lv.name}` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
             <label className="text-[11px] font-semibold text-[#6f4e56]">Urutan</label>
             <input
               type="number"
@@ -1570,30 +1623,32 @@ export function WordsTab({ onNotify, languages = [], selectedLang = 'ja', onSele
               <th className="px-4 py-3">Arti</th>
               <th className="px-4 py-3">{selectedLang === 'ja' ? 'Aksara' : 'Jenis Kata'}</th>
               <th className="px-4 py-3">Kategori</th>
+              <th className="px-4 py-3">Level</th>
               <th className="px-4 py-3 text-right">Aksi</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#f5e6e9]">
             {loading ? (
               <tr>
-                <td colSpan={7} className="px-4 py-4">
+                <td colSpan={8} className="px-4 py-4">
                   <JapanLoading message="Memuat daftar kosakata..." />
                 </td>
               </tr>
             ) : rows.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-10 text-center space-y-2">
+                <td colSpan={8} className="px-4 py-10 text-center space-y-2">
                   <p className="text-xs font-semibold text-[#6f4e56]">
-                    {q.trim() || categoryFilter || scriptFilter
+                    {q.trim() || categoryFilter || levelFilter || scriptFilter
                       ? 'Tidak ada kosakata yang cocok dengan filter.'
                       : 'Belum ada data kosakata untuk bahasa ini.'}
                   </p>
-                  {(q.trim() || categoryFilter || scriptFilter) && (
+                  {(q.trim() || categoryFilter || levelFilter || scriptFilter) && (
                     <button
                       type="button"
                       onClick={() => {
                         setQ('')
                         setCategoryFilter('')
+                        setLevelFilter('')
                         setScriptFilter('')
                         setPage(1)
                       }}
@@ -1628,6 +1683,11 @@ export function WordsTab({ onNotify, languages = [], selectedLang = 'ja', onSele
                     </span>
                   </td>
                   <td className="px-4 py-2.5">
+                    <span className="rounded-full bg-[#e6f3f2] text-[#004441] px-2 py-0.5 text-[11px] font-bold">
+                      {formatProficiencyLevel(r.level ?? 1, selectedLang, langLevels)}
+                    </span>
+                  </td>
+                  <td className="px-4 py-2.5">
                     <div className="flex justify-end gap-1.5">
                       <button
                         type="button"
@@ -1643,6 +1703,7 @@ export function WordsTab({ onNotify, languages = [], selectedLang = 'ja', onSele
                             meaningId: r.meaningId,
                             category: r.category,
                             script: r.script || 'hiragana',
+                            level: r.level ?? 1,
                             order: r.order,
                           })
                           setModalOpen(true)
@@ -2256,6 +2317,7 @@ export function SentencesTab({ onNotify, languages = [], selectedLang = 'ja', on
   const [q, setQ] = useState('')
   const [levelFilter, setLevelFilter] = useState('')
   const [scriptFilter, setScriptFilter] = useState('')
+  const [langLevels, setLangLevels] = useState<LanguageLevelOption[]>([])
   const [loading, setLoading] = useState(true)
   const [page, setPage] = useState(1)
   const [limit, setLimit] = useState(20)
@@ -2273,14 +2335,23 @@ export function SentencesTab({ onNotify, languages = [], selectedLang = 'ja', on
     order: 1,
   })
 
+  const sentenceLevelOptions =
+    langLevels.length > 0
+      ? resolveLanguageLevelOptions(selectedLang, langLevels)
+      : getDefaultLevelOptions(selectedLang)
+
   const load = useCallback(async () => {
     setLoading(true)
     const params = new URLSearchParams({ lang: selectedLang, page: String(page), limit: String(limit) })
     if (q.trim()) params.set('q', q.trim())
     if (levelFilter) params.set('level', levelFilter)
     if (scriptFilter) params.set('script', scriptFilter)
-    const res = await fetch(`/api/admin/sentences?${params.toString()}`)
+    const [res, lvRes] = await Promise.all([
+      fetch(`/api/admin/sentences?${params.toString()}`),
+      fetch(`/api/admin/language-levels?lang=${encodeURIComponent(selectedLang)}`).then((r) => r.json()).catch(() => null),
+    ])
     const json = await res.json()
+    if (lvRes?.ok && Array.isArray(lvRes.data)) setLangLevels(lvRes.data)
     if (json.ok) {
       setRows(json.data ?? [])
       setTotal(json.total ?? (json.data?.length ?? 0))
@@ -2371,10 +2442,11 @@ export function SentencesTab({ onNotify, languages = [], selectedLang = 'ja', on
           className="rounded-xl border border-[#e7cdd2] bg-white px-3 py-2 text-sm text-[#2b171b]"
         >
           <option value="">Semua Level</option>
-          <option value="1">Level 1</option>
-          <option value="2">Level 2</option>
-          <option value="3">Level 3</option>
-          <option value="4">Level 4</option>
+          {sentenceLevelOptions.map((lv) => (
+            <option key={lv.sortOrder} value={String(lv.sortOrder)}>
+              {lv.code}
+            </option>
+          ))}
         </select>
         <button
           type="button"
@@ -2482,15 +2554,18 @@ export function SentencesTab({ onNotify, languages = [], selectedLang = 'ja', on
             />
           </div>
           <div>
-            <label className="text-[11px] font-semibold text-[#6f4e56]">Level</label>
-            <input
-              type="number"
-              min={1}
-              max={4}
+            <label className="text-[11px] font-semibold text-[#6f4e56]">Level Bahasa</label>
+            <select
               value={form.level}
-              onChange={(e) => setForm({ ...form, level: Number(e.target.value) })}
+              onChange={(e) => setForm({ ...form, level: Number(e.target.value) || 1 })}
               className={inputCls}
-            />
+            >
+              {sentenceLevelOptions.map((lv) => (
+                <option key={lv.sortOrder} value={lv.sortOrder}>
+                  {lv.code} {lv.name ? `— ${lv.name}` : ''}
+                </option>
+              ))}
+            </select>
           </div>
           <div>
             <label className="text-[11px] font-semibold text-[#6f4e56]">Urutan</label>
@@ -2559,7 +2634,9 @@ export function SentencesTab({ onNotify, languages = [], selectedLang = 'ja', on
             ) : (
               rows.map((r) => (
                 <tr key={r.id} className="hover:bg-[#fdf8f9]">
-                  <td className="px-4 py-2.5 font-bold tabular-nums text-[#9e2431]">Lv.{r.level}</td>
+                  <td className="px-4 py-2.5 font-bold tabular-nums text-[#9e2431]">
+                    {formatProficiencyLevel(r.level, selectedLang, langLevels)}
+                  </td>
                   <td className="px-4 py-2.5 font-jp-serif text-sm font-bold">{r.sentence}</td>
                   <td className="px-4 py-2.5 text-[#6f4e56]">
                     {selectedLang === 'ja' ? r.romaji : r.phonetic || '—'}

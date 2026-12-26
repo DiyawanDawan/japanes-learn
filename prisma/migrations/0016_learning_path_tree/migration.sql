@@ -145,7 +145,7 @@ SELECT
   item."languageId",
   item."title",
   NULLIF(item."subtitle", ''),
-  ARRAY['audio_card', 'multiple_choice', 'word_bank']::TEXT[],
+  ARRAY['word_bank', 'multiple_choice', 'match_pairs']::TEXT[],
   item."xpReward",
   1,
   item."isActive",

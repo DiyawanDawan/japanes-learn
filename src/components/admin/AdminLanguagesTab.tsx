@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, CheckCircle2, Eye, EyeOff, Globe, Pencil, Plus, Tra
 import { useCallback, useEffect, useState } from 'react'
 import AdminModal from './AdminModal'
 import JapanLoading from './JapanLoading'
+import LanguageFlagIcon from './LanguageFlagIcon'
 import type { LanguageRow } from './types'
 
 const inputCls =
@@ -295,8 +296,20 @@ export default function AdminLanguagesTab({
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#f9eaed] text-2xl">
-                  {lang.flagEmoji}
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#f9eaed]">
+                  {lang.iconUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={lang.iconUrl}
+                      alt={lang.name}
+                      className="h-7 w-7 rounded object-cover"
+                    />
+                  ) : (
+                    <LanguageFlagIcon
+                      code={lang.code}
+                      className="w-8 h-5.5 rounded-[3px] shadow-xs"
+                    />
+                  )}
                 </div>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
@@ -439,9 +452,10 @@ export default function AdminLanguagesTab({
                         ...preset,
                       }))
                     }
-                    className="rounded-full border border-[#dfbfbe] bg-[#fff0ef] px-3 py-1 text-xs font-semibold text-[#2b171b] hover:bg-[#ffe9e8] cursor-pointer"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#dfbfbe] bg-[#fff0ef] px-3 py-1 text-xs font-semibold text-[#2b171b] hover:bg-[#ffe9e8] cursor-pointer"
                   >
-                    {preset.flagEmoji} {preset.name}
+                    <LanguageFlagIcon code={preset.code} className="w-4 h-3 rounded-[2px] shrink-0" />
+                    <span>{preset.name}</span>
                   </button>
                 ))}
               </div>
@@ -461,14 +475,17 @@ export default function AdminLanguagesTab({
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-bold text-[#6f4e56]">Emoji Bendera</label>
-              <input
-                required
-                placeholder="🇺🇸"
-                value={form.flagEmoji}
-                onChange={(e) => setForm((f) => ({ ...f, flagEmoji: e.target.value }))}
-                className={inputCls}
-              />
+              <label className="mb-1 block text-xs font-bold text-[#6f4e56]">Kode Bendera / Fallback</label>
+              <div className="flex items-center gap-2">
+                <LanguageFlagIcon code={form.code} className="w-7 h-5 rounded-[3px] shrink-0" />
+                <input
+                  required
+                  placeholder="en / ja"
+                  value={form.flagEmoji}
+                  onChange={(e) => setForm((f) => ({ ...f, flagEmoji: e.target.value }))}
+                  className={inputCls}
+                />
+              </div>
             </div>
           </div>
 

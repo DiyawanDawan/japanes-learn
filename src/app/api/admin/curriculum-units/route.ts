@@ -337,6 +337,55 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ ok: true, data: updated, movedToLevel: destLevel })
     }
 
+    if (body.action === 'reorderUnits' && Array.isArray(body.orderedIds)) {
+      const orderedIds = Array.from(
+        new Set(
+          body.orderedIds
+            .map((v) => String(v || '').trim())
+            .filter(Boolean),
+        ),
+      )
+      if (orderedIds.length === 0) {
+        return NextResponse.json({ ok: false, message: 'Daftar ID unit kosong.' }, { status: 400 })
+      }
+      const existing = await prisma.curriculumUnit.findMany({
+        where: { id: { in: orderedIds } },
+        select: { id: true, title: true, languageId: true, levelId: true },
+      })
+      if (existing.length !== orderedIds.length) {
+        return NextResponse.json({ ok: false, message: 'Sebagian unit tidak ditemukan.' }, { status: 404 })
+      }
+      const first = existing[0]
+      if (existing.some((u) => u.languageId !== first.languageId || u.levelId !== first.levelId)) {
+        return NextResponse.json(
+          { ok: false, message: 'Semua unit yang diurutkan harus berada pada level yang sama.' },
+          { status: 400 },
+        )
+      }
+      const byId = new Map<string, (typeof existing)[number]>(
+        existing.map((u) => [u.id, u]),
+      )
+      await prisma.$transaction(
+        orderedIds.map((uid, idx) => {
+          const row = byId.get(uid)
+          const nextNum = idx + 1
+          const nextTitle =
+            row && /^Unit\s*\d+\s*:\s*/i.test(row.title.trim())
+              ? `Unit ${nextNum}: ${row.title.trim().replace(/^Unit\s*\d+\s*:\s*/i, '')}`
+              : row?.title
+          return prisma.curriculumUnit.update({
+            where: { id: uid },
+            data: {
+              sortOrder: nextNum,
+              unitNumber: nextNum,
+              ...(nextTitle ? { title: nextTitle } : {}),
+            },
+          })
+        }),
+      )
+      return NextResponse.json({ ok: true })
+    }
+
     const updated = await prisma.curriculumUnit.update({
       where: { id },
       data: {

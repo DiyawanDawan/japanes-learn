@@ -93,14 +93,14 @@ INSERT INTO "section_topics" (
 )
 VALUES
   -- Unit 1 -> Bagian 1 (3)
-  ('top-en-a1-u1-1-1', 'sec-en-a1-u1-1', 'lang-en', 'Sapaan Waktu',                    'Pagi, siang, sore, dan malam',        ARRAY['audio_card', 'multiple_choice', 'word_bank']::TEXT[], 20, 1, true, CURRENT_TIMESTAMP),
-  ('top-en-a1-u1-1-2', 'sec-en-a1-u1-1', 'lang-en', 'Sapaan Umum & Kabar',             'Menyapa dan menanyakan kabar',        ARRAY['word_bank', 'multiple_choice']::TEXT[],                20, 2, true, CURRENT_TIMESTAMP),
+  ('top-en-a1-u1-1-1', 'sec-en-a1-u1-1', 'lang-en', 'Sapaan Waktu',                    'Pagi, siang, sore, dan malam',        ARRAY['audio_card', 'match_pairs', 'multiple_choice', 'word_bank']::TEXT[], 20, 1, true, CURRENT_TIMESTAMP),
+  ('top-en-a1-u1-1-2', 'sec-en-a1-u1-1', 'lang-en', 'Sapaan Umum & Kabar',             'Menyapa dan menanyakan kabar',        ARRAY['match_pairs', 'word_bank', 'multiple_choice']::TEXT[],               20, 2, true, CURRENT_TIMESTAMP),
   ('top-en-a1-u1-1-3', 'sec-en-a1-u1-1', 'lang-en', 'Salam Berpisah & Sopan Santun',   'Berpisah, terima kasih, dan maaf',    ARRAY['listening', 'word_bank']::TEXT[],                      20, 3, true, CURRENT_TIMESTAMP),
   -- Unit 1 -> Bagian 2 (2)
   ('top-en-a1-u1-2-1', 'sec-en-a1-u1-2', 'lang-en', 'Perkenalan Formal / Sopan',       'Situasi resmi dan profesional',       ARRAY['word_bank', 'multiple_choice']::TEXT[],                20, 1, true, CURRENT_TIMESTAMP),
   ('top-en-a1-u1-2-2', 'sec-en-a1-u1-2', 'lang-en', 'Perkenalan Santai (Ke Teman)',    'Perkenalan akrab sehari-hari',        ARRAY['word_bank', 'listening']::TEXT[],                      20, 2, true, CURRENT_TIMESTAMP),
   -- Unit 1 -> Bagian 3 (3)
-  ('top-en-a1-u1-3-1', 'sec-en-a1-u1-3', 'lang-en', 'Asal Negara & Kota',              'Menyebut asal dan tempat tinggal',    ARRAY['word_bank', 'multiple_choice']::TEXT[],                20, 1, true, CURRENT_TIMESTAMP),
+  ('top-en-a1-u1-3-1', 'sec-en-a1-u1-3', 'lang-en', 'Asal Negara & Kota',              'Menyebut asal dan tempat tinggal',    ARRAY['fill_blank', 'word_bank', 'multiple_choice']::TEXT[],              20, 1, true, CURRENT_TIMESTAMP),
   ('top-en-a1-u1-3-2', 'sec-en-a1-u1-3', 'lang-en', 'Pekerjaan & Status',              'Menjelaskan profesi atau pelajar',    ARRAY['multiple_choice', 'word_bank']::TEXT[],                20, 2, true, CURRENT_TIMESTAMP),
   ('top-en-a1-u1-3-3', 'sec-en-a1-u1-3', 'lang-en', 'Hobi & Kesukaan',                 'Membicarakan minat dan hobi',         ARRAY['word_bank', 'listening']::TEXT[],                      20, 3, true, CURRENT_TIMESTAMP),
   -- Unit 1 -> Bagian 4 (2)
@@ -108,7 +108,7 @@ VALUES
   ('top-en-a1-u1-4-2', 'sec-en-a1-u1-4', 'lang-en', 'Kosakata Tambahan',               'Review kosakata penting Unit 1',      ARRAY['review_quiz']::TEXT[],                                 30, 2, true, CURRENT_TIMESTAMP),
 
   -- Unit 2 -> Bagian 1 (2)
-  ('top-en-a1-u2-1-1', 'sec-en-a1-u2-1', 'lang-en', 'Angka 1–10',                      'Mengenal angka dasar satu-sepuluh',   ARRAY['audio_card', 'multiple_choice']::TEXT[],               20, 1, true, CURRENT_TIMESTAMP),
+  ('top-en-a1-u2-1-1', 'sec-en-a1-u2-1', 'lang-en', 'Angka 1–10',                      'Mengenal angka dasar satu-sepuluh',   ARRAY['audio_card', 'match_pairs', 'multiple_choice']::TEXT[],              20, 1, true, CURRENT_TIMESTAMP),
   ('top-en-a1-u2-1-2', 'sec-en-a1-u2-1', 'lang-en', 'Angka Puluhan & Belasan',         '11–13, puluhan, hingga 100',          ARRAY['listening', 'word_bank']::TEXT[],                      20, 2, true, CURRENT_TIMESTAMP),
   -- Unit 2 -> Bagian 2 (2)
   ('top-en-a1-u2-2-1', 'sec-en-a1-u2-2', 'lang-en', 'Jam Bulat & Setengah',            'o''clock dan half past',              ARRAY['listening', 'multiple_choice']::TEXT[],                20, 1, true, CURRENT_TIMESTAMP),
@@ -118,11 +118,11 @@ VALUES
   ('top-en-a1-u2-3-2', 'sec-en-a1-u2-3', 'lang-en', 'Dialog Menanyakan Jadwal',        'Percakapan jadwal rapat & review',    ARRAY['listening', 'review_quiz']::TEXT[],                    30, 2, true, CURRENT_TIMESTAMP),
 
   -- Unit 3 -> Bagian 1 (2)
-  ('top-en-a1-u3-1-1', 'sec-en-a1-u3-1', 'lang-en', 'Rutinitas Pagi',                  'Aktivitas dari bangun sampai sarapan',ARRAY['audio_card', 'multiple_choice']::TEXT[],               20, 1, true, CURRENT_TIMESTAMP),
+  ('top-en-a1-u3-1-1', 'sec-en-a1-u3-1', 'lang-en', 'Rutinitas Pagi',                  'Aktivitas dari bangun sampai sarapan',ARRAY['audio_card', 'match_pairs', 'multiple_choice']::TEXT[],              20, 1, true, CURRENT_TIMESTAMP),
   ('top-en-a1-u3-1-2', 'sec-en-a1-u3-1', 'lang-en', 'Rutinitas Sore & Malam',          'Pulang, makan malam, hingga tidur',   ARRAY['word_bank', 'listening']::TEXT[],                      20, 2, true, CURRENT_TIMESTAMP),
   -- Unit 3 -> Bagian 2 (2)
-  ('top-en-a1-u3-2-1', 'sec-en-a1-u3-2', 'lang-en', 'Kalimat Positif (Simple Present)', 'Pola kebiasaan sehari-hari',          ARRAY['word_bank', 'multiple_choice']::TEXT[],                20, 1, true, CURRENT_TIMESTAMP),
-  ('top-en-a1-u3-2-2', 'sec-en-a1-u3-2', 'lang-en', 'Kalimat Tanya & Negatif',         'Pola Do/Does dan don''t',             ARRAY['word_bank', 'listening']::TEXT[],                      20, 2, true, CURRENT_TIMESTAMP),
+  ('top-en-a1-u3-2-1', 'sec-en-a1-u3-2', 'lang-en', 'Kalimat Positif (Simple Present)', 'Pola kebiasaan sehari-hari',          ARRAY['fill_blank', 'word_bank', 'multiple_choice']::TEXT[],              20, 1, true, CURRENT_TIMESTAMP),
+  ('top-en-a1-u3-2-2', 'sec-en-a1-u3-2', 'lang-en', 'Kalimat Tanya & Negatif',         'Pola Do/Does dan don''t',             ARRAY['fill_blank', 'word_bank', 'listening']::TEXT[],                    20, 2, true, CURRENT_TIMESTAMP),
   -- Unit 3 -> Bagian 3 (2)
   ('top-en-a1-u3-3-1', 'sec-en-a1-u3-3', 'lang-en', 'Cerita Singkat "My Day"',         'Membaca & mendengar alur seharian',   ARRAY['listening', 'word_bank']::TEXT[],                      25, 1, true, CURRENT_TIMESTAMP),
   ('top-en-a1-u3-3-2', 'sec-en-a1-u3-3', 'lang-en', 'Review Gabungan (Boss Fight)',    'Kata keterangan frekuensi & kuis',    ARRAY['review_quiz']::TEXT[],                                 35, 2, true, CURRENT_TIMESTAMP)

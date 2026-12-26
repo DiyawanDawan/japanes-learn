@@ -9,6 +9,7 @@ import AdminMaterialItemsPanel from '@/components/admin/AdminMaterialItemsPanel'
 import AdminShell from '@/components/admin/AdminShell'
 import JapanLoading from '@/components/admin/JapanLoading'
 import { SCRIPT_META, type JapaneseScript } from '@/lib/japaneseScript'
+import { formatProficiencyLevel } from '@/lib/levelLabels'
 
 type ContentTypeKey = 'chars' | 'words' | 'sentences' | 'meaning' | 'arrange'
 
@@ -962,7 +963,10 @@ export default function AdminItemDetailPage() {
                                   : 'bg-white border border-[#ddd6fe] text-[#6d28d9]'
                               }`}
                             >
-                              Level {lv}
+                              {formatProficiencyLevel(
+                                lv,
+                                (item?.languageId || 'lang-ja').replace(/^lang-/, ''),
+                              )}
                             </button>
                           )
                         })}
@@ -1165,7 +1169,10 @@ export default function AdminItemDetailPage() {
                                   </span>
                                 )}
                                 <span className="rounded-full bg-[#6d28d9]/10 px-2 py-0.5 text-[10px] font-bold text-[#6d28d9]">
-                                  Lv.{s.level}
+                                  {formatProficiencyLevel(
+                                    s.level,
+                                    (item?.languageId || 'lang-ja').replace(/^lang-/, ''),
+                                  )}
                                 </span>
                               </div>
                             </div>

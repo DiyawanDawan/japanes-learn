@@ -42,12 +42,25 @@ const EXERCISE_TYPE_OPTIONS: Array<{ key: string; label: string }> = [
   { key: 'type_answer', label: 'Ketik Jawaban' },
 ]
 
+const DEFAULT_MATERIAL_EXERCISES = [
+  'learn',
+  'meaning',
+  'match',
+  'arrange',
+  'listen',
+  'fill_blank',
+  'type_answer',
+]
+
+const EMPTY_STRING_LIST: string[] = []
+const EMPTY_MATERIAL_OPTIONS: MaterialOption[] = []
+
 export default function AdminMaterialItemsPanel({
   materialId,
   materialTitle,
   languageCode,
-  initialContentTypes = [],
-  availableMaterials = [],
+  initialContentTypes = EMPTY_STRING_LIST,
+  availableMaterials = EMPTY_MATERIAL_OPTIONS,
   onNotify,
   onChanged,
 }: {
@@ -65,26 +78,22 @@ export default function AdminMaterialItemsPanel({
   const [loading, setLoading] = useState(true)
   const [items, setItems] = useState<MaterialItemRow[]>([])
   const [saving, setSaving] = useState(false)
+  const contentTypesKey = initialContentTypes.join('|')
   const [exerciseTypes, setExerciseTypes] = useState<string[]>(() => {
     const valid = initialContentTypes.filter((k) =>
       EXERCISE_TYPE_OPTIONS.some((opt) => opt.key === k),
     )
-    return valid.length > 0
-      ? valid
-      : ['learn', 'meaning', 'match', 'arrange', 'listen', 'fill_blank', 'type_answer']
+    return valid.length > 0 ? valid : DEFAULT_MATERIAL_EXERCISES
   })
   const [savingExercises, setSavingExercises] = useState(false)
 
   useEffect(() => {
-    const valid = initialContentTypes.filter((k) =>
+    const raw = contentTypesKey ? contentTypesKey.split('|') : EMPTY_STRING_LIST
+    const valid = raw.filter((k) =>
       EXERCISE_TYPE_OPTIONS.some((opt) => opt.key === k),
     )
-    setExerciseTypes(
-      valid.length > 0
-        ? valid
-        : ['learn', 'meaning', 'match', 'arrange', 'listen', 'fill_blank', 'type_answer'],
-    )
-  }, [materialId, initialContentTypes])
+    setExerciseTypes(valid.length > 0 ? valid : DEFAULT_MATERIAL_EXERCISES)
+  }, [materialId, contentTypesKey])
 
   const toggleExerciseType = (key: string) => {
     setExerciseTypes((prev) => {

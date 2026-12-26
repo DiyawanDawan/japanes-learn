@@ -15,6 +15,10 @@ export async function GET(request: Request) {
     const group = searchParams.get('group')?.trim() || ''
     const script = searchParams.get('script')?.trim().toLowerCase() || ''
     const kind = searchParams.get('kind')?.trim() || '' // all | basic | dakuten
+    const levelParam = searchParams.get('level')?.trim() || ''
+    const maxLevelParam = searchParams.get('maxLevel')?.trim() || ''
+    const levelNum = levelParam ? Number(levelParam) : 0
+    const maxLevelNum = maxLevelParam ? Number(maxLevelParam) : 0
     const limit = Math.min(100, Math.max(5, Math.round(Number(searchParams.get('limit')) || 20)))
     const page = Math.max(1, Math.round(Number(searchParams.get('page')) || 1))
     const skip = (page - 1) * limit
@@ -23,6 +27,8 @@ export async function GET(request: Request) {
       languageId: language.id,
       ...(group ? { group } : {}),
       ...(isJapaneseScript(script) ? { script } : {}),
+      ...(levelNum >= 1 ? { level: levelNum } : {}),
+      ...(maxLevelNum >= 1 && levelNum < 1 ? { level: { lte: maxLevelNum } } : {}),
       ...(kind === 'basic'
         ? { isDakuten: false }
         : kind === 'dakuten'
@@ -91,6 +97,7 @@ export async function POST(request: Request) {
     const isDakuten = Boolean(body.isDakuten)
     const mnemonic =
       typeof body.mnemonic === 'string' && body.mnemonic.trim() ? body.mnemonic.trim() : null
+    const level = Math.max(1, Math.min(6, Math.round(Number(body.level) || 1)))
     const order = Math.max(1, Math.round(Number(body.order) || 1))
 
     if (!char || !romaji || !group) {
@@ -101,7 +108,7 @@ export async function POST(request: Request) {
     }
 
     const created = await prisma.hiraganaChar.create({
-      data: { languageId: language.id, char, romaji, phonetic, group, script, isDakuten, mnemonic, order },
+      data: { languageId: language.id, char, romaji, phonetic, group, script, isDakuten, mnemonic, level, order },
     })
     return NextResponse.json({ ok: true, data: created }, { status: 201 })
   } catch (error: unknown) {

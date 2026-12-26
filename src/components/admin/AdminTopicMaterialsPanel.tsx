@@ -13,6 +13,7 @@ import {
   Trash2,
   Volume2,
 } from 'lucide-react'
+import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAdminConfirm } from './AdminConfirmDialog'
 import AdminModal from './AdminModal'
@@ -103,23 +104,6 @@ export default function AdminTopicMaterialsPanel({
   useEffect(() => {
     loadMaterials(false)
   }, [loadMaterials])
-
-  const openCreate = () => {
-    const nextOrder = materials.reduce((m, it) => Math.max(m, it.sortOrder), 0) + 1
-    setEditingId(null)
-    setForm({
-      topicId,
-      expression: '',
-      reading: '',
-      meaning: '',
-      exampleNote: '',
-      audioUrl: '',
-      audioText: '',
-      sortOrder: nextOrder,
-      isActive: true,
-    })
-    setModalOpen(true)
-  }
 
   const openEdit = (row: TopicMaterialRow) => {
     setEditingId(row.id)
@@ -258,10 +242,10 @@ export default function AdminTopicMaterialsPanel({
             </span>
           </div>
         </div>
-        <button type="button" onClick={openCreate} className={btnSoft}>
+        <Link href={`/admin/topics/${encodeURIComponent(topicId)}`} className={btnSoft}>
           <Plus className="w-3 h-3" />
           Tambah Materi
-        </button>
+        </Link>
       </div>
 
       {loading ? (
@@ -274,10 +258,10 @@ export default function AdminTopicMaterialsPanel({
           <p className="text-[11px] text-[#584141]">
             Tambahkan ungkapan, kosakata, atau kalimat contoh secara berurutan.
           </p>
-          <button type="button" onClick={openCreate} className={btnSoft}>
+          <Link href={`/admin/topics/${encodeURIComponent(topicId)}`} className={btnSoft}>
             <Plus className="w-3 h-3" />
             Tambah Materi Pertama
-          </button>
+          </Link>
         </div>
       ) : (
         <div className="rounded-2xl bg-[#faf3f4]/70 divide-y divide-[#efe2e4] overflow-hidden">

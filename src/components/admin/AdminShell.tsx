@@ -1,6 +1,7 @@
 'use client'
 
 import {
+  ArrowLeft,
   Bell,
   Check,
   ChevronDown,
@@ -17,6 +18,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { TAB_GROUPS, TAB_ITEMS } from './adminNav'
+import LanguageFlagIcon from './LanguageFlagIcon'
 import type { AdminTab, LanguageRow } from './types'
 
 interface AdminNotificationItem {
@@ -37,6 +39,8 @@ interface AdminShellProps {
   selectedLang?: string
   onSelectLang?: (code: string) => void
   headerActions?: React.ReactNode
+  backHref?: string
+  backLabel?: string
   hidePageHeader?: boolean
   onSelectTab?: (tab: AdminTab) => void
   onLogout?: () => void
@@ -52,6 +56,8 @@ export default function AdminShell({
   selectedLang = 'ja',
   onSelectLang,
   headerActions,
+  backHref,
+  backLabel = 'Kembali',
   hidePageHeader = false,
   onSelectTab,
   onLogout,
@@ -249,7 +255,24 @@ export default function AdminShell({
                     : 'text-[#584141] hover:text-[#7d061d] transition'
                 }
               >
-                1. Susun Kurikulum &amp; Materi
+                1. Kurikulum
+              </Link>
+              <span className="text-[#8c7170]">→</span>
+              <Link
+                href="/admin?tab=units"
+                onClick={(e) => {
+                  if (onSelectTab) {
+                    e.preventDefault()
+                    onSelectTab('units')
+                  }
+                }}
+                className={
+                  activeTab === 'units'
+                    ? 'text-[#7d061d] font-bold'
+                    : 'text-[#584141] hover:text-[#7d061d] transition'
+                }
+              >
+                2. Materi Belajar
               </Link>
               <span className="text-[#8c7170]">→</span>
               <Link
@@ -266,7 +289,7 @@ export default function AdminShell({
                     : 'text-[#584141] hover:text-[#004441] transition'
                 }
               >
-                2. Hubungkan ke Arena
+                3. Arena Game
               </Link>
             </div>
 
@@ -360,8 +383,8 @@ export default function AdminShell({
                   {displayName}
                 </span>
                 {languages.length > 0 && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-white border border-[#e7cdd2] px-2 py-0.5 text-[10px] font-bold text-[#9e2431]">
-                    <span>{languages.find((l) => l.code === selectedLang)?.flagEmoji ?? '🌐'}</span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#e7cdd2] px-2 py-0.5 text-[10px] font-bold text-[#9e2431]">
+                    <LanguageFlagIcon code={selectedLang} className="w-4 h-3 rounded-[2px] shrink-0" />
                     <span>{selectedLang.toUpperCase()}</span>
                   </span>
                 )}
@@ -404,8 +427,8 @@ export default function AdminShell({
                                   : 'text-[#2b171b] hover:bg-[#f9eaed]'
                               }`}
                             >
-                              <span className="flex items-center gap-1.5 truncate">
-                                <span>{lang.flagEmoji}</span>
+                              <span className="flex items-center gap-2 truncate">
+                                <LanguageFlagIcon code={lang.code} className="w-4 h-3 rounded-[2px] shrink-0" />
                                 <span className="truncate">{lang.name}</span>
                               </span>
                               {active && <Check className="w-3.5 h-3.5 shrink-0" />}
@@ -522,9 +545,21 @@ export default function AdminShell({
         <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-6 space-y-6 transition-all duration-300">
           {!hidePageHeader && (
             <div className="flex flex-wrap items-start justify-between gap-3 max-w-6xl">
-              <div className="min-w-0">
-                <h1 className="text-[22px] font-bold tracking-tight text-[#251818] truncate">{title}</h1>
-                {subtitle ? <p className="mt-0.5 text-sm text-[#584141]">{subtitle}</p> : null}
+              <div className="flex items-start gap-3 min-w-0">
+                {backHref ? (
+                  <Link
+                    href={backHref}
+                    title={backLabel}
+                    aria-label={backLabel}
+                    className="mt-0.5 inline-flex items-center justify-center w-9 h-9 rounded-full bg-white border border-[#dfbfbe]/60 text-[#251818] hover:bg-[#fff0ef] hover:text-[#7d061d] transition shrink-0 shadow-xs"
+                  >
+                    <ArrowLeft className="w-4 h-4" />
+                  </Link>
+                ) : null}
+                <div className="min-w-0">
+                  <h1 className="text-[22px] font-bold tracking-tight text-[#251818] truncate">{title}</h1>
+                  {subtitle ? <p className="mt-0.5 text-sm text-[#584141]">{subtitle}</p> : null}
+                </div>
               </div>
               {headerActions ? <div className="flex flex-wrap items-center gap-2">{headerActions}</div> : null}
             </div>

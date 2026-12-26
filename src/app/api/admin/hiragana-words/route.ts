@@ -27,6 +27,10 @@ export async function GET(request: Request) {
     const q = searchParams.get('q')?.trim() || ''
     const category = searchParams.get('category')?.trim() || ''
     const script = searchParams.get('script')?.trim().toLowerCase() || ''
+    const levelParam = searchParams.get('level')?.trim() || ''
+    const maxLevelParam = searchParams.get('maxLevel')?.trim() || ''
+    const levelNum = levelParam ? Number(levelParam) : 0
+    const maxLevelNum = maxLevelParam ? Number(maxLevelParam) : 0
     const limit = Math.min(100, Math.max(5, Math.round(Number(searchParams.get('limit')) || 20)))
     const page = Math.max(1, Math.round(Number(searchParams.get('page')) || 1))
     const skip = (page - 1) * limit
@@ -35,6 +39,8 @@ export async function GET(request: Request) {
       languageId: language.id,
       ...(category ? { category } : {}),
       ...(isJapaneseScript(script) ? { script } : {}),
+      ...(levelNum >= 1 ? { level: levelNum } : {}),
+      ...(maxLevelNum >= 1 && levelNum < 1 ? { level: { lte: maxLevelNum } } : {}),
       ...(q
         ? {
             OR: [
@@ -99,6 +105,7 @@ export async function POST(request: Request) {
     const category = String(body.category || 'Umum').trim()
     const script =
       language.code === 'ja' ? normalizeScript(body.script, word) : String(body.script || 'latin').trim()
+    const level = Math.max(1, Math.min(6, Math.round(Number(body.level) || 1)))
     const order = Math.max(1, Math.round(Number(body.order) || 1))
     const chars = parseChars(body.chars, word)
 
@@ -120,6 +127,7 @@ export async function POST(request: Request) {
         meaningId,
         category,
         script,
+        level,
         order,
       },
     })
@@ -187,6 +195,9 @@ export async function PATCH(request: Request) {
                 ? normalizeScript(body.script, nextWord)
                 : String(body.script || 'latin').trim(),
             }
+          : {}),
+        ...(body.level !== undefined
+          ? { level: Math.max(1, Math.min(6, Math.round(Number(body.level) || 1))) }
           : {}),
         ...(body.order !== undefined ? { order: Math.max(1, Math.round(Number(body.order) || 1)) } : {}),
       },

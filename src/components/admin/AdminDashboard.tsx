@@ -24,10 +24,12 @@ import AdminChallengeTab from './AdminChallengeTab'
 import { useAdminConfirm } from './AdminConfirmDialog'
 import AdminCurriculumTab from './AdminCurriculumTab'
 import AdminLanguagesTab from './AdminLanguagesTab'
+import AdminMaterialsTab, { type MaterialFocusTarget } from './AdminMaterialsTab'
 import AdminPagination from './AdminPagination'
 import AdminQuestsTab from './AdminQuestsTab'
 import AdminUnitsTab from './AdminUnitsTab'
 import JapanLoading from './JapanLoading'
+import LanguageFlagIcon from './LanguageFlagIcon'
 import { isValidAdminTab, TAB_ITEMS } from './adminNav'
 import AdminShell from './AdminShell'
 import type {
@@ -433,7 +435,7 @@ function LogsAndOtpTab({
                 <option value="">Semua Bahasa</option>
                 {languages.map((lang) => (
                   <option key={lang.id} value={lang.code}>
-                    {lang.flagEmoji} {lang.name}
+                    {lang.name} ({lang.code.toUpperCase()})
                   </option>
                 ))}
               </select>
@@ -500,8 +502,9 @@ function LogsAndOtpTab({
                   </td>
                   <td className="px-4 py-2.5">
                     {l.language ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#f9eaed] px-2 py-0.5 text-[10px] font-bold text-[#9e2431]">
-                        {l.language.flagEmoji} {l.language.code.toUpperCase()}
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f9eaed] px-2 py-0.5 text-[10px] font-bold text-[#9e2431]">
+                        <LanguageFlagIcon code={l.language.code} className="w-3.5 h-2.5 rounded-[2px] shrink-0" />
+                        <span>{l.language.code.toUpperCase()}</span>
                       </span>
                     ) : (
                       <span className="text-[#6f4e56]">—</span>
@@ -685,6 +688,7 @@ export default function AdminDashboard() {
     if (typeof window === 'undefined') return 'ja'
     return window.localStorage.getItem('admin_selected_lang')?.trim() || 'ja'
   })
+  const [materialFocus, setMaterialFocus] = useState<MaterialFocusTarget | null>(null)
   const handleSelectLang = useCallback((code: string) => {
     setSelectedLang(code)
     if (typeof window !== 'undefined') {
@@ -1033,8 +1037,11 @@ export default function AdminDashboard() {
                         className="rounded-2xl border border-[#f0dce0] bg-[#fdf4f5] p-3.5 space-y-2"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-extrabold text-[#2b171b]">
-                            {ls.flagEmoji} {ls.name} ({ls.code.toUpperCase()})
+                          <span className="inline-flex items-center gap-2 text-xs font-extrabold text-[#2b171b]">
+                            <LanguageFlagIcon code={ls.code} className="w-5 h-3.5 rounded-[2px] shrink-0" />
+                            <span>
+                              {ls.name} ({ls.code.toUpperCase()})
+                            </span>
                           </span>
                           <span
                             className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
@@ -1156,16 +1163,21 @@ export default function AdminDashboard() {
               languages={languages}
               selectedLang={selectedLang}
               onSelectLang={handleSelectLang}
+              onOpenMaterials={(target) => {
+                setMaterialFocus(target)
+                handleSelectTab('units')
+              }}
               onNotify={notify}
             />
           )}
           {tab === 'units' && (
-            <AdminUnitsTab
-              key={`learn-${selectedLang}`}
-              mode="learn"
+            <AdminMaterialsTab
+              key={`materials-${selectedLang}`}
               languages={languages}
               selectedLang={selectedLang}
               onSelectLang={handleSelectLang}
+              initialFocus={materialFocus}
+              onOpenCurriculum={() => handleSelectTab('curriculum')}
               onNotify={notify}
             />
           )}

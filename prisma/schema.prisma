@@ -170,11 +170,13 @@ model HiraganaChar {
   isDakuten  Boolean  @default(false)
   mnemonic   String?
   strokes    Json?
+  level      Int      @default(1)
   order      Int
   createdAt  DateTime @default(now())
 
   @@unique([languageId, char])
   @@index([languageId, order])
+  @@index([languageId, level, order])
 }
 
 model HiraganaWord {
@@ -189,11 +191,13 @@ model HiraganaWord {
   meaningId  String
   category   String
   script     String   @default("hiragana")
+  level      Int      @default(1)
   order      Int
   createdAt  DateTime @default(now())
 
   @@unique([languageId, word])
   @@index([languageId, order])
+  @@index([languageId, level, order])
 }
 
 model GameStage {

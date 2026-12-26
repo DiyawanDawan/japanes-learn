@@ -1,27 +1,8 @@
 import { NextResponse } from 'next/server'
 import { requireSuperAdmin, verifySameOrigin } from '@/lib/auth'
+import { normalizeExerciseTypes } from '@/lib/exerciseTypes'
 import { extractLanguageParam, resolveLanguageStrict } from '@/lib/language'
 import prisma from '@/lib/prisma'
-
-const ALLOWED_EXERCISE_TYPES = new Set([
-  'audio_card',
-  'multiple_choice',
-  'word_bank',
-  'listening',
-  'review_quiz',
-])
-
-function normalizeExerciseTypes(raw: unknown): string[] {
-  if (!Array.isArray(raw)) return ['audio_card', 'multiple_choice']
-  const list = Array.from(
-    new Set(
-      raw
-        .map((v) => String(v).trim().toLowerCase())
-        .filter((v) => ALLOWED_EXERCISE_TYPES.has(v)),
-    ),
-  )
-  return list.length > 0 ? list : ['audio_card', 'multiple_choice']
-}
 
 export async function GET(request: Request) {
   const auth = await requireSuperAdmin()
@@ -29,8 +10,41 @@ export async function GET(request: Request) {
 
   try {
     const { searchParams } = new URL(request.url)
+    const id = searchParams.get('id')?.trim() || ''
     const sectionId = searchParams.get('sectionId')?.trim() || ''
     const rawLang = extractLanguageParam(request)
+
+    if (id) {
+      const topic = await prisma.sectionTopic.findUnique({
+        where: { id },
+        include: {
+          language: { select: { id: true, code: true, name: true } },
+          section: {
+            select: {
+              id: true,
+              title: true,
+              unit: {
+                select: {
+                  id: true,
+                  title: true,
+                  unitNumber: true,
+                  themeColor: true,
+                  level: { select: { id: true, code: true, name: true, sortOrder: true } },
+                },
+              },
+            },
+          },
+          materials: {
+            orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+          },
+          _count: { select: { materials: true } },
+        },
+      })
+      if (!topic) {
+        return NextResponse.json({ ok: false, message: 'Pembahasan tidak ditemukan.' }, { status: 404 })
+      }
+      return NextResponse.json({ ok: true, data: topic })
+    }
 
     let languageId: string | undefined
     if (rawLang) {

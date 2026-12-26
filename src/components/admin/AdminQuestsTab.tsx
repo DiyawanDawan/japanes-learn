@@ -464,7 +464,7 @@ export default function AdminQuestsTab({
                 <option value="global">Global (Semua Bahasa)</option>
                 {languages.map((l) => (
                   <option key={l.id} value={l.id}>
-                    {l.flagEmoji} {l.name}
+                    {l.name} ({l.code.toUpperCase()})
                   </option>
                 ))}
               </select>
