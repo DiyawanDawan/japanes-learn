@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { parseExerciseToken } from '@/lib/exerciseTypes'
+import { convertRomajiLive, getWebImeSuggestions } from '@/utils/japaneseIme'
 import { enqueueOfflineMutation } from '@/utils/offlineQueue'
 import type {
   SectionTopicConfig,
@@ -341,6 +342,8 @@ export default function TopicPracticeView({
   const [selectedOption, setSelectedOption] = useState<string | null>(null)
   const [pickedBankIndexes, setPickedBankIndexes] = useState<number[]>([])
   const [typedAnswer, setTypedAnswer] = useState('')
+  const [kanaImeEnabled, setKanaImeEnabled] = useState(true)
+  const isJapanese = !languageCode || languageCode.toLowerCase().startsWith('ja')
 
   // Match pairs states
   const [shuffledRight, setShuffledRight] = useState<TopicMaterialConfig[]>([])
@@ -476,6 +479,7 @@ export default function TopicPracticeView({
     } else if (currentStep.kind === 'type_answer') {
       const input = cleanCompare(typedAnswer)
       if (!input) return
+      const inputKana = cleanCompare(convertRomajiLive(typedAnswer, true))
       const candidates = [
         currentStep.material.reading,
         currentStep.material.meaning,
@@ -483,10 +487,10 @@ export default function TopicPracticeView({
       ]
         .filter((v): v is string => Boolean(v && v.trim()))
         .map(cleanCompare)
-      isCorrect = candidates.some((c) => c === input)
+      isCorrect = candidates.some((c) => c === input || (isJapanese && c === inputKana))
       detail = currentStep.material.reading
-        ? `Jawaban: ${currentStep.material.reading} • ${currentStep.material.meaning}`
-        : `Jawaban: ${currentStep.material.meaning}`
+        ? `Jawaban: ${currentStep.material.expression} (${currentStep.material.reading}) • ${currentStep.material.meaning}`
+        : `Jawaban: ${currentStep.material.expression} • ${currentStep.material.meaning}`
     } else if (currentStep.kind === 'match_pairs') {
       isCorrect = matchedPairIds.size >= (currentStep.pairMaterials?.length || 0)
       detail = pairMistakes === 0 ? 'Semua pasangan cocok tanpa salah!' : 'Semua pasangan berhasil dicocokkan!'
@@ -1024,15 +1028,65 @@ export default function TopicPracticeView({
                 type="text"
                 value={typedAnswer}
                 disabled={checked}
-                onChange={(e) => setTypedAnswer(e.target.value)}
+                autoComplete="off"
+                autoCorrect="off"
+                spellCheck={false}
+                onChange={(e) => {
+                  const raw = e.target.value
+                  const next = isJapanese && kanaImeEnabled ? convertRomajiLive(raw) : raw
+                  setTypedAnswer(next)
+                }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !checked && typedAnswer.trim()) {
                     handleCheckAnswer()
                   }
                 }}
-                placeholder="Ketik jawaban di sini..."
-                className="w-full rounded-2xl bg-[#fdf4f5] px-4 py-3 text-center text-sm font-bold text-[#2b171b] ring-1 ring-[#e2c8ce] focus:outline-none focus:ring-2 focus:ring-[#7d061d]"
+                placeholder={
+                  isJapanese
+                    ? 'Ketik romaji (mis: a, sushi) → otomatis jadi Jepang...'
+                    : 'Ketik jawaban di sini...'
+                }
+                className="w-full rounded-2xl bg-[#fdf4f5] px-4 py-3 text-center text-base sm:text-lg font-bold text-[#2b171b] ring-1 ring-[#e2c8ce] focus:outline-none focus:ring-2 focus:ring-[#7d061d]"
               />
+              {isJapanese && !checked && (
+                <div className="flex items-center gap-2 rounded-2xl bg-[#f9eaed] p-1.5 ring-1 ring-[#ecd4da]">
+                  <button
+                    type="button"
+                    onClick={() => setKanaImeEnabled((v) => !v)}
+                    className={`shrink-0 rounded-xl px-2.5 py-1.5 text-[11px] font-extrabold transition cursor-pointer ${
+                      kanaImeEnabled
+                        ? 'bg-[#7d061d] text-white'
+                        : 'bg-white text-[#6f4e56]'
+                    }`}
+                  >
+                    {kanaImeEnabled ? 'あ Kana' : 'Abc Latin'}
+                  </button>
+                  {kanaImeEnabled && (
+                    <div className="flex flex-1 items-center gap-1 overflow-x-auto">
+                      {getWebImeSuggestions(typedAnswer).map((sug) => (
+                        <button
+                          key={`${sug.romaji}-${sug.kana}`}
+                          type="button"
+                          onClick={() => setTypedAnswer(sug.replacement)}
+                          className="shrink-0 rounded-xl bg-white px-2.5 py-1 text-center ring-1 ring-[#e5cbd1] hover:bg-[#ffe9e8] transition cursor-pointer"
+                        >
+                          <span className="flex items-center justify-center gap-1 text-[9px] font-semibold text-[#6f4e56] leading-tight">
+                            <span>{sug.romaji}</span>
+                            {sug.scriptTag && (
+                              <span className="rounded bg-[#7d061d]/10 px-1 text-[8px] font-extrabold text-[#7d061d]">
+                                {sug.scriptTag}
+                              </span>
+                            )}
+                          </span>
+                          <span className="block font-jp-sans text-sm font-extrabold text-[#2b171b] leading-tight">
+                            {sug.kana}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
 

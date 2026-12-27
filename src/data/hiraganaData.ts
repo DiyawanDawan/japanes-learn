@@ -87,6 +87,8 @@ export interface LearningUnitConfig {
 // All game data is loaded dynamically from the server (/api/game-data -> Supabase PostgreSQL)
 export const HIRAGANA_CHARS: HiraganaCharItem[] = []
 export const DAKUTEN_CHARS: HiraganaCharItem[] = []
+export const KATAKANA_CHARS: HiraganaCharItem[] = []
+export const KANJI_CHARS: HiraganaCharItem[] = []
 export const HIRAGANA_WORDS: HiraganaWordItem[] = []
 export const LEVEL_CONFIG: Record<number, LevelConfigItem> = {}
 export const LEVEL1_STAGES: GameStageItem[] = []
@@ -161,6 +163,8 @@ export function romajiToHiragana(rawInput: string) {
 export function applyRemoteGameData(remote: {
   hiraganaChars?: HiraganaCharItem[]
   dakutenChars?: HiraganaCharItem[]
+  katakanaChars?: HiraganaCharItem[]
+  kanjiChars?: HiraganaCharItem[]
   hiraganaWords?: HiraganaWordItem[]
   level1Stages?: GameStageItem[]
   levelConfig?: Record<number, LevelConfigItem>
@@ -176,6 +180,12 @@ export function applyRemoteGameData(remote: {
   }
   if (Array.isArray(remote.dakutenChars)) {
     DAKUTEN_CHARS.splice(0, DAKUTEN_CHARS.length, ...remote.dakutenChars)
+  }
+  if (Array.isArray(remote.katakanaChars)) {
+    KATAKANA_CHARS.splice(0, KATAKANA_CHARS.length, ...remote.katakanaChars)
+  }
+  if (Array.isArray(remote.kanjiChars)) {
+    KANJI_CHARS.splice(0, KANJI_CHARS.length, ...remote.kanjiChars)
   }
   if (Array.isArray(remote.hiraganaWords)) {
     HIRAGANA_WORDS.splice(0, HIRAGANA_WORDS.length, ...remote.hiraganaWords)
