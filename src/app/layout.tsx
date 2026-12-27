@@ -25,6 +25,9 @@ export const metadata: Metadata = {
     'awannippon',
   ],
   authors: [{ name: 'AwanNippon' }],
+  verification: {
+    google: 'oVrd5DfUkdmdJRfACjRe-cVaY_-YOCVePfA1Z6662sg',
+  },
   icons: {
     icon: [
       { url: '/favicon.ico', sizes: 'any' },
