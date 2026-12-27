@@ -109,6 +109,7 @@ interface PreviewDraftItem {
 }
 
 type PreviewTab = 'pending' | 'chars' | 'words' | 'sentences' | 'installed'
+type MaterialContentType = 'auto' | 'character' | 'word' | 'sentence'
 
 function scriptMeta(script?: string) {
   const key = (script || 'hiragana') as JapaneseScript
@@ -193,6 +194,7 @@ export default function AdminTopicMaterialsBuilderPage() {
   const [editingInstalledId, setEditingInstalledId] = useState<string | null>(null)
   const [editingInstalledForm, setEditingInstalledForm] = useState({
     expression: '',
+    contentType: 'auto' as MaterialContentType,
     reading: '',
     meaning: '',
     exampleNote: '',
@@ -203,6 +205,7 @@ export default function AdminTopicMaterialsBuilderPage() {
   // Manual single entry
   const [manualForm, setManualForm] = useState({
     expression: '',
+    contentType: 'word' as MaterialContentType,
     reading: '',
     meaning: '',
     exampleNote: '',
@@ -602,6 +605,12 @@ export default function AdminTopicMaterialsBuilderPage() {
             meaning: it.meaning,
             exampleNote: it.exampleNote || null,
             audioText: it.expression,
+            contentType:
+              it.kind === 'chars'
+                ? 'character'
+                : it.kind === 'sentences'
+                  ? 'sentence'
+                  : 'word',
             isActive: true,
           })),
         }),
@@ -730,7 +739,12 @@ export default function AdminTopicMaterialsBuilderPage() {
       ...prev,
       {
         key: `manual-${Date.now()}-${prev.length}`,
-        kind: 'words',
+        kind:
+          manualForm.contentType === 'character'
+            ? 'chars'
+            : manualForm.contentType === 'sentence'
+              ? 'sentences'
+              : 'words',
         expression,
         reading: manualForm.reading.trim(),
         meaning,
@@ -738,7 +752,14 @@ export default function AdminTopicMaterialsBuilderPage() {
         subBadge: 'Custom',
       },
     ])
-    setManualForm({ expression: '', reading: '', meaning: '', exampleNote: '', audioText: '' })
+    setManualForm({
+      expression: '',
+      contentType: 'word',
+      reading: '',
+      meaning: '',
+      exampleNote: '',
+      audioText: '',
+    })
     setPreviewTab('pending')
     notify(`"${expression}" masuk ke pratinjau tanpa menghapus pilihan lain.`)
   }
@@ -757,6 +778,7 @@ export default function AdminTopicMaterialsBuilderPage() {
         body: JSON.stringify({
           topicId: topic.id,
           expression: manualForm.expression.trim(),
+          contentType: manualForm.contentType,
           reading: manualForm.reading.trim() || null,
           meaning: manualForm.meaning.trim(),
           exampleNote: manualForm.exampleNote.trim() || null,
@@ -767,7 +789,14 @@ export default function AdminTopicMaterialsBuilderPage() {
       const json = await res.json()
       if (res.ok && json.ok) {
         notify(`"${manualForm.expression.trim()}" disimpan ke pembahasan (pilihan lain tetap aman).`)
-        setManualForm({ expression: '', reading: '', meaning: '', exampleNote: '', audioText: '' })
+        setManualForm({
+          expression: '',
+          contentType: 'word',
+          reading: '',
+          meaning: '',
+          exampleNote: '',
+          audioText: '',
+        })
         await refreshTopicOnly()
       } else {
         notify(json.message || 'Gagal menambah materi manual.', true)
@@ -845,6 +874,7 @@ export default function AdminTopicMaterialsBuilderPage() {
         body: JSON.stringify({
           id: editingInstalledId,
           expression: editingInstalledForm.expression.trim(),
+          contentType: editingInstalledForm.contentType,
           reading: editingInstalledForm.reading.trim() || null,
           meaning: editingInstalledForm.meaning.trim(),
           exampleNote: editingInstalledForm.exampleNote.trim() || null,
@@ -1996,6 +2026,26 @@ export default function AdminTopicMaterialsBuilderPage() {
                     />
                   </div>
                 </div>
+                <div>
+                  <label className="text-[11px] font-semibold text-[#584141]">Jenis Materi</label>
+                  <select
+                    value={manualForm.contentType}
+                    onChange={(e) =>
+                      setManualForm({
+                        ...manualForm,
+                        contentType: e.target.value as MaterialContentType,
+                      })
+                    }
+                    className="w-full rounded-xl bg-[#faf3f4] px-3.5 py-2.5 text-sm text-[#251818] outline-none focus:bg-white focus:ring-2 focus:ring-[#7d061d]/15"
+                  >
+                    <option value="character">Karakter / huruf</option>
+                    <option value="word">Kata</option>
+                    <option value="sentence">Kalimat</option>
+                  </select>
+                  <p className="mt-1 text-[10px] text-[#765e5e]">
+                    Mode audio pelan hanya tersedia untuk kalimat.
+                  </p>
+                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="text-[11px] font-semibold text-[#584141]">
@@ -2206,6 +2256,21 @@ export default function AdminTopicMaterialsBuilderPage() {
                                   className="rounded-lg bg-white px-2.5 py-1.5 text-xs outline-none border border-[#dfbfbe]"
                                 />
                               </div>
+                              <select
+                                value={editingInstalledForm.contentType}
+                                onChange={(e) =>
+                                  setEditingInstalledForm({
+                                    ...editingInstalledForm,
+                                    contentType: e.target.value as MaterialContentType,
+                                  })
+                                }
+                                className="w-full rounded-lg bg-white px-2.5 py-1.5 text-xs outline-none border border-[#dfbfbe]"
+                              >
+                                <option value="auto">Otomatis (materi lama)</option>
+                                <option value="character">Karakter / huruf</option>
+                                <option value="word">Kata</option>
+                                <option value="sentence">Kalimat</option>
+                              </select>
                               <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                                 <input
                                   required
@@ -2284,6 +2349,7 @@ export default function AdminTopicMaterialsBuilderPage() {
                                     setEditingInstalledId(m.id)
                                     setEditingInstalledForm({
                                       expression: m.expression,
+                                      contentType: m.contentType ?? 'auto',
                                       reading: m.reading ?? '',
                                       meaning: m.meaning,
                                       exampleNote: m.exampleNote ?? '',

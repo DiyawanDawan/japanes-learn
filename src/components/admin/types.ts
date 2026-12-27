@@ -272,6 +272,7 @@ export interface TopicMaterialRow {
   topicId: string
   languageId: string
   expression: string
+  contentType: 'auto' | 'character' | 'word' | 'sentence'
   reading: string | null
   meaning: string
   exampleNote: string | null

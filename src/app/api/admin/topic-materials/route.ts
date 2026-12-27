@@ -10,6 +10,12 @@ function cleanOptional(value: unknown, maxLen: number): string | null {
   return trimmed ? trimmed.slice(0, maxLen) : null
 }
 
+function cleanContentType(value: unknown): 'auto' | 'character' | 'word' | 'sentence' {
+  return value === 'character' || value === 'word' || value === 'sentence'
+    ? value
+    : 'auto'
+}
+
 export async function GET(request: Request) {
   const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
@@ -85,6 +91,7 @@ export async function POST(request: Request) {
         topicId: string
         languageId: string
         expression: string
+        contentType: 'auto' | 'character' | 'word' | 'sentence'
         reading: string | null
         meaning: string
         exampleNote: string | null
@@ -112,6 +119,7 @@ export async function POST(request: Request) {
           topicId: parentTopic.id,
           languageId: parentTopic.languageId,
           expression: expr,
+          contentType: cleanContentType(raw.contentType),
           reading: cleanOptional(raw.reading, 200),
           meaning: mean,
           exampleNote: cleanOptional(raw.exampleNote, 800),
@@ -147,6 +155,7 @@ export async function POST(request: Request) {
     }
 
     const expression = String(body.expression || '').trim().slice(0, 240)
+    const contentType = cleanContentType(body.contentType)
     const meaning = String(body.meaning || '').trim().slice(0, 400)
     const reading = cleanOptional(body.reading, 200)
     const exampleNote = cleanOptional(body.exampleNote, 800)
@@ -179,6 +188,7 @@ export async function POST(request: Request) {
         topicId: parentTopic.id,
         languageId: parentTopic.languageId,
         expression,
+        contentType,
         reading,
         meaning,
         exampleNote,
@@ -346,6 +356,9 @@ export async function PATCH(request: Request) {
         ...(nextTopicId ? { topicId: nextTopicId } : {}),
         ...(typeof body.expression === 'string' && body.expression.trim()
           ? { expression: body.expression.trim().slice(0, 240) }
+          : {}),
+        ...(body.contentType !== undefined
+          ? { contentType: cleanContentType(body.contentType) }
           : {}),
         ...(body.reading !== undefined ? { reading: cleanOptional(body.reading, 200) } : {}),
         ...(typeof body.meaning === 'string' && body.meaning.trim()

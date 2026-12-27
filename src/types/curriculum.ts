@@ -34,10 +34,13 @@ export function resolveLanguageUiConfig(raw?: Partial<LanguageUiConfig> | null):
   }
 }
 
+export type TopicMaterialContentType = 'auto' | 'character' | 'word' | 'sentence'
+
 export interface TopicMaterialConfig {
   id: string
   topicId: string
   expression: string
+  contentType: TopicMaterialContentType
   reading: string | null
   meaning: string
   exampleNote: string | null

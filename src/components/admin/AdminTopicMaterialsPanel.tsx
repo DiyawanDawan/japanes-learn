@@ -66,6 +66,7 @@ export default function AdminTopicMaterialsPanel({
   const [form, setForm] = useState({
     topicId,
     expression: '',
+    contentType: 'auto' as 'auto' | 'character' | 'word' | 'sentence',
     reading: '',
     meaning: '',
     exampleNote: '',
@@ -118,6 +119,7 @@ export default function AdminTopicMaterialsPanel({
     setForm({
       topicId: row.topicId,
       expression: row.expression,
+      contentType: row.contentType ?? 'auto',
       reading: row.reading ?? '',
       meaning: row.meaning,
       exampleNote: row.exampleNote ?? '',
@@ -142,6 +144,7 @@ export default function AdminTopicMaterialsPanel({
             id: editingId,
             topicId: form.topicId,
             expression: form.expression.trim(),
+            contentType: form.contentType,
             reading: form.reading.trim() || null,
             meaning: form.meaning.trim(),
             exampleNote: form.exampleNote.trim() || null,
@@ -153,6 +156,7 @@ export default function AdminTopicMaterialsPanel({
         : {
             topicId,
             expression: form.expression.trim(),
+            contentType: form.contentType,
             reading: form.reading.trim() || null,
             meaning: form.meaning.trim(),
             exampleNote: form.exampleNote.trim() || null,
@@ -685,6 +689,34 @@ export default function AdminTopicMaterialsPanel({
               }
               className={inputCls}
             />
+          </div>
+
+          <div>
+            <label className="text-[11px] font-semibold text-[#584141]">
+              Jenis Materi
+            </label>
+            <select
+              value={form.contentType}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  contentType: e.target.value as
+                    | 'auto'
+                    | 'character'
+                    | 'word'
+                    | 'sentence',
+                })
+              }
+              className={inputCls}
+            >
+              <option value="auto">Otomatis (materi lama)</option>
+              <option value="character">Karakter / huruf</option>
+              <option value="word">Kata</option>
+              <option value="sentence">Kalimat</option>
+            </select>
+            <p className="mt-1 text-[10px] text-[#765e5e]">
+              Mode audio pelan hanya tersedia untuk materi bertipe kalimat.
+            </p>
           </div>
 
           <div>

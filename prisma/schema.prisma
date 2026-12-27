@@ -655,6 +655,7 @@ model TopicMaterial {
   languageId  String       @map("language_id")
   language    Language     @relation(fields: [languageId], references: [id], onDelete: Cascade)
   expression  String
+  contentType String       @default("auto") @map("content_type")
   reading     String?
   meaning     String
   exampleNote String?      @map("example_note")
