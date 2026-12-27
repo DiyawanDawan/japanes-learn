@@ -237,8 +237,8 @@ function AuthModal({ onClose, onSuccess }: AuthModalProps) {
   }
 
   const subtitleMap: Record<typeof mode, string> = {
-    login: 'Simpan progres belajar, skor, dan huruf menulis secara online di Supabase.',
-    register: 'Simpan progres belajar, skor, dan huruf menulis secara online di Supabase.',
+    login: 'Simpan progres belajar, skor, dan latihan menulis kamu secara online.',
+    register: 'Simpan progres belajar, skor, dan latihan menulis kamu secara online.',
     verify: `Masukkan 6 digit kode OTP yang dikirim ke ${email}`,
     forgot: 'Masukkan email terdaftar untuk menerima kode OTP reset password.',
     reset: `Masukkan kode OTP dari ${email} dan password baru kamu.`,

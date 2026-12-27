@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { parseExerciseToken } from '@/lib/exerciseTypes'
+import { enqueueOfflineMutation } from '@/utils/offlineQueue'
 import type {
   SectionTopicConfig,
   TopicMaterialConfig,
@@ -273,6 +274,9 @@ interface TopicPracticeViewProps {
   unitReviewMaterials: TopicMaterialConfig[]
   enableGojuon: boolean
   enableSlowAudio: boolean
+  canShowTeacherActions?: boolean
+  languageId?: string
+  languageCode?: string
   onBack: () => void
   onOpenGojuon: () => void
   onRecordMistake: (char: string) => void
@@ -289,6 +293,9 @@ export default function TopicPracticeView({
   unitReviewMaterials,
   enableGojuon,
   enableSlowAudio,
+  canShowTeacherActions = false,
+  languageId = '',
+  languageCode = 'ja',
   onBack,
   onOpenGojuon,
   onRecordMistake,
@@ -384,17 +391,32 @@ export default function TopicPracticeView({
         Math.round((Date.now() - startedAtRef.current) / 1000),
       )
       const clientEventId = `web-${topic.id}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+      const payload = {
+        playerKey,
+        topicId: topic.id,
+        accuracy: finalAccuracy,
+        durationSeconds,
+        clientEventId,
+      }
       try {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+          enqueueOfflineMutation('topicComplete', '/api/learning-path/topic-complete', payload)
+          const offlineInfo: TopicCompletionResult = {
+            topicId: topic.id,
+            rewardXpGranted: topic.xpReward,
+            accuracy: finalAccuracy,
+            completedTopicIds: [topic.id],
+            sectionCompleted: false,
+          }
+          setCompletionInfo(offlineInfo)
+          onCompleted(offlineInfo)
+          setSubmitError('Mode offline: progres disimpan ke antrean sinkronisasi otomatis.')
+          return
+        }
         const res = await fetch('/api/learning-path/topic-complete', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            playerKey,
-            topicId: topic.id,
-            accuracy: finalAccuracy,
-            durationSeconds,
-            clientEventId,
-          }),
+          body: JSON.stringify(payload),
         })
         const json = await res.json()
         if (json?.ok) {
@@ -413,7 +435,8 @@ export default function TopicPracticeView({
           setSubmitError(json?.message || 'Progres selesai lokal, gagal sinkron ke server.')
         }
       } catch {
-        setSubmitError('Tidak dapat terhubung ke server. Progres belum tersinkron.')
+        enqueueOfflineMutation('topicComplete', '/api/learning-path/topic-complete', payload)
+        setSubmitError('Koneksi terputus: progres dimasukkan ke antrean sinkronisasi otomatis.')
       } finally {
         setSubmitting(false)
       }
@@ -625,7 +648,7 @@ export default function TopicPracticeView({
           </h2>
           <p className="text-xs text-[#6f4e56]">
             {submitting
-              ? 'Menyimpan progres ke Supabase...'
+              ? 'Menyimpan progres belajarmu...'
               : completionInfo?.sectionCompleted
                 ? 'Selamat! Seluruh pembahasan di bagian ini sudah selesai!'
                 : 'Bagus sekali! Progres belajarmu sudah diperbarui.'}
@@ -1100,6 +1123,9 @@ export default function TopicPracticeView({
           topic={topic}
           unitTitle={unitTitle}
           enableSlowAudio={enableSlowAudio}
+          canShowTeacherActions={canShowTeacherActions}
+          languageId={languageId}
+          languageCode={languageCode}
           onClose={() => setShowMaterials(false)}
         />
       )}

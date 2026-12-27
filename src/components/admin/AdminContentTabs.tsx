@@ -1183,7 +1183,7 @@ export function CharsTab({
         }
         subtitle={
           selectedLang === 'ja'
-            ? 'Mendukung Hiragana, Katakana, dan Kanji — tersinkron ke Supabase.'
+            ? 'Mendukung Hiragana, Katakana, dan Kanji — tersinkron otomatis.'
             : 'Khusus bahasa dengan karakter/simbol (opsional untuk bahasa alfabet Latin).'
         }
         onClose={resetForm}

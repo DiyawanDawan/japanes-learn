@@ -194,7 +194,7 @@ function StudyStatsModal({
       if (json?.ok) {
         onResetStopwatch()
         onStopwatchSaved(xpBonus)
-        setSaveMessage(`Tersimpan ke Supabase (+${xpBonus} XP)!`)
+        setSaveMessage(`Waktu belajar tersimpan (+${xpBonus} XP)!`)
         await fetchStats()
       } else {
         setSaveMessage(json?.message || 'Gagal menyimpan waktu belajar.')
@@ -380,11 +380,11 @@ function StudyStatsModal({
         {/* Chart.js 7-Day Chart */}
         <div className="rounded-2xl border border-[#f0d5da] bg-white p-4">
           <p className="text-sm font-bold text-[#2b171b] mb-3">
-            Chart Perkembangan Belajar (7 Hari Terakhir — Chart.js)
+            Grafik Perkembangan Belajar (7 Hari Terakhir)
           </p>
           {loading ? (
             <p className="text-xs text-[#6f4e56] py-12 text-center">
-              Memuat grafik dari Supabase...
+              Memuat grafik belajar...
             </p>
           ) : (
             <div className="h-60 w-full">

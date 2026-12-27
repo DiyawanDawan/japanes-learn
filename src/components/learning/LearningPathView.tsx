@@ -141,6 +141,9 @@ interface LearningPathViewProps {
   levels: LevelProgressSummary[]
   activeLevelId: string
   completedTopicIds: Set<string>
+  canShowTeacherActions?: boolean
+  languageId?: string
+  languageCode?: string
   onSelectLevel: (levelId: string) => void
   onStartTopic: (topic: SectionTopicConfig, section: UnitSectionConfig, unitSummary: UnitProgressSummary) => void
   onOpenExam?: (summary: LevelProgressSummary) => void
@@ -153,6 +156,9 @@ export default function LearningPathView({
   levels,
   activeLevelId,
   completedTopicIds,
+  canShowTeacherActions = false,
+  languageId = '',
+  languageCode = 'ja',
   onSelectLevel,
   onStartTopic,
   onOpenExam,
@@ -276,6 +282,9 @@ export default function LearningPathView({
                   levelCode={activeSummary.level.code}
                   summary={unitSummary}
                   completedTopicIds={completedTopicIds}
+                  canShowTeacherActions={canShowTeacherActions}
+                  languageId={languageId}
+                  languageCode={languageCode}
                   onStartTopic={(topic, sectionId) => {
                     const sec = activeSections.find((s) => s.id === sectionId)
                     if (sec) onStartTopic(topic, sec, unitSummary)

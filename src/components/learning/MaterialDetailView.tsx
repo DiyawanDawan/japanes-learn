@@ -1,13 +1,18 @@
 'use client'
 
-import { BookOpen, Snail, Volume2, X } from 'lucide-react'
+import { BookOpen, KeyRound, MessageSquarePlus, Snail, Volume2, X } from 'lucide-react'
+import { useState } from 'react'
 import type { SectionTopicConfig } from '@/types/curriculum'
 import { speakJapanese } from '@/utils/sound'
+import TeacherActionModal from './TeacherActionModal'
 
 interface MaterialDetailViewProps {
   topic: SectionTopicConfig
   unitTitle?: string
   enableSlowAudio?: boolean
+  canShowTeacherActions?: boolean
+  languageId?: string
+  languageCode?: string
   onClose: () => void
   onStartPractice?: () => void
 }
@@ -16,9 +21,13 @@ export default function MaterialDetailView({
   topic,
   unitTitle,
   enableSlowAudio = true,
+  canShowTeacherActions = false,
+  languageId = '',
+  languageCode = 'ja',
   onClose,
   onStartPractice,
 }: MaterialDetailViewProps) {
+  const [teacherAction, setTeacherAction] = useState<'comment' | 'request-access' | null>(null)
   const materials = [...(topic.materials || [])]
     .filter((m) => m.isActive !== false)
     .sort((a, b) => a.sortOrder - b.sortOrder)
@@ -121,28 +130,64 @@ export default function MaterialDetailView({
         </div>
 
         {/* Footer */}
-        <div className="border-t border-[#f0dce0] bg-[#fffafb] px-5 py-3 flex items-center justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-xl bg-[#f9eaed] px-4 py-2 text-xs font-bold text-[#2b171b] hover:bg-[#f0dce0] transition cursor-pointer"
-          >
-            Tutup
-          </button>
-          {onStartPractice && materials.length > 0 && (
+        <div className="border-t border-[#f0dce0] bg-[#fffafb] px-5 py-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            {canShowTeacherActions && languageId && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setTeacherAction('comment')}
+                  className="inline-flex items-center gap-1 rounded-xl bg-[#f9eaed] px-2.5 py-2 text-[11px] font-bold text-[#7d061d] hover:bg-[#f0dce0] cursor-pointer"
+                >
+                  <MessageSquarePlus className="h-3.5 w-3.5" />
+                  <span>Saran</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTeacherAction('request-access')}
+                  className="inline-flex items-center gap-1 rounded-xl bg-[#f9eaed] px-2.5 py-2 text-[11px] font-bold text-[#7d061d] hover:bg-[#f0dce0] cursor-pointer"
+                >
+                  <KeyRound className="h-3.5 w-3.5" />
+                  <span>Akses</span>
+                </button>
+              </>
+            )}
+          </div>
+          <div className="flex items-center gap-2 ml-auto">
             <button
               type="button"
-              onClick={() => {
-                onClose()
-                onStartPractice()
-              }}
-              className="rounded-xl bg-[#7d061d] px-4 py-2 text-xs font-bold text-white hover:bg-[#610516] transition cursor-pointer"
+              onClick={onClose}
+              className="rounded-xl bg-[#f9eaed] px-4 py-2 text-xs font-bold text-[#2b171b] hover:bg-[#f0dce0] transition cursor-pointer"
             >
-              Mulai Latihan
+              Tutup
             </button>
-          )}
+            {onStartPractice && materials.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose()
+                  onStartPractice()
+                }}
+                className="rounded-xl bg-[#7d061d] px-4 py-2 text-xs font-bold text-white hover:bg-[#610516] transition cursor-pointer"
+              >
+                Mulai Latihan
+              </button>
+            )}
+          </div>
         </div>
       </div>
+
+      {teacherAction && languageId && (
+        <TeacherActionModal
+          mode={teacherAction}
+          languageId={languageId}
+          languageCode={languageCode}
+          targetType="topic"
+          targetId={topic.id}
+          targetTitle={topic.title}
+          onClose={() => setTeacherAction(null)}
+        />
+      )}
     </div>
   )
 }

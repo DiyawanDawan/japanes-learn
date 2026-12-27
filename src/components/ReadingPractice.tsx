@@ -10,6 +10,7 @@ import {
   Play,
   RotateCcw,
   Shuffle,
+  Snail,
   Square,
   Volume2,
   X,
@@ -427,11 +428,21 @@ function ReadingPractice({
             <div className="flex flex-wrap justify-center gap-2">
               <button
                 type="button"
-                onClick={() => speakJapanese(currentWord.word)}
+                onClick={() => speakJapanese(currentWord.word, 0.9)}
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#9e2431] hover:bg-[#821c27] text-white text-xs font-semibold shadow-md transition cursor-pointer"
               >
                 <Volume2 className="w-4 h-4" />
                 <span>Dengar Pelafalan</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => speakJapanese(currentWord.word, 0.6)}
+                title="Putar pelan (0.6×)"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-[#fffafb] hover:bg-[#f2d6dc] text-[#7d061d] text-xs font-semibold shadow-sm transition cursor-pointer"
+              >
+                <Snail className="w-4 h-4" />
+                <span>Pelan</span>
               </button>
 
               <button

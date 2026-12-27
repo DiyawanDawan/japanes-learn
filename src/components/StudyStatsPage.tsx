@@ -79,11 +79,14 @@ function StudyStatsPage({
   const [totalDurationSeconds, setTotalDurationSeconds] = useState(0)
   const [dailyStats, setDailyStats] = useState<DailyStudyStat[]>([])
   const [logs, setLogs] = useState<StudyLogRow[]>([])
+  const [lineMetric, setLineMetric] = useState<'accuracy' | 'score'>('accuracy')
 
   const barCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const barChartRef = useRef<Chart | null>(null)
   const doughnutCanvasRef = useRef<HTMLCanvasElement | null>(null)
   const doughnutChartRef = useRef<Chart | null>(null)
+  const lineCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const lineChartRef = useRef<Chart | null>(null)
 
   const fetchStats = useCallback(async () => {
     setLoading(true)
@@ -223,6 +226,61 @@ function StudyStatsPage({
       }
     }
   }, [loading, correctRate, wrongRate])
+
+  // Session History Line Chart (toggle Akurasi % vs Skor)
+  useEffect(() => {
+    if (loading || !lineCanvasRef.current || logs.length === 0) return
+    if (lineChartRef.current) {
+      lineChartRef.current.destroy()
+      lineChartRef.current = null
+    }
+
+    const recent = [...logs].slice(0, 15).reverse()
+    const labels = recent.map((l, idx) => `#${idx + 1} ${l.mode.slice(0, 10)}`)
+    const values = recent.map((l) => (lineMetric === 'accuracy' ? l.accuracy : l.score))
+    const color = lineMetric === 'accuracy' ? '#005e5a' : '#7d061d'
+    const fill =
+      lineMetric === 'accuracy' ? 'rgba(0, 94, 90, 0.14)' : 'rgba(125, 6, 29, 0.14)'
+
+    lineChartRef.current = new Chart(lineCanvasRef.current, {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [
+          {
+            label: lineMetric === 'accuracy' ? 'Akurasi (%)' : 'Skor',
+            data: values,
+            borderColor: color,
+            backgroundColor: fill,
+            fill: true,
+            tension: 0.35,
+            pointRadius: 4,
+            pointBackgroundColor: color,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          y: {
+            beginAtZero: true,
+            ...(lineMetric === 'accuracy' ? { max: 100 } : {}),
+          },
+        },
+        plugins: {
+          legend: { display: false },
+        },
+      },
+    })
+
+    return () => {
+      if (lineChartRef.current) {
+        lineChartRef.current.destroy()
+        lineChartRef.current = null
+      }
+    }
+  }, [lineMetric, loading, logs])
 
   const handleSaveStopwatch = async () => {
     if (stopwatchSeconds <= 0 || saving) return
@@ -420,6 +478,55 @@ function StudyStatsPage({
             </div>
           )}
         </div>
+      </div>
+
+      {/* Interactive Session Trend Line Chart */}
+      <div className="rounded-3xl bg-[#fffafb] p-5 shadow-[0_10px_30px_-14px_rgba(125,6,29,0.14)] space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-sm font-bold text-[#2b171b]">
+              Tren Riwayat Sesi Belajar (Line Chart)
+            </p>
+            <p className="text-[11px] text-[#6f4e56]">
+              Pantau perkembangan {lineMetric === 'accuracy' ? 'akurasi' : 'skor'} dari 15 sesi terakhir.
+            </p>
+          </div>
+          <div className="inline-flex items-center gap-1 rounded-xl bg-[#f9eaed] p-1">
+            <button
+              type="button"
+              onClick={() => setLineMetric('accuracy')}
+              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                lineMetric === 'accuracy'
+                  ? 'bg-[#005e5a] text-white shadow-xs'
+                  : 'text-[#6f4e56] hover:bg-[#f0dce0]'
+              }`}
+            >
+              Akurasi %
+            </button>
+            <button
+              type="button"
+              onClick={() => setLineMetric('score')}
+              className={`rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                lineMetric === 'score'
+                  ? 'bg-[#7d061d] text-white shadow-xs'
+                  : 'text-[#6f4e56] hover:bg-[#f0dce0]'
+              }`}
+            >
+              Skor
+            </button>
+          </div>
+        </div>
+        {loading ? (
+          <p className="py-12 text-center text-xs text-[#6f4e56]">Memuat grafik tren...</p>
+        ) : logs.length === 0 ? (
+          <p className="py-10 text-center text-xs text-[#6f4e56]">
+            Belum ada riwayat sesi belajar untuk ditampilkan sebagai grafik garis.
+          </p>
+        ) : (
+          <div className="h-56 w-full">
+            <canvas ref={lineCanvasRef} />
+          </div>
+        )}
       </div>
 
       {/* Weak Chars Mistake Breakdown + Recent Logs */}

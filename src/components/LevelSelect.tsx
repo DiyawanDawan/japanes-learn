@@ -67,8 +67,10 @@ interface LevelSelectProps {
   uiConfig: LanguageUiConfig
   curriculumTree: CurriculumTreeState
   levelExamSummary: LevelExamSummaryMap
+  activeLanguageId?: string
   activeLanguageCode?: string
   activeLanguageName?: string
+  canShowTeacherActions?: boolean
   onOpenLanguagePicker?: () => void
   isAuthenticated: boolean
   cloudStatus: string
@@ -105,8 +107,10 @@ function LevelSelect({
   uiConfig,
   curriculumTree,
   levelExamSummary,
+  activeLanguageId = '',
   activeLanguageCode = 'ja',
   activeLanguageName = 'Bahasa Jepang',
+  canShowTeacherActions = false,
   onOpenLanguagePicker,
   isAuthenticated,
   cloudStatus,
@@ -695,14 +699,14 @@ function LevelSelect({
           </div>
           <div className="min-w-0">
             <p className="text-xs font-bold text-[#2b171b] truncate">
-              Simpan Online Supabase • ID:{' '}
+              Simpan Online • ID:{' '}
               <span className="font-mono text-[#7d061d]">{playerKey}</span>
             </p>
             <p className="text-[11px] text-[#6f4e56]">
               {cloudStatus === 'synced'
-                ? 'Tersinkron ke database Supabase.'
+                ? 'Progres sudah tersinkron dengan akun online.'
                 : cloudStatus === 'syncing'
-                  ? 'Menyinkronkan progres ke Supabase...'
+                  ? 'Menyinkronkan progres belajarmu...'
                   : cloudStatus === 'unconfigured'
                     ? 'Server penyimpanan belum dikonfigurasi.'
                     : 'Mode offline (tersimpan di browser).'}
@@ -773,6 +777,9 @@ function LevelSelect({
           levels={curriculumLevels}
           activeLevelId={activeLevelId}
           completedTopicIds={completedTopicSet}
+          canShowTeacherActions={canShowTeacherActions}
+          languageId={activeLanguageId}
+          languageCode={activeLanguageCode}
           onSelectLevel={onSelectActiveLevel}
           onStartTopic={onStartTopic}
           onOpenExam={onOpenExam}

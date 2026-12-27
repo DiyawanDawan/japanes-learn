@@ -4,18 +4,33 @@ import {
   ChevronRight,
   PenTool,
   RotateCw,
+  Share2,
   Shuffle,
+  Snail,
   Volume2,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { HIRAGANA_CHARS } from '../data/hiraganaData'
 import { HIRAGANA_MNEMONICS } from '../data/hiraganaMnemonics'
+import { shareWordCard } from '../utils/shareCard'
 import { speakJapanese } from '../utils/sound'
 
 const GROUPS = ['Semua', 'Vokal', 'K', 'S', 'T', 'N', 'H', 'M', 'Y', 'R', 'W']
 
 
-function Flashcards({ onCompleteSection, onBackHome, onPracticeWrite }) {
+function Flashcards({
+  onCompleteSection,
+  onBackHome,
+  onPracticeWrite,
+  enableSlowAudio = true,
+  enableWordShare = true,
+}: {
+  onCompleteSection?: () => void
+  onBackHome: () => void
+  onPracticeWrite: (char: string) => void
+  enableSlowAudio?: boolean
+  enableWordShare?: boolean
+}) {
   const [selectedGroup, setSelectedGroup] = useState('Semua')
   const [cardIndex, setCardIndex] = useState(0)
   const [isFlipped, setIsFlipped] = useState(false)
@@ -150,15 +165,27 @@ function Flashcards({ onCompleteSection, onBackHome, onPracticeWrite }) {
         </button>
 
         {/* Audio & Practice Actions */}
-        <div className="flex flex-wrap items-center justify-center gap-3">
+        <div className="flex flex-wrap items-center justify-center gap-2.5">
           <button
             type="button"
-            onClick={() => speakJapanese(current.char)}
+            onClick={() => speakJapanese(current.char, 0.9)}
             className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#b83b4a] hover:bg-[#9c2d3b] text-white text-sm font-semibold shadow-sm transition cursor-pointer"
           >
             <Volume2 className="w-4 h-4" />
             <span>Dengar Suara</span>
           </button>
+
+          {enableSlowAudio && (
+            <button
+              type="button"
+              onClick={() => speakJapanese(current.char, 0.6)}
+              className="inline-flex items-center gap-1.5 px-4 py-3 rounded-xl bg-[#f9eaed] hover:bg-[#f0dce0] text-[#7d061d] text-sm font-semibold transition cursor-pointer"
+              title="Putar pelan (0.6×)"
+            >
+              <Snail className="w-4 h-4" />
+              <span>Pelan</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -168,6 +195,25 @@ function Flashcards({ onCompleteSection, onBackHome, onPracticeWrite }) {
             <PenTool className="w-4 h-4" />
             <span>Latih Menulis</span>
           </button>
+
+          {enableWordShare && (
+            <button
+              type="button"
+              onClick={() =>
+                shareWordCard({
+                  expression: current.char,
+                  reading: current.romaji,
+                  meaning: HIRAGANA_MNEMONICS[current.char] || `Kelompok ${current.group}`,
+                  group: current.group,
+                })
+              }
+              className="inline-flex items-center gap-1.5 px-4 py-3 rounded-xl bg-[#fffafb] ring-1 ring-[#e2c8ce] hover:bg-[#f9eaed] text-[#2b171b] text-sm font-semibold transition cursor-pointer"
+              title="Bagikan kartu"
+            >
+              <Share2 className="w-4 h-4" />
+              <span>Bagikan</span>
+            </button>
+          )}
         </div>
 
         {/* Prev / Next */}

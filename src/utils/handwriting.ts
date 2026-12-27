@@ -203,7 +203,7 @@ export function evaluateHandwriting(
           hitCount += 1
         }
       }
-      if (hitCount / guideSamples.length < 0.5) {
+      if (hitCount / guideSamples.length < 0.45) {
         return {
           isCorrect: false,
           reason: `Goresan ke-${gIdx + 1} belum tertulis lengkap. Ikuti jalur panduan sampai selesai.`,
@@ -309,21 +309,21 @@ export function evaluateHandwriting(
   const coverage = exactPixels > 0 ? coveredExactPixels / exactPixels : 0
   const precision = userPixels > 0 ? userInZonePixels / userPixels : 0
 
-  if (exactPixels > 0 && userPixels > exactPixels * 2.4) {
+  if (exactPixels > 0 && userPixels > exactPixels * 2.65) {
     return {
       isCorrect: false,
       reason: 'Terlalu banyak coretan. Hapus dan tulis ulang sesuai bentuk huruf.',
     }
   }
 
-  if (precision < 0.55) {
+  if (precision < 0.48) {
     return {
       isCorrect: false,
       reason: 'Banyak goresan keluar dari bentuk huruf. Coba ikuti garis panduan.',
     }
   }
 
-  if (coverage < 0.54) {
+  if (coverage < 0.48) {
     return {
       isCorrect: false,
       reason: 'Bentuk huruf belum lengkap. Lengkapi semua goresan huruf.',

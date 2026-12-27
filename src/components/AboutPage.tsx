@@ -147,7 +147,7 @@ function AboutPage({ onBackHome, onStartPath }) {
             <span>100% Gratis &amp; Audio Jepang (ja-JP)</span>
           </div>
           <p className="text-xs sm:text-sm text-[#6f4e56] leading-relaxed">
-            Memanfaatkan <strong>Web Speech API</strong> dan <strong>Web Audio API</strong> bawaan browser tanpa API berbayar, lengkap dengan pengaturan volume dan pemilihan suara Jepang.
+            Menggunakan fitur suara bawaan perangkat tanpa biaya tambahan, lengkap dengan pengaturan volume dan pilihan suara bahasa Jepang.
           </p>
         </div>
 
@@ -157,7 +157,7 @@ function AboutPage({ onBackHome, onStartPath }) {
             <span>Akun Aman &amp; Sinkron Online</span>
           </div>
           <p className="text-xs sm:text-sm text-[#6f4e56] leading-relaxed">
-            Seluruh skor, XP, riwayat belajar, dan progres menulis disimpan lokal maupun online di <strong>Supabase</strong> melalui autentikasi Email OTP.
+            Seluruh skor, XP, riwayat belajar, dan progres menulis disimpan secara aman di perangkat maupun akun online kamu dengan verifikasi kode email.
           </p>
         </div>
       </section>

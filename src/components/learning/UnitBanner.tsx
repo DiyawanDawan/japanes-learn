@@ -1,6 +1,7 @@
 'use client'
 
-import { BookOpen, CheckCircle2, Circle, Lock, X } from 'lucide-react'
+import { BookOpen, CheckCircle2, Circle, KeyRound, Lock, MessageSquarePlus, ShieldCheck, X } from 'lucide-react'
+import Link from 'next/link'
 import { useState } from 'react'
 import type { SectionTopicConfig } from '@/types/curriculum'
 import {
@@ -9,11 +10,15 @@ import {
   parseUnitAccentColor,
   type UnitProgressSummary,
 } from './curriculumProgress'
+import TeacherActionModal from './TeacherActionModal'
 
 interface UnitBannerProps {
   levelCode: string
   summary: UnitProgressSummary
   completedTopicIds: Set<string>
+  canShowTeacherActions?: boolean
+  languageId?: string
+  languageCode?: string
   onStartTopic?: (topic: SectionTopicConfig, sectionId: string) => void
 }
 
@@ -21,9 +26,13 @@ export default function UnitBanner({
   levelCode,
   summary,
   completedTopicIds,
+  canShowTeacherActions = false,
+  languageId = '',
+  languageCode = 'ja',
   onStartTopic,
 }: UnitBannerProps) {
   const [showGuidebook, setShowGuidebook] = useState(false)
+  const [teacherAction, setTeacherAction] = useState<'comment' | 'request-access' | null>(null)
   const { unit, doneCount, totalCount, percent, status } = summary
   const bgColor = parseUnitAccentColor(unit.themeColor || unit.accentColor, '#7d061d')
   const fgColor = getContrastInk(bgColor)
@@ -87,7 +96,48 @@ export default function UnitBanner({
             style={{ width: `${percent}%` }}
           />
         </div>
+
+        {/* Teacher/Super Admin Contextual Controls (hidden for students/guests) */}
+        {canShowTeacherActions && languageId && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+            <button
+              type="button"
+              onClick={() => setTeacherAction('comment')}
+              className="inline-flex items-center gap-1 rounded-lg bg-white/18 hover:bg-white/28 px-2.5 py-1 text-[10px] font-bold transition cursor-pointer"
+            >
+              <MessageSquarePlus className="h-3 w-3" />
+              <span>Beri Saran</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTeacherAction('request-access')}
+              className="inline-flex items-center gap-1 rounded-lg bg-white/18 hover:bg-white/28 px-2.5 py-1 text-[10px] font-bold transition cursor-pointer"
+            >
+              <KeyRound className="h-3 w-3" />
+              <span>Minta Akses Edit</span>
+            </button>
+            <Link
+              href={`/admin/materials/${encodeURIComponent(unit.id)}`}
+              className="inline-flex items-center gap-1 rounded-lg bg-white/18 hover:bg-white/28 px-2.5 py-1 text-[10px] font-bold transition"
+            >
+              <ShieldCheck className="h-3 w-3" />
+              <span>Kelola di Portal Guru</span>
+            </Link>
+          </div>
+        )}
       </div>
+
+      {teacherAction && languageId && (
+        <TeacherActionModal
+          mode={teacherAction}
+          languageId={languageId}
+          languageCode={languageCode}
+          targetType="unit"
+          targetId={unit.id}
+          targetTitle={cleanTitle}
+          onClose={() => setTeacherAction(null)}
+        />
+      )}
 
       {/* Guidebook Modal */}
       {showGuidebook && (

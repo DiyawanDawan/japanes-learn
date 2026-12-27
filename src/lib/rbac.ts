@@ -2,6 +2,16 @@ import { NextResponse } from 'next/server'
 import type { VerifiedAdminUser } from '@/lib/auth'
 import prisma from '@/lib/prisma'
 
+/**
+ * RBAC Default Deny / Read-Only Enforcement (aligned with Supabase RLS principles).
+ *
+ * - Every mutation endpoint under `/api/admin/*` denies access (`403`) by default unless
+ *   the verified session user is `super_admin`, the `language.createdBy` Owner, or an
+ *   accepted `CurriculumCollaborator` with `canEdit: true` covering the exact target scope
+ *   (`full_language` > `level` > `unit` > `section` > `topic`).
+ * - `student` and non-collaborator `teacher` accounts are automatically Read-Only and can
+ *   never bypass checks through client-side UI manipulation.
+ */
 export type AccessRelation =
   | 'super_admin'
   | 'owner'

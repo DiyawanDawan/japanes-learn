@@ -1,4 +1,5 @@
 import { clearCharMastery, loadCharMastery, saveCharMastery } from './charMastery'
+import { enqueueOfflineMutation } from './offlineQueue'
 
 const STORAGE_KEY = 'hiragana_dojo_progress_v1'
 const PLAYER_KEY_STORAGE = 'hiragana_dojo_player_key_v1'
@@ -270,22 +271,30 @@ export async function syncProgressToCloud(
     ? {}
     : { ...loadCharMastery(playerKey), ...(progress.charMastery || {}) }
 
+  const payload = {
+    playerKey,
+    lang,
+    ...progress,
+    charMastery,
+    writtenChars,
+    ...(forceReset ? { forceReset: true, mergeMode: false } : {}),
+  }
+
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    enqueueOfflineMutation('progress', '/api/progress', payload)
+    return { ok: false, offlineQueued: true, message: 'Disimpan di antrean offline.' }
+  }
+
   try {
     const res = await fetch('/api/progress', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        playerKey,
-        lang,
-        ...progress,
-        charMastery,
-        writtenChars,
-        ...(forceReset ? { forceReset: true, mergeMode: false } : {}),
-      }),
+      body: JSON.stringify(payload),
     })
     return await res.json()
   } catch {
-    return { ok: false, message: 'Tidak dapat terhubung ke server.' }
+    enqueueOfflineMutation('progress', '/api/progress', payload)
+    return { ok: false, offlineQueued: true, message: 'Tidak dapat terhubung ke server. Disimpan ke antrean offline.' }
   }
 }
 

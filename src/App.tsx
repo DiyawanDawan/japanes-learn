@@ -15,7 +15,7 @@ import ListeningQuiz from './components/ListeningQuiz'
 import MatchingGame from './components/MatchingGame'
 import Navbar from './components/Navbar'
 import ProfileModal, { type ProfileModalTab } from './components/ProfileModal'
-import type { PublicAuthUser } from './types/auth'
+import { isPortalRole, type PublicAuthUser } from './types/auth'
 import {
   resolveLanguageUiConfig,
   type CurriculumTreeState,
@@ -29,6 +29,18 @@ import type {
 } from './components/learning/curriculumProgress'
 import LevelExamView from './components/learning/LevelExamView'
 import TopicPracticeView from './components/learning/TopicPracticeView'
+import GlobalStopwatchBar from './components/GlobalStopwatchBar'
+import SakuraOfflineBanner from './components/SakuraOfflineBanner'
+import QuestsView from './components/quests/QuestsView'
+import StreakCelebrationModal from './components/quests/StreakCelebrationModal'
+import {
+  flushOfflineQueue,
+  getOfflineQueueCount,
+  loadGameDataCache,
+  loadLanguagesCache,
+  saveGameDataCache,
+  saveLanguagesCache,
+} from './utils/offlineQueue'
 import ReadingPractice from './components/ReadingPractice'
 import RemedialPage from './components/RemedialPage'
 import ShooterGame from './components/ShooterGame'
@@ -36,7 +48,7 @@ import SiteFooter from './components/SiteFooter'
 import KotoBladeGame from './components/KotoBladeGame'
 import LanguagePickerModal, { type PublicLanguageOption } from './components/LanguagePickerModal'
 import StudyStatsPage from './components/StudyStatsPage'
-import SupportDeveloperModal from './components/SupportDeveloperModal'
+import SupportDeveloperModal, { type PublicDonationInfo } from './components/SupportDeveloperModal'
 import VocabularyReview from './components/VocabularyReview'
 import WritingCanvas from './components/WritingCanvas'
 import WritingQuizGame from './components/WritingQuizGame'
@@ -88,6 +100,7 @@ const PAGE_TITLES = {
   reading: 'Membaca Hiragana — AwanNippon',
   'topic-practice': 'Latihan Pembahasan — AwanNippon',
   'level-exam': 'Ujian Kelulusan Level — AwanNippon',
+  quests: 'Misi & Hadiah — AwanNippon',
   remedial: 'Remedial & Evaluasi Kesalahan — AwanNippon',
   weak: 'Latih Huruf Lemah — AwanNippon',
   about: 'Tentang AwanNippon & Pengembang',
@@ -110,6 +123,7 @@ function App() {
   const [supportModalSource, setSupportModalSource] = useState<'level-complete' | 'navbar'>(
     'level-complete',
   )
+  const [donationInfo, setDonationInfo] = useState<PublicDonationInfo | null>(null)
   const [cloudStatus, setCloudStatus] = useState('idle') // 'idle' | 'syncing' | 'synced' | 'unconfigured' | 'error'
   const [gameDataState, setGameDataState] = useState<'loading' | 'ready' | 'error'>('loading')
   const [gameDataError, setGameDataError] = useState('')
@@ -141,6 +155,22 @@ function App() {
   } | null>(null)
   const [returnToTopicAfterGojuon, setReturnToTopicAfterGojuon] = useState(false)
   const [activeExamSummary, setActiveExamSummary] = useState<LevelProgressSummary | null>(null)
+  const [streakDays, setStreakDays] = useState(0)
+  const [streakWeekDays, setStreakWeekDays] = useState<boolean[]>([
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+  ])
+  const [freezeCount, setFreezeCount] = useState(0)
+  const [energy, setEnergy] = useState(25)
+  const [showStreakModal, setShowStreakModal] = useState(false)
+  const [isOffline, setIsOffline] = useState(false)
+  const [offlinePendingCount, setOfflinePendingCount] = useState(0)
+  const [flushingQueue, setFlushingQueue] = useState(false)
 
   const activeLanguage =
     languages.find((l) => l.code === activeLangCode) ??
@@ -173,6 +203,31 @@ function App() {
     [playerKey, activeLangCode],
   )
 
+  const applyGameDataPayload = useCallback((data: Record<string, unknown>) => {
+    applyRemoteGameData(data)
+    setCurriculumTree({
+      languageLevels: Array.isArray(data.languageLevels)
+        ? (data.languageLevels as CurriculumTreeState['languageLevels'])
+        : [],
+      curriculumUnits: Array.isArray(data.curriculumUnits)
+        ? (data.curriculumUnits as CurriculumTreeState['curriculumUnits'])
+        : [],
+      levelExams: Array.isArray(data.levelExams)
+        ? (data.levelExams as CurriculumTreeState['levelExams'])
+        : [],
+    })
+    if (data.mnemonics && typeof data.mnemonics === 'object') {
+      Object.assign(HIRAGANA_MNEMONICS, data.mnemonics)
+    }
+    if (data.strokes && typeof data.strokes === 'object') {
+      Object.assign(HIRAGANA_STROKES, data.strokes)
+    }
+    if (data.donationInfo && typeof data.donationInfo === 'object') {
+      setDonationInfo(data.donationInfo as PublicDonationInfo)
+    }
+    setGameDataState('ready')
+  }, [])
+
   const loadGameDataFromServer = useCallback(async (langOverride?: string) => {
     const targetLang = (langOverride || activeLangCode || 'ja').toLowerCase()
     setGameDataState('loading')
@@ -181,39 +236,66 @@ function App() {
       const res = await fetch(`/api/game-data?lang=${encodeURIComponent(targetLang)}`)
       const gameRes = await res.json()
       if (gameRes?.ok && gameRes.data && (gameRes.seeded || targetLang !== 'ja')) {
-        applyRemoteGameData(gameRes.data)
-        setCurriculumTree({
-          languageLevels: Array.isArray(gameRes.data.languageLevels)
-            ? gameRes.data.languageLevels
-            : [],
-          curriculumUnits: Array.isArray(gameRes.data.curriculumUnits)
-            ? gameRes.data.curriculumUnits
-            : [],
-          levelExams: Array.isArray(gameRes.data.levelExams)
-            ? gameRes.data.levelExams
-            : [],
-        })
-        if (gameRes.data.mnemonics) {
-          Object.assign(HIRAGANA_MNEMONICS, gameRes.data.mnemonics)
-        }
-        if (gameRes.data.strokes) {
-          Object.assign(HIRAGANA_STROKES, gameRes.data.strokes)
-        }
-        setGameDataState('ready')
+        saveGameDataCache(targetLang, gameRes.data)
+        applyGameDataPayload(gameRes.data)
       } else if (gameRes?.ok && !gameRes.seeded) {
-        setGameDataError('Database Supabase belum di-seed. Jalankan: npm run db:seed')
+        setGameDataError('Materi belajar sedang disiapkan. Silakan coba beberapa saat lagi.')
         setGameDataState('error')
       } else {
-        setGameDataError(
-          gameRes?.message || 'Gagal memuat data game dari server Supabase.',
-        )
-        setGameDataState('error')
+        const cached = loadGameDataCache(targetLang)
+        if (cached) {
+          applyGameDataPayload(cached)
+        } else {
+          setGameDataError(
+            gameRes?.message || 'Gagal memuat materi belajar. Silakan coba lagi.',
+          )
+          setGameDataState('error')
+        }
       }
     } catch {
-      setGameDataError('Tidak dapat terhubung ke server API /api/game-data.')
-      setGameDataState('error')
+      const cached = loadGameDataCache(targetLang)
+      if (cached) {
+        applyGameDataPayload(cached)
+      } else {
+        setGameDataError('Tidak dapat terhubung ke server. Periksa koneksi internetmu.')
+        setGameDataState('error')
+      }
     }
-  }, [activeLangCode])
+  }, [activeLangCode, applyGameDataPayload])
+
+  const triggerFlushOfflineQueue = useCallback(async () => {
+    setFlushingQueue(true)
+    try {
+      const { flushed, remaining } = await flushOfflineQueue()
+      setOfflinePendingCount(remaining)
+      if (flushed > 0 && remaining === 0) {
+        setCloudStatus('synced')
+      }
+    } finally {
+      setFlushingQueue(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    setIsOffline(!window.navigator.onLine)
+    setOfflinePendingCount(getOfflineQueueCount())
+
+    const handleOnline = () => {
+      setIsOffline(false)
+      triggerFlushOfflineQueue()
+    }
+    const handleOffline = () => {
+      setIsOffline(true)
+      setOfflinePendingCount(getOfflineQueueCount())
+    }
+    window.addEventListener('online', handleOnline)
+    window.addEventListener('offline', handleOffline)
+    return () => {
+      window.removeEventListener('online', handleOnline)
+      window.removeEventListener('offline', handleOffline)
+    }
+  }, [triggerFlushOfflineQueue])
 
   const handleSelectLanguage = useCallback(
     async (nextCode: string) => {
@@ -267,12 +349,18 @@ function App() {
       .then((r) => r.json())
       .then((json) => {
         if (!cancelled && json?.ok && Array.isArray(json.data) && json.data.length > 0) {
+          saveLanguagesCache(json.data)
           setLanguages(json.data)
           const matched = json.data.find((l: PublicLanguageOption) => l.code === initialLang)
           if (matched?.ttsLocale) setSpeechLocale(matched.ttsLocale)
         }
       })
-      .catch(() => {})
+      .catch(() => {
+        const cached = loadLanguagesCache<PublicLanguageOption>()
+        if (!cancelled && cached && cached.length > 0) {
+          setLanguages(cached)
+        }
+      })
 
     loadGameDataFromServer(initialLang)
 
@@ -327,6 +415,29 @@ function App() {
   useEffect(() => {
     document.title = PAGE_TITLES[String(activeLevel)] ?? PAGE_TITLES.null
   }, [activeLevel])
+
+  // Fetch Streak, Freeze & Energy summary lightweightly
+  useEffect(() => {
+    if (!playerKey) return
+    let cancelled = false
+    fetch(
+      `/api/quests?playerKey=${encodeURIComponent(playerKey)}&lang=${encodeURIComponent(activeLangCode)}`,
+    )
+      .then((r) => r.json())
+      .then((json) => {
+        if (cancelled || !json?.ok) return
+        setStreakDays(Number(json.streak?.days ?? 0))
+        if (Array.isArray(json.streak?.weekDays)) {
+          setStreakWeekDays(json.streak.weekDays)
+        }
+        setFreezeCount(Number(json.streak?.freezeCount ?? 0))
+        setEnergy(Number(json.energy ?? 25))
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [activeLangCode, playerKey])
 
   const recordStudyLog = useCallback(
     (mode: string, score: number, accuracy = 100) => {
@@ -503,38 +614,54 @@ function App() {
       }`}
     >
       {activeLevel !== 'shooter' && (
-        <Navbar
-          activeLevel={activeLevel}
-          xp={progress.xp}
-          weakCount={weakCount}
-          stopwatchLabel={stopwatchLabel}
-          authUser={authUser}
-          activeLanguage={activeLanguage}
-          uiConfig={activeUiConfig}
-          onOpenLanguagePicker={() => {
-            setIsLanguageOnboarding(false)
-            setShowLanguageModal(true)
-          }}
-          onOpenAuth={() => setShowAuthModal(true)}
-          onOpenProfile={() => {
-            setProfileInitialTab('profile')
-            setShowProfileModal(true)
-          }}
-          onOpenIdCard={() => {
-            setProfileInitialTab('id-card')
-            setShowProfileModal(true)
-          }}
-          onOpenSupport={() => {
-            setSupportModalSource('navbar')
-            setShowSupportModal(true)
-          }}
-          onOpenLeaderboard={() => setShowLeaderboardModal(true)}
-          onLogout={handleLogout}
-          onNavigate={(target) => {
-            if (target === 'canvas') setCanvasInitialChar(null)
-            setActiveLevel(target)
-          }}
-        />
+        <>
+          <Navbar
+            activeLevel={activeLevel}
+            xp={progress.xp}
+            weakCount={weakCount}
+            streakDays={streakDays}
+            energy={energy}
+            stopwatchLabel={stopwatchLabel}
+            authUser={authUser}
+            activeLanguage={activeLanguage}
+            uiConfig={activeUiConfig}
+            onOpenLanguagePicker={() => {
+              setIsLanguageOnboarding(false)
+              setShowLanguageModal(true)
+            }}
+            onOpenAuth={() => setShowAuthModal(true)}
+            onOpenProfile={() => {
+              setProfileInitialTab('profile')
+              setShowProfileModal(true)
+            }}
+            onOpenIdCard={() => {
+              setProfileInitialTab('id-card')
+              setShowProfileModal(true)
+            }}
+            onOpenStreak={() => setShowStreakModal(true)}
+            onOpenSupport={() => {
+              setSupportModalSource('navbar')
+              setShowSupportModal(true)
+            }}
+            onOpenLeaderboard={() => setShowLeaderboardModal(true)}
+            onLogout={handleLogout}
+            onNavigate={(target) => {
+              if (target === 'canvas') setCanvasInitialChar(null)
+              setActiveLevel(target)
+            }}
+          />
+          <GlobalStopwatchBar
+            playerKey={playerKey}
+            languageCode={activeLangCode}
+            onSavedXp={(xpBonus) => handleAddScore(xpBonus)}
+          />
+          <SakuraOfflineBanner
+            isOffline={isOffline}
+            pendingCount={offlinePendingCount}
+            syncing={flushingQueue}
+            onRetrySync={triggerFlushOfflineQueue}
+          />
+        </>
       )}
 
       <LanguagePickerModal
@@ -572,6 +699,7 @@ function App() {
           initialTab={profileInitialTab}
           onUserUpdated={(updated) => setAuthUser(updated)}
           onOpenStats={() => setActiveLevel('stats')}
+          onOpenAbout={() => setActiveLevel('about')}
           onOpenLanguagePicker={() => {
             setIsLanguageOnboarding(false)
             setShowLanguageModal(true)
@@ -582,7 +710,20 @@ function App() {
       {showSupportModal && (
         <SupportDeveloperModal
           source={supportModalSource}
+          donationInfo={donationInfo}
           onClose={() => setShowSupportModal(false)}
+        />
+      )}
+
+      {showStreakModal && (
+        <StreakCelebrationModal
+          streakDays={streakDays}
+          weekDays={streakWeekDays}
+          freezeCount={freezeCount}
+          onClose={() => setShowStreakModal(false)}
+          onOpenQuests={
+            activeUiConfig.enableQuests ? () => setActiveLevel('quests') : undefined
+          }
         />
       )}
 
@@ -621,13 +762,11 @@ function App() {
             </div>
             <div className="space-y-1">
               <h2 className="text-lg font-bold text-[#2b171b]">
-                Database Supabase Belum Terhubung / Terisi
+                Materi Belum Bisa Dimuat
               </h2>
               <p className="text-xs text-[#c83e37] font-semibold">{gameDataError}</p>
               <p className="text-xs text-[#6f4e56] pt-1">
-                Pastikan password di <code className="font-mono">.env.local</code> sudah diisi, lalu jalankan{' '}
-                <code className="font-mono">npm run db:push</code> dan{' '}
-                <code className="font-mono">npm run db:seed</code>.
+                Pastikan koneksi internetmu aktif, lalu coba muat ulang beberapa saat lagi.
               </p>
             </div>
             <button
@@ -648,8 +787,10 @@ function App() {
             uiConfig={activeUiConfig}
             curriculumTree={curriculumTree}
             levelExamSummary={levelExamSummary}
+            activeLanguageId={activeLanguage.id}
             activeLanguageCode={activeLangCode}
             activeLanguageName={activeLanguage.name}
+            canShowTeacherActions={Boolean(authUser && isPortalRole(authUser.role))}
             onOpenLanguagePicker={() => {
               setIsLanguageOnboarding(false)
               setShowLanguageModal(true)
@@ -704,12 +845,45 @@ function App() {
 
         {gameDataState === 'ready' && activeLevel === 'flashcards' && (
           <Flashcards
+            enableSlowAudio={activeUiConfig.enableSlowAudio}
+            enableWordShare={activeUiConfig.enableWordShare}
             onCompleteSection={() => handleCompleteSection('flashcards')}
             onBackHome={() => setActiveLevel(null)}
             onPracticeWrite={(char) => {
               setCanvasInitialChar(char)
               setActiveLevel('canvas')
             }}
+          />
+        )}
+
+        {gameDataState === 'ready' && activeLevel === 'quests' && (
+          <QuestsView
+            playerKey={playerKey}
+            languageCode={activeLangCode}
+            isAuthenticated={Boolean(authUser)}
+            enableStreakFreeze={activeUiConfig.enableStreakFreeze}
+            enableEnergySystem={activeUiConfig.enableEnergySystem}
+            onOpenAuth={() => setShowAuthModal(true)}
+            onSnapshotLoaded={(snap) => {
+              setStreakDays(snap.streakDays)
+              setStreakWeekDays(snap.weekDays)
+              setFreezeCount(snap.freezeCount)
+              setEnergy(snap.energy)
+            }}
+            onRewardClaimed={(rewardXp, rewardFreeze) => {
+              setProgress((prev) => {
+                const updated = {
+                  ...prev,
+                  xp: prev.xp + rewardXp,
+                }
+                saveProgressLocally(updated, activeLangCode)
+                return updated
+              })
+              if (rewardFreeze > 0) {
+                setFreezeCount((prev) => prev + rewardFreeze)
+              }
+            }}
+            onBack={() => setActiveLevel(null)}
           />
         )}
 
@@ -761,6 +935,9 @@ function App() {
                 unitReviewMaterials={unitReviewMaterials}
                 enableGojuon={activeUiConfig.enableGojuon}
                 enableSlowAudio={activeUiConfig.enableSlowAudio}
+                canShowTeacherActions={Boolean(authUser && isPortalRole(authUser.role))}
+                languageId={activeLanguage.id}
+                languageCode={activeLangCode}
                 onBack={() => {
                   setReturnToTopicAfterGojuon(false)
                   setActiveLevel(null)

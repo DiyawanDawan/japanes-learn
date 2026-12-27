@@ -1,4 +1,4 @@
-import { ArrowLeft, Headphones, Volume2 } from 'lucide-react'
+import { ArrowLeft, Headphones, Snail, Volume2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { HIRAGANA_CHARS, shuffleArray } from '../data/hiraganaData'
 import { playFeedbackWithSpeech, speakJapanese } from '../utils/sound'
@@ -208,14 +208,25 @@ function ListeningQuiz({ onCompleteSection, onRecordMistake, onClearMistake, onB
           <div className="w-16 h-16 mx-auto rounded-full bg-[#9e2431]/10 text-[#9e2431] flex items-center justify-center">
             <Headphones className="w-8 h-8" />
           </div>
-          <button
-            type="button"
-            onClick={() => speakJapanese(currentQuestion.target.char)}
-            className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-[#b83b4a] hover:bg-[#9c2d3b] text-white font-semibold text-sm shadow-md transition cursor-pointer"
-          >
-            <Volume2 className="w-4 h-4" />
-            <span>Putar Suara Lagi</span>
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => speakJapanese(currentQuestion.target.char, 0.9)}
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-[#b83b4a] hover:bg-[#9c2d3b] text-white font-semibold text-sm shadow-md transition cursor-pointer"
+            >
+              <Volume2 className="w-4 h-4" />
+              <span>Putar Suara Lagi</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => speakJapanese(currentQuestion.target.char, 0.6)}
+              title="Putar pelan (0.6×)"
+              className="inline-flex items-center gap-1.5 px-4 py-3 rounded-2xl bg-[#fffafb] ring-1 ring-[#e2c8ce] hover:bg-[#f0dce0] text-[#7d061d] font-semibold text-sm transition cursor-pointer"
+            >
+              <Snail className="w-4 h-4" />
+              <span>Pelan</span>
+            </button>
+          </div>
           <p className="text-xs text-[#6f4e56]">
             Pilih huruf Hiragana yang sesuai dengan suara yang kamu dengar
           </p>

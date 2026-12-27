@@ -31,7 +31,9 @@ interface LeaderboardModalProps {
 
 function LeaderboardModal({ playerKey, onClose }: LeaderboardModalProps) {
   const [tab, setTab] = useState<'leaderboard' | 'history'>('leaderboard')
+  const [period, setPeriod] = useState<'total' | 'weekly' | 'monthly'>('total')
   const [leaders, setLeaders] = useState<LeaderItem[]>([])
+  const [myEntry, setMyEntry] = useState<LeaderItem | null>(null)
   const [logs, setLogs] = useState<StudyLogItem[]>([])
   const [streakDays, setStreakDays] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -41,12 +43,13 @@ function LeaderboardModal({ playerKey, onClose }: LeaderboardModalProps) {
     try {
       const lang = encodeURIComponent(getActiveLanguageCode())
       const [lbRes, logRes] = await Promise.all([
-        fetch(`/api/leaderboard?playerKey=${encodeURIComponent(playerKey)}&lang=${lang}`).then((r) => r.json()),
+        fetch(`/api/leaderboard?playerKey=${encodeURIComponent(playerKey)}&lang=${lang}&period=${period}`).then((r) => r.json()),
         fetch(`/api/study-logs?playerKey=${encodeURIComponent(playerKey)}&lang=${lang}`).then((r) => r.json()),
       ])
 
       if (lbRes?.ok && Array.isArray(lbRes.leaders)) {
         setLeaders(lbRes.leaders)
+        setMyEntry(lbRes.myEntry ?? null)
       }
       if (logRes?.ok) {
         setLogs(Array.isArray(logRes.logs) ? logRes.logs : [])
@@ -57,7 +60,7 @@ function LeaderboardModal({ playerKey, onClose }: LeaderboardModalProps) {
     } finally {
       setLoading(false)
     }
-  }, [playerKey])
+  }, [period, playerKey])
 
   useEffect(() => {
     fetchData()
@@ -103,7 +106,7 @@ function LeaderboardModal({ playerKey, onClose }: LeaderboardModalProps) {
             }`}
           >
             <Trophy className="w-3.5 h-3.5" />
-            <span>Top 10 Pemain</span>
+            <span>Peringkat</span>
           </button>
           <button
             type="button"
@@ -119,12 +122,38 @@ function LeaderboardModal({ playerKey, onClose }: LeaderboardModalProps) {
           </button>
         </div>
 
+        {/* Period Filter (only for Leaderboard tab) */}
+        {tab === 'leaderboard' && (
+          <div className="flex items-center gap-1.5 shrink-0">
+            {(
+              [
+                { id: 'total', label: 'Semua' },
+                { id: 'weekly', label: 'Minggu Ini' },
+                { id: 'monthly', label: 'Bulan Ini' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setPeriod(opt.id)}
+                className={`rounded-full px-3 py-1 text-[11px] font-bold transition cursor-pointer ${
+                  period === opt.id
+                    ? 'bg-[#7d061d] text-white shadow-xs'
+                    : 'bg-[#f9eaed] text-[#6f4e56] hover:bg-[#f0dce0]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        )}
+
         {/* Content */}
         <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
           {loading ? (
             <div className="py-12 text-center text-xs text-[#6f4e56] flex flex-col items-center gap-2">
               <RefreshCw className="w-5 h-5 animate-spin text-[#9e2431]" />
-              <span>Memuat data dari Supabase...</span>
+              <span>Memuat peringkat...</span>
             </div>
           ) : tab === 'leaderboard' ? (
             leaders.length === 0 ? (
@@ -138,7 +167,7 @@ function LeaderboardModal({ playerKey, onClose }: LeaderboardModalProps) {
                   <div
                     key={item.playerKey}
                     className={`rounded-2xl p-3.5 flex items-center justify-between gap-3 ${
-                      isMe ? 'bg-[#9e2431] text-white shadow-md' : 'bg-[#f9eaed] text-[#2b171b]'
+                      isMe ? 'bg-[#7d061d] text-white shadow-md' : 'bg-[#f9eaed] text-[#2b171b]'
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
@@ -150,7 +179,7 @@ function LeaderboardModal({ playerKey, onClose }: LeaderboardModalProps) {
                               ? 'bg-[#b83b4a] text-white'
                               : isMe
                                 ? 'bg-white/20 text-white'
-                                : 'bg-[#fffafb] text-[#9e2431]'
+                                : 'bg-[#fffafb] text-[#7d061d]'
                         }`}
                       >
                         #{item.rank}
@@ -208,6 +237,25 @@ function LeaderboardModal({ playerKey, onClose }: LeaderboardModalProps) {
             ))
           )}
         </div>
+
+        {/* Sticky Current User Rank Card if outside Top list */}
+        {tab === 'leaderboard' && myEntry && !leaders.some((l) => l.isCurrentUser) && (
+          <div className="shrink-0 rounded-2xl bg-[#7d061d] p-3.5 text-white shadow-md flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/20 text-xs font-extrabold">
+                #{myEntry.rank}
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs font-extrabold truncate">{myEntry.playerName} (Kamu)</p>
+                <p className="text-[10px] text-[#f9d7de]">Level {myEntry.unlockedLevel}</p>
+              </div>
+            </div>
+            <div className="text-right shrink-0">
+              <p className="text-sm font-extrabold">{myEntry.totalScore} pts</p>
+              <p className="text-[10px] text-[#f5b7c2]">{myEntry.xp} XP</p>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )

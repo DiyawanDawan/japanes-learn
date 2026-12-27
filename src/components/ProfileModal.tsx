@@ -9,6 +9,7 @@ import {
   Download,
   ExternalLink,
   IdCard,
+  Info,
   Mail,
   Plus,
   RefreshCw,
@@ -48,6 +49,7 @@ interface ProfileModalProps {
   initialTab?: ProfileModalTab
   onUserUpdated: (user: PublicAuthUser) => void
   onOpenStats?: () => void
+  onOpenAbout?: () => void
   onOpenLanguagePicker?: () => void
   onClose: () => void
 }
@@ -69,6 +71,7 @@ function ProfileModal({
   initialTab = 'profile',
   onUserUpdated,
   onOpenStats,
+  onOpenAbout,
   onOpenLanguagePicker,
   onClose,
 }: ProfileModalProps) {
@@ -624,6 +627,19 @@ function ProfileModal({
                     Statistik
                   </button>
                 )}
+                {onOpenAbout && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose()
+                      onOpenAbout()
+                    }}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-full border border-[#dfbfbe] bg-white px-4 py-2.5 text-xs font-bold text-[#2b171b] hover:bg-[#fff0ef] cursor-pointer"
+                  >
+                    <Info className="h-3.5 w-3.5 text-[#7d061d]" />
+                    Tentang
+                  </button>
+                )}
               </div>
             </form>
           )}
@@ -876,10 +892,34 @@ function ProfileModal({
               <div className="rounded-2xl border border-[#f0dce0] bg-white p-4 space-y-2.5">
                 <p className="text-xs font-bold text-[#2b171b]">Suara &amp; Pelafalan</p>
                 <p className="text-[11px] text-[#6f4e56]">
-                  Atur volume efek, suara bawaan browser, dan uji pelafalan bahasa.
+                  Atur volume efek, suara bawaan perangkat, dan uji pelafalan bahasa.
                 </p>
                 <SoundControl />
               </div>
+
+              {onOpenAbout && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose()
+                    onOpenAbout()
+                  }}
+                  className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#f0dce0] bg-[#fdf4f5] p-3.5 text-left transition hover:bg-[#f9eaed] cursor-pointer"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#7d061d]/10 text-[#7d061d]">
+                      <Info className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#2b171b]">Tentang AwanNippon</p>
+                      <p className="text-[11px] text-[#6f4e56] truncate">
+                        Info aplikasi, pengembang &amp; sumber belajar
+                      </p>
+                    </div>
+                  </div>
+                  <ExternalLink className="h-3.5 w-3.5 shrink-0 text-[#6f4e56]" />
+                </button>
+              )}
             </div>
           )}
         </div>

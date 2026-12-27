@@ -1,4 +1,4 @@
-import { ArrowLeft, PenTool, Play, Volume2, Zap } from 'lucide-react'
+import { ArrowLeft, PenTool, Play, Snail, Volume2, Zap } from 'lucide-react'
 import { useState } from 'react'
 import { DAKUTEN_CHARS, HIRAGANA_CHARS, HIRAGANA_WORDS } from '../data/hiraganaData'
 import { HIRAGANA_MNEMONICS } from '../data/hiraganaMnemonics'
@@ -127,14 +127,25 @@ function GojuonChart({
               )
             })()}
 
-            <button
-              type="button"
-              onClick={() => speakJapanese(selectedItem.char)}
-              className="w-full inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-[#b83b4a] hover:bg-[#9c2d3b] text-white text-sm font-semibold shadow-sm transition cursor-pointer"
-            >
-              <Volume2 className="w-4 h-4" />
-              <span>Dengar Suara</span>
-            </button>
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => speakJapanese(selectedItem.char, 0.9)}
+                className="col-span-2 inline-flex items-center justify-center gap-2 py-3 rounded-xl bg-[#b83b4a] hover:bg-[#9c2d3b] text-white text-sm font-semibold shadow-sm transition cursor-pointer"
+              >
+                <Volume2 className="w-4 h-4" />
+                <span>Dengar Suara</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => speakJapanese(selectedItem.char, 0.6)}
+                title="Putar pelan (0.6×)"
+                className="inline-flex items-center justify-center gap-1 py-3 rounded-xl bg-[#f9eaed] hover:bg-[#f0dce0] text-[#7d061d] text-xs font-bold transition cursor-pointer"
+              >
+                <Snail className="w-4 h-4" />
+                <span>Pelan</span>
+              </button>
+            </div>
 
             <button
               type="button"
