@@ -278,12 +278,12 @@ function Navbar({
           onClick={() => handleNavigate(null)}
           className="flex items-center gap-2 text-left cursor-pointer group shrink-0"
         >
-          <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#c83e37] text-white font-jp-serif font-bold text-base sm:text-lg flex items-center justify-center shadow-sm group-hover:bg-[#b0342e] transition">
-            {!activeLanguage || activeLanguage.code === 'ja' ? 'あ' : activeLanguage.flagEmoji}
+          <span className="w-10 h-10 rounded-[13px] bg-[#c83e37] text-white font-jp-serif font-bold text-xl flex items-center justify-center shadow-sm group-hover:bg-[#b0342e] transition">
+            あ
           </span>
           <div>
-            <p className="font-jp-serif text-xs sm:text-sm font-bold text-[#7d061d] leading-tight">
-              {!activeLanguage || activeLanguage.code === 'ja' ? 'ひらがな道場' : activeLanguage.name}
+            <p className="font-jp-serif text-sm font-bold text-[#7d061d] leading-tight">
+              ひらがな道場
             </p>
             <p className="text-[10px] sm:text-[11px] font-semibold text-[#6f4e56] leading-tight">
               AwanNippon

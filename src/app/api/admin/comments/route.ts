@@ -20,6 +20,7 @@ export async function GET(request: Request) {
     const targetId = searchParams.get('targetId')?.trim() || ''
     const status = searchParams.get('status')?.trim() || ''
     const commentType = searchParams.get('commentType')?.trim() || ''
+    const search = searchParams.get('q')?.trim() || ''
 
     if (idParam) {
       const one = await prisma.curriculumComment.findUnique({
@@ -28,6 +29,10 @@ export async function GET(request: Request) {
           language: { select: { id: true, code: true, name: true, createdBy: true } },
           author: { select: { id: true, name: true, email: true, role: true } },
           resolver: { select: { id: true, name: true } },
+          replies: {
+            orderBy: { createdAt: 'asc' },
+            include: { author: { select: { id: true, name: true, email: true, role: true } } },
+          },
         },
       })
       if (!one) {
@@ -43,6 +48,12 @@ export async function GET(request: Request) {
           canResolve: isSuperAdmin || isOwner,
           canEdit: isSuperAdmin || (isAuthor && one.status === 'open'),
           canDelete: isSuperAdmin || (isAuthor && one.status === 'open'),
+          canReply: one.status === 'open',
+          replies: one.replies.map((reply) => ({
+            ...reply,
+            canEdit: isSuperAdmin || reply.authorId === auth.user!.id,
+            canDelete: isSuperAdmin || reply.authorId === auth.user!.id,
+          })),
         },
       })
     }
@@ -60,6 +71,43 @@ export async function GET(request: Request) {
         ...(targetId ? { targetId } : {}),
         ...(status === 'open' || status === 'resolved' ? { status } : {}),
         ...(commentType && ALLOWED_COMMENT_TYPES.has(commentType) ? { commentType } : {}),
+        ...(search
+          ? {
+              OR: [
+                { content: { contains: search, mode: 'insensitive' as const } },
+                { highlightedText: { contains: search, mode: 'insensitive' as const } },
+                {
+                  author: {
+                    is: {
+                      OR: [
+                        { name: { contains: search, mode: 'insensitive' as const } },
+                        { email: { contains: search, mode: 'insensitive' as const } },
+                      ],
+                    },
+                  },
+                },
+                {
+                  replies: {
+                    some: {
+                      OR: [
+                        { content: { contains: search, mode: 'insensitive' as const } },
+                        {
+                          author: {
+                            is: {
+                              OR: [
+                                { name: { contains: search, mode: 'insensitive' as const } },
+                                { email: { contains: search, mode: 'insensitive' as const } },
+                              ],
+                            },
+                          },
+                        },
+                      ],
+                    },
+                  },
+                },
+              ],
+            }
+          : {}),
       },
       orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
       take: 100,
@@ -67,6 +115,10 @@ export async function GET(request: Request) {
         language: { select: { id: true, code: true, name: true, createdBy: true } },
         author: { select: { id: true, name: true, email: true, role: true } },
         resolver: { select: { id: true, name: true } },
+        replies: {
+          orderBy: { createdAt: 'asc' },
+          include: { author: { select: { id: true, name: true, email: true, role: true } } },
+        },
       },
     })
 
@@ -110,6 +162,12 @@ export async function GET(request: Request) {
         canResolve: isSuperAdmin || isOwner,
         canEdit: isSuperAdmin || (isAuthor && c.status === 'open'),
         canDelete: isSuperAdmin || (isAuthor && c.status === 'open'),
+        canReply: c.status === 'open',
+        replies: c.replies.map((reply) => ({
+          ...reply,
+          canEdit: isSuperAdmin || reply.authorId === auth.user!.id,
+          canDelete: isSuperAdmin || reply.authorId === auth.user!.id,
+        })),
       }
     })
 
@@ -129,6 +187,56 @@ export async function POST(request: Request) {
 
   try {
     const body = (await request.json()) as Record<string, unknown>
+    const parentCommentId = String(body.parentCommentId || '').trim()
+    if (parentCommentId) {
+      const content = String(body.content || '').trim().slice(0, 1500)
+      if (content.length < 3) {
+        return NextResponse.json({ ok: false, message: 'Balasan minimal 3 karakter.' }, { status: 400 })
+      }
+      const parent = await prisma.curriculumComment.findUnique({
+        where: { id: parentCommentId },
+        select: {
+          id: true,
+          authorId: true,
+          status: true,
+          targetType: true,
+          targetId: true,
+          language: { select: { code: true, name: true } },
+        },
+      })
+      if (!parent) {
+        return NextResponse.json({ ok: false, message: 'Catatan yang dibalas tidak ditemukan.' }, { status: 404 })
+      }
+      if (parent.status !== 'open') {
+        return NextResponse.json({ ok: false, message: 'Catatan sudah selesai dan tidak menerima balasan baru.' }, { status: 409 })
+      }
+      const reply = await prisma.$transaction(async (tx) => {
+        const createdReply = await tx.curriculumCommentReply.create({
+          data: { commentId: parent.id, authorId: auth.user!.id, content },
+          include: { author: { select: { id: true, name: true, email: true, role: true } } },
+        })
+        if (parent.authorId !== auth.user!.id) {
+          await tx.notification.create({
+            data: {
+              recipientUserId: parent.authorId,
+              actorUserId: auth.user!.id,
+              type: 'comment_replied',
+              title: 'Balasan baru untuk catatan Anda',
+              message: `${auth.user!.name} membalas catatan pada ${parent.language.name}.`,
+              targetType: parent.targetType,
+              targetId: parent.targetId,
+              actionHref: `/admin?tab=comments&lang=${encodeURIComponent(parent.language.code)}&commentId=${encodeURIComponent(parent.id)}`,
+            },
+          })
+        }
+        return createdReply
+      })
+      return NextResponse.json({
+        ok: true,
+        data: { ...reply, canEdit: true, canDelete: true },
+      }, { status: 201 })
+    }
+
     const targetType = String(body.targetType || 'language').trim().toLowerCase()
     const targetId = String(body.targetId || '').trim()
     const commentType = String(body.commentType || 'saran').trim().toLowerCase()
@@ -199,6 +307,34 @@ export async function PATCH(request: Request) {
 
   try {
     const body = (await request.json()) as Record<string, unknown>
+    const replyId = String(body.replyId || '').trim()
+    if (replyId) {
+      const existingReply = await prisma.curriculumCommentReply.findUnique({
+        where: { id: replyId },
+      })
+      if (!existingReply) {
+        return NextResponse.json({ ok: false, message: 'Balasan tidak ditemukan.' }, { status: 404 })
+      }
+      const isAuthor = existingReply.authorId === auth.user.id
+      const isSuperAdmin = auth.user.role === 'super_admin'
+      if (!isAuthor && !isSuperAdmin) {
+        return forbiddenResponse('Anda hanya dapat mengedit balasan milik sendiri.')
+      }
+      const content = typeof body.content === 'string' ? body.content.trim().slice(0, 1500) : ''
+      if (content.length < 3) {
+        return NextResponse.json({ ok: false, message: 'Balasan minimal 3 karakter.' }, { status: 400 })
+      }
+      const updatedReply = await prisma.curriculumCommentReply.update({
+        where: { id: replyId },
+        data: { content },
+        include: { author: { select: { id: true, name: true, email: true, role: true } } },
+      })
+      return NextResponse.json({
+        ok: true,
+        data: { ...updatedReply, canEdit: true, canDelete: true },
+      })
+    }
+
     const id = String(body.id || '').trim()
     if (!id) {
       return NextResponse.json({ ok: false, message: 'ID komentar wajib diisi.' }, { status: 400 })
@@ -273,6 +409,23 @@ export async function DELETE(request: Request) {
 
   try {
     const { searchParams } = new URL(request.url)
+    const replyId = searchParams.get('replyId')?.trim() || ''
+    if (replyId) {
+      const existingReply = await prisma.curriculumCommentReply.findUnique({
+        where: { id: replyId },
+      })
+      if (!existingReply) {
+        return NextResponse.json({ ok: false, message: 'Balasan tidak ditemukan.' }, { status: 404 })
+      }
+      const isAuthor = existingReply.authorId === auth.user.id
+      const isSuperAdmin = auth.user.role === 'super_admin'
+      if (!isAuthor && !isSuperAdmin) {
+        return forbiddenResponse('Anda hanya dapat menghapus balasan milik sendiri.')
+      }
+      await prisma.curriculumCommentReply.delete({ where: { id: replyId } })
+      return NextResponse.json({ ok: true })
+    }
+
     const id = searchParams.get('id')?.trim() || ''
     if (!id) {
       return NextResponse.json({ ok: false, message: 'ID komentar wajib diisi.' }, { status: 400 })

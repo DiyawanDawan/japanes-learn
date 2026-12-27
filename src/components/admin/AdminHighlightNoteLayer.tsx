@@ -1,6 +1,6 @@
 'use client'
 
-import { CheckCircle2, MessageSquare, MessageSquarePlus, Pencil, Quote, Save, Send, X } from 'lucide-react'
+import { CheckCircle2, MessageSquare, MessageSquarePlus, Pencil, Quote, Save, Send, Trash2, X } from 'lucide-react'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { CommentKind } from './AdminCommentsPanel'
@@ -33,6 +33,15 @@ interface FocusedComment {
   resolver?: { id: string; name: string } | null
   canResolve?: boolean
   canEdit?: boolean
+  canReply?: boolean
+  replies?: Array<{
+    id: string
+    content: string
+    createdAt: string
+    author: { id: string; name: string; email: string; role: string }
+    canEdit?: boolean
+    canDelete?: boolean
+  }>
 }
 
 function cleanCurrentSourceUrl(activeTab?: AdminTab, selectedLang?: string): string {
@@ -311,6 +320,11 @@ export default function AdminHighlightNoteLayer({
   const [editType, setEditType] = useState<CommentKind>('koreksi')
   const [editContent, setEditContent] = useState('')
   const [savingEdit, setSavingEdit] = useState(false)
+  const [replyText, setReplyText] = useState('')
+  const [savingReply, setSavingReply] = useState(false)
+  const [editingReplyId, setEditingReplyId] = useState<string | null>(null)
+  const [editReplyText, setEditReplyText] = useState('')
+  const [replyMutationBusy, setReplyMutationBusy] = useState(false)
   const popoverRef = useRef<HTMLDivElement | null>(null)
   const noteCardRef = useRef<HTMLDivElement | null>(null)
   const mutatingDomRef = useRef(false)
@@ -731,6 +745,41 @@ export default function AdminHighlightNoteLayer({
     }
   }
 
+  const handleFocusedReply = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!focusedComment) return
+    const text = replyText.trim()
+    if (text.length < 3) {
+      showFeedback('Balasan minimal 3 karakter.', true)
+      return
+    }
+    setSavingReply(true)
+    try {
+      const res = await fetch('/api/admin/comments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ parentCommentId: focusedComment.id, content: text }),
+      })
+      const json = await res.json()
+      if (!res.ok || !json.ok || !json.data) {
+        showFeedback(json.message || 'Gagal mengirim balasan.', true)
+        return
+      }
+      const updated = {
+        ...focusedComment,
+        replies: [...(focusedComment.replies ?? []), json.data],
+      }
+      setFocusedComment(updated)
+      setPageNotes((prev) => prev.map((note) => note.id === updated.id ? updated : note))
+      setReplyText('')
+      showFeedback('Balasan berhasil dikirim.')
+    } catch {
+      showFeedback('Gagal terhubung ke server.', true)
+    } finally {
+      setSavingReply(false)
+    }
+  }
+
   const dismissFocusedComment = () => {
     setFocusedComment(null)
     setEditingFocused(false)
@@ -739,6 +788,72 @@ export default function AdminHighlightNoteLayer({
       const url = new URL(window.location.href)
       url.searchParams.delete('commentId')
       window.history.replaceState({}, '', url.toString())
+    }
+  }
+
+  const handleSaveReplyEdit = async (replyId: string) => {
+    if (!focusedComment) return
+    const text = editReplyText.trim()
+    if (text.length < 3) {
+      showFeedback('Balasan minimal 3 karakter.', true)
+      return
+    }
+    setReplyMutationBusy(true)
+    try {
+      const res = await fetch('/api/admin/comments', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ replyId, content: text }),
+      })
+      const json = await res.json()
+      if (!res.ok || !json.ok || !json.data) {
+        showFeedback(json.message || 'Gagal memperbarui balasan.', true)
+        return
+      }
+      const updated = {
+        ...focusedComment,
+        replies: (focusedComment.replies ?? []).map((reply) =>
+          reply.id === replyId ? json.data : reply,
+        ),
+      }
+      setFocusedComment(updated)
+      setPageNotes((prev) => prev.map((note) => note.id === updated.id ? updated : note))
+      setEditingReplyId(null)
+      setEditReplyText('')
+      showFeedback('Balasan berhasil diperbarui.')
+    } catch {
+      showFeedback('Gagal terhubung ke server.', true)
+    } finally {
+      setReplyMutationBusy(false)
+    }
+  }
+
+  const handleDeleteFocusedReply = async (replyId: string) => {
+    if (!focusedComment) return
+    if (!window.confirm('Hapus balasan ini secara permanen?')) return
+    setReplyMutationBusy(true)
+    try {
+      const res = await fetch(`/api/admin/comments?replyId=${encodeURIComponent(replyId)}`, {
+        method: 'DELETE',
+      })
+      const json = await res.json()
+      if (!res.ok || !json.ok) {
+        showFeedback(json.message || 'Gagal menghapus balasan.', true)
+        return
+      }
+      const updated = {
+        ...focusedComment,
+        replies: (focusedComment.replies ?? []).filter((reply) => reply.id !== replyId),
+      }
+      setFocusedComment(updated)
+      setPageNotes((prev) => prev.map((note) => note.id === updated.id ? updated : note))
+      setEditingReplyId(null)
+      setEditReplyText('')
+      showFeedback('Balasan berhasil dihapus.')
+    } catch {
+      showFeedback('Gagal terhubung ke server.', true)
+    } finally {
+      setReplyMutationBusy(false)
     }
   }
 
@@ -909,6 +1024,15 @@ export default function AdminHighlightNoteLayer({
                 </span>
               </div>
               <p className="text-[10px] text-[#8c7170]">{focusedComment.author.email}</p>
+              <p className="text-[10px] text-[#8c7170]">
+                Dibuat {new Date(focusedComment.createdAt).toLocaleString('id-ID', {
+                  day: 'numeric',
+                  month: 'long',
+                  year: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </p>
             </div>
             <div className="flex items-center gap-1 shrink-0">
               {focusedComment.canEdit && !editingFocused && (
@@ -997,6 +1121,99 @@ export default function AdminHighlightNoteLayer({
             <p className="text-xs text-[#251818] whitespace-pre-wrap leading-relaxed">
               {focusedComment.content}
             </p>
+          )}
+
+          {((focusedComment.replies?.length ?? 0) > 0 || focusedComment.canReply) && (
+            <div className="space-y-2 border-t border-[#ead6d8] pt-2">
+              {(focusedComment.replies?.length ?? 0) > 0 && (
+                <div className="max-h-36 space-y-2 overflow-y-auto">
+                  {focusedComment.replies?.map((reply) => (
+                    <div key={reply.id} className="rounded-xl bg-[#faf7f7] px-2.5 py-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-[10px] font-bold text-[#584141]">
+                          {reply.author.name} · {new Date(reply.createdAt).toLocaleString('id-ID', {
+                            day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+                          })}
+                        </p>
+                        {reply.canEdit && editingReplyId !== reply.id && (
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button
+                              type="button"
+                              title="Edit balasan"
+                              aria-label="Edit balasan"
+                              className="rounded-full p-1 text-[#584141] hover:bg-[#fff0ef] hover:text-[#7d061d]"
+                              onClick={() => {
+                                setEditingReplyId(reply.id)
+                                setEditReplyText(reply.content)
+                              }}
+                            ><Pencil className="h-3 w-3" /></button>
+                            {reply.canDelete && (
+                              <button
+                                type="button"
+                                title="Hapus balasan"
+                                aria-label="Hapus balasan"
+                                disabled={replyMutationBusy}
+                                className="rounded-full p-1 text-red-700 hover:bg-red-50 disabled:opacity-40"
+                                onClick={() => void handleDeleteFocusedReply(reply.id)}
+                              ><Trash2 className="h-3 w-3" /></button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                      {editingReplyId === reply.id ? (
+                        <div className="mt-2 space-y-2">
+                          <textarea
+                            rows={2}
+                            maxLength={1500}
+                            autoFocus
+                            value={editReplyText}
+                            onChange={(e) => setEditReplyText(e.target.value)}
+                            className="w-full rounded-lg bg-white px-2.5 py-2 text-xs text-[#251818] outline-none focus:ring-2 focus:ring-[#7d061d]/20"
+                          />
+                          <div className="flex justify-end gap-1.5">
+                            <button
+                              type="button"
+                              className="rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold text-[#584141] hover:bg-[#fff0ef]"
+                              onClick={() => setEditingReplyId(null)}
+                            >Batal</button>
+                            <button
+                              type="button"
+                              disabled={replyMutationBusy || editReplyText.trim().length < 3}
+                              className="inline-flex items-center gap-1 rounded-full bg-[#7d061d] px-2.5 py-1 text-[10px] font-bold text-white hover:bg-[#9e2431] disabled:opacity-50"
+                              onClick={() => void handleSaveReplyEdit(reply.id)}
+                            ><Save className="h-3 w-3" />Simpan</button>
+                          </div>
+                        </div>
+                      ) : (
+                        <p className="mt-1 whitespace-pre-wrap text-xs text-[#251818]">{reply.content}</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+              {focusedComment.canReply && (
+                <form onSubmit={handleFocusedReply} className="space-y-2">
+                  <textarea
+                    rows={2}
+                    maxLength={1500}
+                    value={replyText}
+                    onChange={(e) => setReplyText(e.target.value)}
+                    placeholder={`Balas catatan ${focusedComment.author.name}...`}
+                    className="w-full rounded-xl bg-[#faf3f4] px-3 py-2 text-xs text-[#251818] outline-none focus:bg-white focus:ring-2 focus:ring-[#7d061d]/15"
+                  />
+                  <div className="flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={savingReply || replyText.trim().length < 3}
+                      className="inline-flex items-center gap-1 rounded-full bg-[#7d061d] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#9e2431] disabled:opacity-50 cursor-pointer"
+                    >
+                      <Send className="h-3 w-3" />
+                      {savingReply ? 'Mengirim...' : 'Kirim Balasan'}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
           )}
 
           {focusedComment.status === 'resolved' && (

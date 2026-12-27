@@ -98,6 +98,7 @@ model User {
   sentInvitations        CurriculumCollaborator[] @relation("CollaborationInviter")
   authoredComments       CurriculumComment[]      @relation("CommentAuthor")
   resolvedComments       CurriculumComment[]      @relation("CommentResolver")
+  commentReplies         CurriculumCommentReply[] @relation("CommentReplyAuthor")
   notifications          Notification[]           @relation("NotificationRecipient")
   triggeredNotifications Notification[]           @relation("NotificationActor")
   createdAt              DateTime                 @default(now())
@@ -731,6 +732,7 @@ model CurriculumComment {
   status          String    @default("open")
   resolvedBy  String?   @map("resolved_by")
   resolver    User?     @relation("CommentResolver", fields: [resolvedBy], references: [id], onDelete: SetNull)
+  replies     CurriculumCommentReply[]
   resolvedAt  DateTime? @map("resolved_at")
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @updatedAt @map("updated_at")
@@ -739,6 +741,20 @@ model CurriculumComment {
   @@index([targetType, targetId])
   @@index([authorId, status])
   @@map("curriculum_comments")
+}
+
+model CurriculumCommentReply {
+  id        String            @id @default(cuid())
+  commentId String            @map("comment_id")
+  comment   CurriculumComment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  authorId  String            @map("author_id")
+  author    User              @relation("CommentReplyAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  content   String
+  createdAt DateTime          @default(now()) @map("created_at")
+
+  @@index([commentId, createdAt])
+  @@index([authorId, createdAt])
+  @@map("curriculum_comment_replies")
 }
 
 model Notification {
