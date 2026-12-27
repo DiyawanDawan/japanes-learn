@@ -8,18 +8,21 @@ const siteUrl = getSiteUrl()
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: 'AwanNippon (ひらがな道場) — Belajar Bahasa Jepang & Game Hiragana Interaktif',
+    default: 'AwanNippon — Belajar Bahasa Jepang & Inggris Interaktif',
     template: '%s | AwanNippon',
   },
   description:
-    'Belajar membaca, menulis, dan menghafal 46 huruf Hiragana bahasa Jepang serta kosakata multi-bahasa secara terarah melalui Flashcard Mnemonic, Kanvas Menulis Auto-Cek, dan Game Edukatif gratis.',
+    'Belajar bahasa Jepang & Inggris interaktif dengan peta belajar bertahap, Flashcard, Kanvas Menulis, dan Game edukatif gratis di AwanNippon.',
   keywords: [
     'belajar bahasa jepang',
+    'belajar bahasa inggris',
     'belajar hiragana',
     'game hiragana',
     'latihan menulis hiragana',
     'flashcard hiragana',
     'tabel gojuon',
+    'kursus bahasa online',
+    'aplikasi belajar bahasa',
     'kuis hiragana',
     'hiragana dojo',
     'awannippon',

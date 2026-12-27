@@ -18,6 +18,7 @@ import ProfileModal from './components/ProfileModal'
 import ReadingPractice from './components/ReadingPractice'
 import RemedialPage from './components/RemedialPage'
 import ShooterGame from './components/ShooterGame'
+import SiteFooter from './components/SiteFooter'
 import KotoBladeGame from './components/KotoBladeGame'
 import LanguagePickerModal, { type PublicLanguageOption } from './components/LanguagePickerModal'
 import StudyStatsPage from './components/StudyStatsPage'
@@ -803,6 +804,22 @@ function App() {
           />
         )}
       </div>
+
+      {activeLevel !== 'shooter' && (
+        <SiteFooter
+          onNavigate={(lvl) => {
+            setActiveLevel(lvl as typeof activeLevel)
+            if (typeof window !== 'undefined') {
+              window.scrollTo({ top: 0, behavior: 'smooth' })
+            }
+          }}
+          onOpenLeaderboard={() => setShowLeaderboardModal(true)}
+          onOpenSupport={() => {
+            setSupportModalSource('navbar')
+            setShowSupportModal(true)
+          }}
+        />
+      )}
     </div>
   )
 }

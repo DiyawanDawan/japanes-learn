@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import { BadgeCheck, Calendar, Globe, MapPin, ShieldAlert } from 'lucide-react'
 import Link from 'next/link'
 import { hasValidDatabaseUrl, normalizeUserRole } from '@/lib/auth'
@@ -5,6 +6,16 @@ import { buildFallbackMemberCode, getMemberRoleLabel } from '@/lib/memberProfile
 import prisma from '@/lib/prisma'
 
 export const dynamic = 'force-dynamic'
+
+export const metadata: Metadata = {
+  title: 'Verifikasi Kartu Anggota',
+  description: 'Halaman verifikasi keaslian kartu anggota digital AwanNippon.',
+  robots: {
+    index: false,
+    follow: false,
+    nocache: true,
+  },
+}
 
 interface VerifyMemberRow {
   id: string
