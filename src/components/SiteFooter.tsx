@@ -6,6 +6,7 @@ import {
   BarChart3,
   Download,
   Gamepad2,
+  Grid,
   Heart,
   Info,
   PenTool,
@@ -93,6 +94,16 @@ export default function SiteFooter({
                 >
                   <Gamepad2 className="h-3.5 w-3.5" />
                   <span>Beranda Game</span>
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('gojuon')}
+                  className="inline-flex items-center gap-2 hover:text-[#7d061d] transition cursor-pointer"
+                >
+                  <Grid className="h-3.5 w-3.5" />
+                  <span>Tabel Gojūon</span>
                 </button>
               </li>
               <li>

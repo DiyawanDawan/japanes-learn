@@ -1,6 +1,7 @@
 'use client'
 
 import { CheckCircle2, Globe, X } from 'lucide-react'
+import type { LanguageUiConfig } from '@/types/curriculum'
 
 export interface PublicLanguageOption {
   id: string
@@ -11,6 +12,7 @@ export interface PublicLanguageOption {
   ttsLocale: string
   isActive?: boolean
   sortOrder?: number
+  uiConfig?: Partial<LanguageUiConfig> | null
 }
 
 export default function LanguagePickerModal({

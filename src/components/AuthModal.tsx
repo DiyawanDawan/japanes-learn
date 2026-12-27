@@ -12,16 +12,11 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-
-interface AuthUser {
-  id: string
-  name: string
-  email: string
-}
+import type { PublicAuthUser } from '@/types/auth'
 
 interface AuthModalProps {
   onClose: () => void
-  onSuccess: (user: AuthUser, remoteProgress?: unknown, isNewAccount?: boolean) => void
+  onSuccess: (user: PublicAuthUser, remoteProgress?: unknown, isNewAccount?: boolean) => void
 }
 
 function AuthModal({ onClose, onSuccess }: AuthModalProps) {

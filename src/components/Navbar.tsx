@@ -1,18 +1,29 @@
 import {
   AlertTriangle,
   BarChart3,
+  BookOpen,
   ChevronDown,
   Gamepad2,
   Heart,
+  IdCard,
   Info,
   LogIn,
   LogOut,
   PenTool,
   Settings2,
+  ShieldCheck,
   Trophy,
   User,
 } from 'lucide-react'
+import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
+import {
+  getShortRoleLabel,
+  getUserInitials,
+  isPortalRole,
+  type PublicAuthUser,
+} from '@/types/auth'
+import type { LanguageUiConfig } from '@/types/curriculum'
 import type { PublicLanguageOption } from './LanguagePickerModal'
 import SoundControl from './SoundControl'
 
@@ -23,9 +34,11 @@ function Navbar({
   stopwatchLabel = '',
   authUser,
   activeLanguage,
+  uiConfig,
   onOpenLanguagePicker,
   onOpenAuth,
   onOpenProfile,
+  onOpenIdCard,
   onOpenSupport,
   onOpenLeaderboard,
   onLogout,
@@ -35,11 +48,13 @@ function Navbar({
   xp: number
   weakCount?: number
   stopwatchLabel?: string
-  authUser: { id: string; name: string; email: string } | null
+  authUser: PublicAuthUser | null
   activeLanguage?: PublicLanguageOption | null
+  uiConfig?: LanguageUiConfig
   onOpenLanguagePicker?: () => void
   onOpenAuth: () => void
   onOpenProfile: () => void
+  onOpenIdCard?: () => void
   onOpenSupport: () => void
   onOpenLeaderboard: () => void
   onLogout: () => void
@@ -68,14 +83,43 @@ function Navbar({
     }
   }, [isSettingsOpen])
 
+  const gameViews = new Set<string | number>([
+    'games',
+    1,
+    2,
+    3,
+    'weak',
+    'matching',
+    'shooter',
+    'kotoblade',
+    'vocabulary',
+    'writing-quiz',
+    'listening',
+  ])
+  const isGameActive = activeLevel !== null && gameViews.has(activeLevel)
+  const isLearnActive =
+    !isGameActive &&
+    activeLevel !== 'canvas' &&
+    activeLevel !== 'about' &&
+    activeLevel !== 'remedial' &&
+    activeLevel !== 'stats'
+
   const navItems = [
     {
       id: null,
+      label: 'Belajar',
+      icon: BookOpen,
+      isActive: isLearnActive,
+    },
+    {
+      id: 'games',
       label: 'Game',
       icon: Gamepad2,
-      isActive: activeLevel !== 'canvas' && activeLevel !== 'about' && activeLevel !== 'remedial',
+      isActive: isGameActive,
     },
-    { id: 'canvas', label: 'Menulis', icon: PenTool, isActive: activeLevel === 'canvas' },
+    ...(uiConfig?.enableWritingCanvas !== false
+      ? [{ id: 'canvas', label: 'Menulis', icon: PenTool, isActive: activeLevel === 'canvas' }]
+      : []),
     {
       id: 'remedial',
       label: 'Remedial',
@@ -185,34 +229,94 @@ function Navbar({
               >
                 {authUser ? (
                   <div className="space-y-3">
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold uppercase tracking-wide text-[#6f4e56]">Akun</p>
-                      <p className="truncate text-sm font-semibold text-[#2b171b]">{authUser.name}</p>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {authUser.avatarUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={authUser.avatarUrl}
+                          alt={authUser.name}
+                          className="h-9 w-9 rounded-full object-cover border border-[#f0dce0] shrink-0"
+                        />
+                      ) : (
+                        <div className="h-9 w-9 rounded-full bg-[#ffe9e8] text-[#7d061d] text-xs font-extrabold flex items-center justify-center shrink-0">
+                          {getUserInitials(authUser.name)}
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-bold text-[#2b171b]">{authUser.name}</p>
+                        <div className="flex items-center gap-1.5 mt-0.5">
+                          <span className="inline-block rounded-full bg-[#7d061d]/10 px-2 py-0.5 text-[10px] font-bold text-[#7d061d]">
+                            {getShortRoleLabel(authUser.role)}
+                          </span>
+                        </div>
+                      </div>
                     </div>
-                    <div className="flex gap-2">
+
+                    <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
                         onClick={() => {
                           setIsSettingsOpen(false)
                           onOpenProfile()
                         }}
-                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#9e2431]/10 px-3 py-2 text-xs font-semibold text-[#9e2431] transition hover:bg-[#9e2431]/15"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#9e2431]/10 px-3 py-2 text-xs font-semibold text-[#9e2431] transition hover:bg-[#9e2431]/15 cursor-pointer"
                       >
-                        <User className="h-4 w-4" />
+                        <User className="h-3.5 w-3.5" />
                         Profil
                       </button>
+                      {onOpenIdCard ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsSettingsOpen(false)
+                            onOpenIdCard()
+                          }}
+                          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#f9eaed] px-3 py-2 text-xs font-semibold text-[#2b171b] transition hover:bg-[#f2d6dc] cursor-pointer"
+                        >
+                          <IdCard className="h-3.5 w-3.5" />
+                          Kartu ID
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsSettingsOpen(false)
+                            onLogout()
+                          }}
+                          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#c83e37]/15 px-3 py-2 text-xs font-semibold text-[#c83e37] transition hover:bg-[#c83e37]/25 cursor-pointer"
+                        >
+                          <LogOut className="h-3.5 w-3.5" />
+                          Keluar
+                        </button>
+                      )}
+                    </div>
+
+                    {isPortalRole(authUser.role) && (
+                      <Link
+                        href="/admin"
+                        onClick={() => setIsSettingsOpen(false)}
+                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#7d061d]/25 bg-[#fff0ef] px-3 py-2 text-xs font-bold text-[#7d061d] transition hover:bg-[#ffe4e2]"
+                      >
+                        <ShieldCheck className="h-3.5 w-3.5" />
+                        <span>
+                          {authUser.role === 'teacher' ? 'Portal Guru' : 'Portal Guru & Admin'}
+                        </span>
+                      </Link>
+                    )}
+
+                    {onOpenIdCard && (
                       <button
                         type="button"
                         onClick={() => {
                           setIsSettingsOpen(false)
                           onLogout()
                         }}
-                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#c83e37]/15 px-3 py-2 text-xs font-semibold text-[#c83e37] transition hover:bg-[#c83e37]/25"
+                        className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#c83e37]/12 px-3 py-2 text-xs font-semibold text-[#c83e37] transition hover:bg-[#c83e37]/20 cursor-pointer"
                       >
-                        <LogOut className="h-4 w-4" />
-                        Keluar
+                        <LogOut className="h-3.5 w-3.5" />
+                        Keluar Akun
                       </button>
-                    </div>
+                    )}
                   </div>
                 ) : (
                   <button

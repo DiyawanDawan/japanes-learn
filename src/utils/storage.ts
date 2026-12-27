@@ -50,12 +50,30 @@ function langKey(base: string, langCode = getActiveLanguageCode()) {
   return langCode === 'ja' ? base : `${base}_${langCode}`
 }
 
-export const DEFAULT_PROGRESS = {
+export interface ProgressState {
+  unlockedLevel: number
+  unlockedStage: number
+  completedStages: number[]
+  stageStreaks: Record<string, number>
+  completedSections: string[]
+  completedTopicIds: string[]
+  activeLevelId: string | null
+  weakChars: Record<string, number>
+  charMastery: Record<string, number>
+  bestScores: Record<number, number>
+  completedLevels: number[]
+  totalScore: number
+  xp: number
+}
+
+export const DEFAULT_PROGRESS: ProgressState = {
   unlockedLevel: 1,
   unlockedStage: 1,
   completedStages: [],
   stageStreaks: {},
   completedSections: [],
+  completedTopicIds: [],
+  activeLevelId: null,
   weakChars: {},
   charMastery: {},
   bestScores: {
@@ -68,34 +86,54 @@ export const DEFAULT_PROGRESS = {
   xp: 0,
 }
 
-function createDefaultProgress() {
+function createDefaultProgress(): ProgressState {
   return { ...DEFAULT_PROGRESS, bestScores: { ...DEFAULT_PROGRESS.bestScores } }
 }
 
-export function normalizeProgress(parsed) {
-  const progress = parsed && typeof parsed === 'object' ? parsed : {}
+export function normalizeProgress(parsed: unknown): ProgressState {
+  const progress = (parsed && typeof parsed === 'object' ? parsed : {}) as Record<string, unknown>
   const totalScore = typeof progress.totalScore === 'number' ? progress.totalScore : 0
+  const rawBest = (
+    progress.bestScores && typeof progress.bestScores === 'object' ? progress.bestScores : {}
+  ) as Record<string, unknown>
+  const completedTopicIds: string[] = Array.isArray(progress.completedTopicIds)
+    ? Array.from(
+        new Set<string>(
+          progress.completedTopicIds
+            .map((id: unknown) => String(id || '').trim())
+            .filter((id): id is string => Boolean(id)),
+        ),
+      )
+    : []
 
   return {
     unlockedLevel: typeof progress.unlockedLevel === 'number' ? progress.unlockedLevel : 1,
     unlockedStage: typeof progress.unlockedStage === 'number' ? progress.unlockedStage : 1,
-    completedStages: Array.isArray(progress.completedStages) ? progress.completedStages : [],
+    completedStages: Array.isArray(progress.completedStages) ? (progress.completedStages as number[]) : [],
     stageStreaks:
       progress.stageStreaks && typeof progress.stageStreaks === 'object'
-        ? progress.stageStreaks
+        ? (progress.stageStreaks as Record<string, number>)
         : {},
-    completedSections: Array.isArray(progress.completedSections) ? progress.completedSections : [],
-    weakChars: progress.weakChars && typeof progress.weakChars === 'object' ? progress.weakChars : {},
+    completedSections: Array.isArray(progress.completedSections) ? (progress.completedSections as string[]) : [],
+    completedTopicIds,
+    activeLevelId:
+      typeof progress.activeLevelId === 'string' && progress.activeLevelId.trim()
+        ? progress.activeLevelId.trim()
+        : null,
+    weakChars:
+      progress.weakChars && typeof progress.weakChars === 'object'
+        ? (progress.weakChars as Record<string, number>)
+        : {},
     charMastery:
       progress.charMastery && typeof progress.charMastery === 'object' && !Array.isArray(progress.charMastery)
-        ? progress.charMastery
+        ? (progress.charMastery as Record<string, number>)
         : {},
     bestScores: {
-      1: progress.bestScores?.[1] ?? 0,
-      2: progress.bestScores?.[2] ?? 0,
-      3: progress.bestScores?.[3] ?? 0,
+      1: typeof rawBest[1] === 'number' ? rawBest[1] : 0,
+      2: typeof rawBest[2] === 'number' ? rawBest[2] : 0,
+      3: typeof rawBest[3] === 'number' ? rawBest[3] : 0,
     },
-    completedLevels: Array.isArray(progress.completedLevels) ? progress.completedLevels : [],
+    completedLevels: Array.isArray(progress.completedLevels) ? (progress.completedLevels as number[]) : [],
     totalScore,
     xp: typeof progress.xp === 'number' ? progress.xp : totalScore,
   }
@@ -263,34 +301,66 @@ export async function fetchProgressFromCloud(playerKeyOverride = null, langCode 
     if (!json.ok || !json.data) return json
 
     const remote = json.data
-    const mergedProgress = normalizeProgress(remote)
+    const remoteTopicIds = Array.isArray(json.completedTopicIds)
+      ? json.completedTopicIds
+      : Array.isArray(remote.completedTopicIds)
+        ? remote.completedTopicIds
+        : []
+    const mergedProgress = normalizeProgress({
+      ...remote,
+      completedTopicIds: remoteTopicIds,
+      activeLevelId:
+        typeof remote.activeLevelId === 'string' && remote.activeLevelId.trim()
+          ? remote.activeLevelId.trim()
+          : null,
+    })
 
-    saveProgressLocally(mergedProgress)
+    saveProgressLocally(mergedProgress, langCode)
     if (Array.isArray(remote.writtenChars)) {
-      window.localStorage.setItem(WRITTEN_STORAGE_KEY, JSON.stringify(remote.writtenChars))
+      window.localStorage.setItem(
+        langKey(WRITTEN_STORAGE_KEY, langCode),
+        JSON.stringify(remote.writtenChars),
+      )
     }
     if (remote.charMastery && typeof remote.charMastery === 'object' && !Array.isArray(remote.charMastery)) {
       saveCharMastery(playerKey, remote.charMastery)
     }
 
-    return { ok: true, data: mergedProgress }
+    return {
+      ok: true,
+      data: mergedProgress,
+      completedTopicIds: mergedProgress.completedTopicIds,
+      levelExamSummary:
+        json.levelExamSummary && typeof json.levelExamSummary === 'object'
+          ? json.levelExamSummary
+          : {},
+    }
   } catch {
     return { ok: false, message: 'Gagal memuat data online.' }
   }
 }
 
-export function markSectionCompleted(sectionId) {
-  const current = loadProgress()
+export function markSectionCompleted(sectionId: string, langCode = getActiveLanguageCode()) {
+  const current = loadProgress(langCode)
   if (current.completedSections.includes(sectionId)) return current
-  const updated = {
+  const updated: ProgressState = {
     ...current,
     completedSections: [...current.completedSections, sectionId],
   }
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
-  } catch {
-    // Ignore storage errors
+  saveProgressLocally(updated, langCode)
+  return updated
+}
+
+export function setActiveLevelIdLocally(
+  levelId: string | null,
+  langCode = getActiveLanguageCode(),
+): ProgressState {
+  const current = loadProgress(langCode)
+  const updated: ProgressState = {
+    ...current,
+    activeLevelId: levelId && levelId.trim() ? levelId.trim() : null,
   }
+  saveProgressLocally(updated, langCode)
   return updated
 }
 

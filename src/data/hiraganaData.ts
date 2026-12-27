@@ -1,3 +1,9 @@
+import type {
+  CurriculumUnitConfig,
+  LanguageLevelConfig,
+  LevelExamConfig,
+} from '@/types/curriculum'
+
 export interface HiraganaCharItem {
   char: string
   romaji: string
@@ -86,6 +92,9 @@ export const LEVEL_CONFIG: Record<number, LevelConfigItem> = {}
 export const LEVEL1_STAGES: GameStageItem[] = []
 export const LEARNING_SECTIONS: LearningSectionConfig[] = []
 export const LEARNING_UNITS: LearningUnitConfig[] = []
+export const LANGUAGE_LEVELS: LanguageLevelConfig[] = []
+export const CURRICULUM_UNITS: CurriculumUnitConfig[] = []
+export const LEVEL_EXAMS: LevelExamConfig[] = []
 export const ROMAJI_MAP: Record<string, string> = {}
 
 /**
@@ -157,6 +166,9 @@ export function applyRemoteGameData(remote: {
   levelConfig?: Record<number, LevelConfigItem>
   learningSections?: LearningSectionConfig[]
   learningUnits?: LearningUnitConfig[]
+  languageLevels?: LanguageLevelConfig[]
+  curriculumUnits?: CurriculumUnitConfig[]
+  levelExams?: LevelExamConfig[]
   romajiMap?: Record<string, string>
 }) {
   if (Array.isArray(remote.hiraganaChars)) {
@@ -176,6 +188,15 @@ export function applyRemoteGameData(remote: {
   }
   if (Array.isArray(remote.learningUnits)) {
     LEARNING_UNITS.splice(0, LEARNING_UNITS.length, ...remote.learningUnits)
+  }
+  if (Array.isArray(remote.languageLevels)) {
+    LANGUAGE_LEVELS.splice(0, LANGUAGE_LEVELS.length, ...remote.languageLevels)
+  }
+  if (Array.isArray(remote.curriculumUnits)) {
+    CURRICULUM_UNITS.splice(0, CURRICULUM_UNITS.length, ...remote.curriculumUnits)
+  }
+  if (Array.isArray(remote.levelExams)) {
+    LEVEL_EXAMS.splice(0, LEVEL_EXAMS.length, ...remote.levelExams)
   }
   Object.keys(LEVEL_CONFIG).forEach((k) => delete LEVEL_CONFIG[Number(k)])
   if (remote.levelConfig && Object.keys(remote.levelConfig).length > 0) {

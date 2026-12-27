@@ -14,7 +14,21 @@ import LevelSelect from './components/LevelSelect'
 import ListeningQuiz from './components/ListeningQuiz'
 import MatchingGame from './components/MatchingGame'
 import Navbar from './components/Navbar'
-import ProfileModal from './components/ProfileModal'
+import ProfileModal, { type ProfileModalTab } from './components/ProfileModal'
+import type { PublicAuthUser } from './types/auth'
+import {
+  resolveLanguageUiConfig,
+  type CurriculumTreeState,
+  type LevelExamSummaryMap,
+  type SectionTopicConfig,
+  type UnitSectionConfig,
+} from './types/curriculum'
+import type {
+  LevelProgressSummary,
+  UnitProgressSummary,
+} from './components/learning/curriculumProgress'
+import LevelExamView from './components/learning/LevelExamView'
+import TopicPracticeView from './components/learning/TopicPracticeView'
 import ReadingPractice from './components/ReadingPractice'
 import RemedialPage from './components/RemedialPage'
 import ShooterGame from './components/ShooterGame'
@@ -51,6 +65,7 @@ import {
   saveStageResult,
   saveProgressLocally,
   setActiveLanguageCodeStorage,
+  setActiveLevelIdLocally,
   setCustomPlayerKey,
   syncProgressToCloud,
 } from './utils/storage'
@@ -71,6 +86,8 @@ const PAGE_TITLES = {
   vocabulary: 'Pengulangan Kosakata — AwanNippon',
   'writing-quiz': 'Game Menulis Hiragana — AwanNippon',
   reading: 'Membaca Hiragana — AwanNippon',
+  'topic-practice': 'Latihan Pembahasan — AwanNippon',
+  'level-exam': 'Ujian Kelulusan Level — AwanNippon',
   remedial: 'Remedial & Evaluasi Kesalahan — AwanNippon',
   weak: 'Latih Huruf Lemah — AwanNippon',
   about: 'Tentang AwanNippon & Pengembang',
@@ -82,12 +99,13 @@ function App() {
     bestScores: { ...DEFAULT_PROGRESS.bestScores },
   }))
   const [playerKey, setPlayerKey] = useState('dojo-guest')
-  const [authUser, setAuthUser] = useState<{ id: string; name: string; email: string } | null>(null)
+  const [authUser, setAuthUser] = useState<PublicAuthUser | null>(null)
   const [showAuthModal, setShowAuthModal] = useState(false)
   const [showLeaderboardModal, setShowLeaderboardModal] = useState(false)
   const [stopwatchSeconds, setStopwatchSeconds] = useState(0)
   const [stopwatchRunning, setStopwatchRunning] = useState(false)
   const [showProfileModal, setShowProfileModal] = useState(false)
+  const [profileInitialTab, setProfileInitialTab] = useState<ProfileModalTab>('profile')
   const [showSupportModal, setShowSupportModal] = useState(false)
   const [supportModalSource, setSupportModalSource] = useState<'level-complete' | 'navbar'>(
     'level-complete',
@@ -110,6 +128,19 @@ function App() {
   const [activeLangCode, setActiveLangCode] = useState<string>(() => getActiveLanguageCode())
   const [showLanguageModal, setShowLanguageModal] = useState(false)
   const [isLanguageOnboarding, setIsLanguageOnboarding] = useState(false)
+  const [curriculumTree, setCurriculumTree] = useState<CurriculumTreeState>({
+    languageLevels: [],
+    curriculumUnits: [],
+    levelExams: [],
+  })
+  const [levelExamSummary, setLevelExamSummary] = useState<LevelExamSummaryMap>({})
+  const [activeTopicSession, setActiveTopicSession] = useState<{
+    topic: SectionTopicConfig
+    section: UnitSectionConfig
+    unitSummary: UnitProgressSummary
+  } | null>(null)
+  const [returnToTopicAfterGojuon, setReturnToTopicAfterGojuon] = useState(false)
+  const [activeExamSummary, setActiveExamSummary] = useState<LevelProgressSummary | null>(null)
 
   const activeLanguage =
     languages.find((l) => l.code === activeLangCode) ??
@@ -121,6 +152,8 @@ function App() {
       flagEmoji: '🇯🇵',
       ttsLocale: 'ja-JP',
     }
+
+  const activeUiConfig = resolveLanguageUiConfig(activeLanguage.uiConfig)
 
   const syncNow = useCallback(
     async (nextProgress, options = {}) => {
@@ -149,6 +182,17 @@ function App() {
       const gameRes = await res.json()
       if (gameRes?.ok && gameRes.data && (gameRes.seeded || targetLang !== 'ja')) {
         applyRemoteGameData(gameRes.data)
+        setCurriculumTree({
+          languageLevels: Array.isArray(gameRes.data.languageLevels)
+            ? gameRes.data.languageLevels
+            : [],
+          curriculumUnits: Array.isArray(gameRes.data.curriculumUnits)
+            ? gameRes.data.curriculumUnits
+            : [],
+          levelExams: Array.isArray(gameRes.data.levelExams)
+            ? gameRes.data.levelExams
+            : [],
+        })
         if (gameRes.data.mnemonics) {
           Object.assign(HIRAGANA_MNEMONICS, gameRes.data.mnemonics)
         }
@@ -195,6 +239,9 @@ function App() {
       if (cloudRes?.ok && cloudRes.data) {
         setProgress(cloudRes.data)
         saveProgressLocally(cloudRes.data, normalized)
+        if (cloudRes.levelExamSummary) {
+          setLevelExamSummary(cloudRes.levelExamSummary)
+        }
         setCloudStatus('synced')
       }
     },
@@ -243,6 +290,7 @@ function App() {
           if (cancelled) return
           if (result?.ok && result.data) {
             setProgress(result.data)
+            if (result.levelExamSummary) setLevelExamSummary(result.levelExamSummary)
             setCloudStatus('synced')
           } else if (result?.unconfigured) {
             setCloudStatus('unconfigured')
@@ -368,7 +416,7 @@ function App() {
   }
 
   const handleAuthSuccess = async (
-    user: { id: string; name: string; email: string },
+    user: PublicAuthUser,
     remoteProgress: unknown,
     isNewAccount: boolean,
   ) => {
@@ -462,12 +510,20 @@ function App() {
           stopwatchLabel={stopwatchLabel}
           authUser={authUser}
           activeLanguage={activeLanguage}
+          uiConfig={activeUiConfig}
           onOpenLanguagePicker={() => {
             setIsLanguageOnboarding(false)
             setShowLanguageModal(true)
           }}
           onOpenAuth={() => setShowAuthModal(true)}
-          onOpenProfile={() => setShowProfileModal(true)}
+          onOpenProfile={() => {
+            setProfileInitialTab('profile')
+            setShowProfileModal(true)
+          }}
+          onOpenIdCard={() => {
+            setProfileInitialTab('id-card')
+            setShowProfileModal(true)
+          }}
           onOpenSupport={() => {
             setSupportModalSource('navbar')
             setShowSupportModal(true)
@@ -511,7 +567,11 @@ function App() {
         <ProfileModal
           user={authUser}
           progress={progress}
+          languages={languages}
           activeLanguage={activeLanguage}
+          initialTab={profileInitialTab}
+          onUserUpdated={(updated) => setAuthUser(updated)}
+          onOpenStats={() => setActiveLevel('stats')}
           onOpenLanguagePicker={() => {
             setIsLanguageOnboarding(false)
             setShowLanguageModal(true)
@@ -580,10 +640,14 @@ function App() {
           </div>
         )}
 
-        {gameDataState === 'ready' && activeLevel === null && (
+        {gameDataState === 'ready' && (activeLevel === null || activeLevel === 'games') && (
           <LevelSelect
             progress={progress}
             playerKey={playerKey}
+            viewMode={activeLevel === 'games' ? 'games' : 'learn'}
+            uiConfig={activeUiConfig}
+            curriculumTree={curriculumTree}
+            levelExamSummary={levelExamSummary}
             activeLanguageCode={activeLangCode}
             activeLanguageName={activeLanguage.name}
             onOpenLanguagePicker={() => {
@@ -594,6 +658,25 @@ function App() {
             cloudStatus={cloudStatus}
             onSwitchPlayerKey={handleSwitchPlayerKey}
             onManualSync={() => syncNow(progress)}
+            onSelectActiveLevel={(levelId) => {
+              const updated = setActiveLevelIdLocally(levelId, activeLangCode)
+              setProgress(updated)
+              syncNow(updated)
+            }}
+            onStartTopic={(topic, section, unitSummary) => {
+              setActiveTopicSession({ topic, section, unitSummary })
+              setActiveLevel('topic-practice')
+              if (typeof window !== 'undefined') {
+                window.scrollTo({ top: 0, behavior: 'smooth' })
+              }
+            }}
+            onOpenExam={(summary) => {
+              setActiveExamSummary(summary)
+              setActiveLevel('level-exam')
+              if (typeof window !== 'undefined') {
+                window.scrollTo({ top: 0, behavior: 'smooth' })
+              }
+            }}
             onSelectLevel={(lvl) => setActiveLevel(lvl)}
             onOpenCanvas={() => {
               setCanvasInitialChar(null)
@@ -634,12 +717,127 @@ function App() {
           <GojuonChart
             playerKey={playerKey}
             onCompleteSection={() => handleCompleteSection('gojuon')}
-            onBackHome={() => setActiveLevel(null)}
+            onBackHome={() => {
+              if (returnToTopicAfterGojuon && activeTopicSession) {
+                setReturnToTopicAfterGojuon(false)
+                setActiveLevel('topic-practice')
+              } else {
+                setActiveLevel(null)
+              }
+            }}
             onPracticeWrite={(char) => {
               setCanvasInitialChar(char)
               setActiveLevel('canvas')
             }}
             onStartCharacterLesson={() => setActiveLevel('char-lesson')}
+          />
+        )}
+
+        {gameDataState === 'ready' &&
+          activeLevel === 'topic-practice' &&
+          activeTopicSession &&
+          (() => {
+            const unitReviewMaterials = activeTopicSession.unitSummary.unit.sections
+              .flatMap((s) => s.topics || [])
+              .flatMap((t) => t.materials || [])
+            const sectionTopics = [...(activeTopicSession.section.topics || [])]
+              .filter((t) => t.isActive !== false)
+              .sort((a, b) => a.sortOrder - b.sortOrder)
+            const currentIdx = sectionTopics.findIndex(
+              (t) => t.id === activeTopicSession.topic.id,
+            )
+            const nextTopic =
+              currentIdx >= 0 && currentIdx + 1 < sectionTopics.length
+                ? sectionTopics[currentIdx + 1]
+                : null
+
+            return (
+              <TopicPracticeView
+                key={activeTopicSession.topic.id}
+                playerKey={playerKey}
+                unitTitle={activeTopicSession.unitSummary.unit.title}
+                section={activeTopicSession.section}
+                topic={activeTopicSession.topic}
+                unitReviewMaterials={unitReviewMaterials}
+                enableGojuon={activeUiConfig.enableGojuon}
+                enableSlowAudio={activeUiConfig.enableSlowAudio}
+                onBack={() => {
+                  setReturnToTopicAfterGojuon(false)
+                  setActiveLevel(null)
+                }}
+                onOpenGojuon={() => {
+                  setReturnToTopicAfterGojuon(true)
+                  setActiveLevel('gojuon')
+                }}
+                onRecordMistake={handleRecordMistake}
+                onCompleted={(res) => {
+                  setProgress((prev) => {
+                    const mergedIds = Array.from(
+                      new Set([...(prev.completedTopicIds || []), ...res.completedTopicIds]),
+                    )
+                    const updated = {
+                      ...prev,
+                      completedTopicIds: mergedIds,
+                      xp: prev.xp + res.rewardXpGranted,
+                      totalScore: prev.totalScore + res.accuracy,
+                    }
+                    saveProgressLocally(updated, activeLangCode)
+                    return updated
+                  })
+                  setCloudStatus('synced')
+                }}
+                nextTopic={nextTopic}
+                onStartNextTopic={(next) => {
+                  setActiveTopicSession({
+                    ...activeTopicSession,
+                    topic: next,
+                  })
+                  if (typeof window !== 'undefined') {
+                    window.scrollTo({ top: 0, behavior: 'smooth' })
+                  }
+                }}
+              />
+            )
+          })()}
+
+        {gameDataState === 'ready' && activeLevel === 'level-exam' && activeExamSummary && (
+          <LevelExamView
+            key={activeExamSummary.level.id}
+            playerKey={playerKey}
+            levelId={activeExamSummary.level.id}
+            levelCode={activeExamSummary.level.code}
+            levelName={activeExamSummary.level.name}
+            levelUnits={activeExamSummary.unitSummaries.map((u) => u.unit)}
+            fallbackExam={activeExamSummary.exam}
+            enableSlowAudio={activeUiConfig.enableSlowAudio}
+            onBack={() => setActiveLevel(null)}
+            onExamSubmitted={(res) => {
+              setLevelExamSummary((prev) => {
+                const existing = prev[res.levelId]
+                return {
+                  ...prev,
+                  [res.levelId]: {
+                    levelId: res.levelId,
+                    bestScore: Math.max(existing?.bestScore ?? 0, res.scorePercent),
+                    passed: Boolean(existing?.passed || res.passed),
+                    attemptsCount: (existing?.attemptsCount ?? 0) + 1,
+                    attemptsToday: (existing?.attemptsToday ?? 0) + 1,
+                    lastAttemptAt: new Date().toISOString(),
+                  },
+                }
+              })
+              if (res.rewardXpGranted > 0) {
+                setProgress((prev) => {
+                  const updated = {
+                    ...prev,
+                    xp: prev.xp + res.rewardXpGranted,
+                    totalScore: prev.totalScore + res.scorePercent,
+                  }
+                  saveProgressLocally(updated, activeLangCode)
+                  return updated
+                })
+              }
+            }}
           />
         )}
 
