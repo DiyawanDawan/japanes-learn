@@ -12,6 +12,7 @@ export const TREE_EXERCISE_OPTIONS: ExerciseOption[] = [
   { key: 'type_answer', label: 'Ketik Jawaban' },
   { key: 'listening', label: 'Listening' },
   { key: 'review_quiz', label: 'Kuis Campuran' },
+  { key: 'gojuon_chart', label: 'Tabel Gojūon' },
 ]
 
 export const CUSTOM_BASE_MODE_OPTIONS: ExerciseOption[] = [
