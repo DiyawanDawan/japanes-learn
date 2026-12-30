@@ -16,7 +16,7 @@ import {
 } from 'lucide-react'
 
 const ANDROID_APK_URL =
-  'https://drive.google.com/file/d/1so8Ml1znv3xAVUyn4-cW8wxw94sJtUnP/view?usp=sharing'
+  'https://drive.google.com/drive/folders/1azofdcqBQP00qiNWNwPfdUK_4wGHSH-Z?usp=sharing'
 
 interface SiteFooterProps {
   onNavigate: (level: string | number | null) => void
@@ -76,7 +76,7 @@ export default function SiteFooter({
               </div>
             </div>
             <p className="text-[11px] text-[#8c7170]">
-              File: <span className="font-mono font-medium">awannippon-64-v8a-release.apk</span> (Android 64-bit)
+              Tersedia pilihan file APK sesuai perangkat (<span className="font-mono font-medium">arm64-v8a</span> / <span className="font-mono font-medium">armeabi-v7a</span>)
             </p>
           </div>
 
