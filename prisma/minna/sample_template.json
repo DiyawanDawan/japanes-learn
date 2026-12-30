@@ -1,0 +1,233 @@
+{
+  "source_pdf": "Minna no Nihongo I Edisi 2 - Terjemahan Keterangan Tata Bahasa (SFILE.MOBI).pdf",
+  "lesson": 1,
+  "level_id": "level-ja-n5",
+  "language_id": "lang-ja",
+  "notes": "Template acuan anti-bosan (10–16 materi/Node, 4 segmen/Node, 2–4 materi/segmen). Data aktual Pelajaran 1 (PDF hal. 31 & 35–36).",
+  "bank_words": [
+    { "id": "hw-ja-mnn1-b01-01", "word": "わたし", "chars": ["わ", "た", "し"], "romaji": "watashi", "phonetic": "わたし（私）", "word_type": "Kata Ganti", "meaning_id": "Saya", "category": "MNN1 Bab 01", "script": "hiragana", "level": 1, "order": 1001 },
+    { "id": "hw-ja-mnn1-b01-02", "word": "あなた", "chars": ["あ", "な", "た"], "romaji": "anata", "phonetic": "あなた", "word_type": "Kata Ganti", "meaning_id": "Anda, saudara", "category": "MNN1 Bab 01", "script": "hiragana", "level": 1, "order": 1002 },
+    { "id": "hw-ja-mnn1-b01-03", "word": "あのひと", "chars": ["あ", "の", "ひ", "と"], "romaji": "ano hito", "phonetic": "あのひと（あの人）", "word_type": "Kata Ganti", "meaning_id": "Orang itu, beliau", "category": "MNN1 Bab 01", "script": "hiragana", "level": 1, "order": 1003 },
+    { "id": "hw-ja-mnn1-b01-04", "word": "みなさん", "chars": ["み", "な", "さ", "ん"], "romaji": "minasan", "phonetic": "みなさん（皆さん）", "word_type": "Kata Benda", "meaning_id": "Anda sekalian, hadirin", "category": "MNN1 Bab 01", "script": "hiragana", "level": 1, "order": 1004 },
+    { "id": "hw-ja-mnn1-b01-05", "word": "せんせい", "chars": ["せ", "ん", "せ", "い"], "romaji": "sensei", "phonetic": "せんせい（先生）", "word_type": "Kata Benda", "meaning_id": "Guru, pengajar, dosen", "category": "MNN1 Bab 01", "script": "hiragana", "level": 1, "order": 1005 },
+    { "id": "hw-ja-mnn1-b01-06", "word": "きょうし", "chars": ["き", "ょ", "う", "し"], "romaji": "kyoushi", "phonetic": "きょうし（教師）", "word_type": "Kata Benda", "meaning_id": "Guru, pengajar", "category": "MNN1 Bab 01", "script": "hiragana", "level": 1, "order": 1006 },
+    { "id": "hw-ja-mnn1-b01-07", "word": "がくせい", "chars": ["が", "く", "せ", "い"], "romaji": "gakusei", "phonetic": "がくせい（学生）", "word_type": "Kata Benda", "meaning_id": "Mahasiswa, pelajar", "category": "MNN1 Bab 01", "script": "hiragana", "level": 1, "order": 1007 },
+    { "id": "hw-ja-mnn1-b01-08", "word": "かいしゃいん", "chars": ["か", "い", "し", "ゃ", "い", "ん"], "romaji": "kaishain", "phonetic": "かいしゃいん（会社員）", "word_type": "Kata Benda", "meaning_id": "Pegawai perusahaan", "category": "MNN1 Bab 01", "script": "hiragana", "level": 1, "order": 1008 },
+    { "id": "hw-ja-mnn1-b01-09", "word": "しゃいん", "chars": ["し", "ゃ", "い", "ん"], "romaji": "shain", "phonetic": "しゃいん（社員）", "word_type": "Kata Benda", "meaning_id": "Pegawai perusahaan tertentu", "category": "MNN1 Bab 01", "script": "hiragana", "level": 1, "order": 1009 },
+    { "id": "hw-ja-mnn1-b01-10", "word": "ぎんこういん", "chars": ["ぎ", "ん", "こ", "う", "い", "ん"], "romaji": "ginkouin", "phonetic": "ぎんこういん（銀行員）", "word_type": "Kata Benda", "meaning_id": "Pegawai bank", "category": "MNN1 Bab 01", "script": "hiragana", "level": 1, "order": 1010 }
+  ],
+  "bank_sentences": [
+    { "id": "rs-ja-mnn1-b01-01", "sentence": "わたしは マイク・ミラーです。", "romaji": "watashi wa Maiku Miraa desu", "phonetic": null, "meaning_id": "Saya Mike Miller.", "script": "campuran", "level": 1, "order": 1001 },
+    { "id": "rs-ja-mnn1-b01-02", "sentence": "サントスさんは がくせいじゃ ありません。", "romaji": "Santosu-san wa gakusei ja arimasen", "phonetic": null, "meaning_id": "Sdr. Santos bukan mahasiswa.", "script": "campuran", "level": 1, "order": 1002 },
+    { "id": "rs-ja-mnn1-b01-03", "sentence": "ミラーさんは アメリカじんですか。", "romaji": "Miraa-san wa Amerika-jin desu ka", "phonetic": null, "meaning_id": "Apakah Sdr. Miller orang Amerika?", "script": "campuran", "level": 1, "order": 1003 },
+    { "id": "rs-ja-mnn1-b01-04", "sentence": "はい、アメリカじんです。", "romaji": "hai, Amerika-jin desu", "phonetic": null, "meaning_id": "Ya, orang Amerika.", "script": "campuran", "level": 1, "order": 1004 },
+    { "id": "rs-ja-mnn1-b01-05", "sentence": "ミラーさんは せんせいですか。", "romaji": "Miraa-san wa sensei desu ka", "phonetic": null, "meaning_id": "Apakah Sdr. Miller guru?", "script": "campuran", "level": 1, "order": 1005 },
+    { "id": "rs-ja-mnn1-b01-06", "sentence": "いいえ、せんせいじゃ ありません。", "romaji": "iie, sensei ja arimasen", "phonetic": null, "meaning_id": "Tidak, bukan guru.", "script": "hiragana", "level": 1, "order": 1006 },
+    { "id": "rs-ja-mnn1-b01-07", "sentence": "あのかたは どなたですか。", "romaji": "ano kata wa donata desu ka", "phonetic": null, "meaning_id": "Beliau siapa?", "script": "hiragana", "level": 1, "order": 1007 },
+    { "id": "rs-ja-mnn1-b01-08", "sentence": "ミラーさんは かいしゃいんです。グプタさんも かいしゃいんです。", "romaji": "Miraa-san wa kaishain desu. Guputa-san mo kaishain desu", "phonetic": null, "meaning_id": "Sdr. Miller pegawai perusahaan. Sdr. Gupta juga pegawai perusahaan.", "script": "campuran", "level": 1, "order": 1008 },
+    { "id": "rs-ja-mnn1-b01-09", "sentence": "ミラーさんは IMCの しゃいんです。", "romaji": "Miraa-san wa IMC no shain desu", "phonetic": null, "meaning_id": "Sdr. Miller pegawai perusahaan IMC.", "script": "campuran", "level": 1, "order": 1009 },
+    { "id": "rs-ja-mnn1-b01-10", "sentence": "テレーザちゃんは きゅうさいです。", "romaji": "Tereeza-chan wa kyuusai desu", "phonetic": null, "meaning_id": "Teresa berumur 9 tahun.", "script": "campuran", "level": 1, "order": 1010 }
+  ],
+  "units": [
+    {
+      "id": "cu-ja-mnn1-b01-1",
+      "unit_number": 9,
+      "sort_order": 9,
+      "title": "MNN1 Pelajaran 1 (Bag. 1): Kosakata & Referensi",
+      "description": "Sampel template acuan anti-bosan (12 materi/Node, 4 segmen/Node, 3 materi/segmen).",
+      "guidebook_text": "Pola inti: KB1 は KB2 です | KB1 は KB2 じゃありません | KB1 は KB2 ですか | KB も | KB1 の KB2 | ～さん.",
+      "accent_color": "#7d061d",
+      "theme_color": "#7d061d",
+      "sequential_lock": true,
+      "is_active": true,
+      "sections": [
+        {
+          "id": "sec-ja-mnn1-b01-v1",
+          "title": "Kosakata Bab 1 (1–10) + Penguatan",
+          "description": "10 kata baru + 2 penguatan FK = 12 materi (4 segmen × 3 materi).",
+          "node_type": "star",
+          "xp_reward": 25,
+          "sort_order": 1,
+          "topics": [
+            {
+              "id": "top-ja-mnn1-b01-v1-1",
+              "title": "Kosakata 1.1 (1–3)",
+              "subtitle": "Kata ganti orang",
+              "exercise_types": ["audio_card", "multiple_choice", "match_pairs"],
+              "xp_reward": 20,
+              "sort_order": 1,
+              "materials": [
+                { "id": "tm-ja-mnn1-b01-v1-01", "word_id": "hw-ja-mnn1-b01-01", "sentence_id": null, "expression": "わたし（私）", "content_type": "word", "reading": "わたし / watashi", "meaning": "Saya", "example_note": "Kategori: Kata Ganti • Hal. buku 10", "audio_text": "わたし", "sort_order": 1, "is_remember": false, "japanese_status": "verified_from_pdf", "source_page_pdf": 31 },
+                { "id": "tm-ja-mnn1-b01-v1-02", "word_id": "hw-ja-mnn1-b01-02", "sentence_id": null, "expression": "あなた", "content_type": "word", "reading": "あなた / anata", "meaning": "Anda, saudara", "example_note": "Kategori: Kata Ganti • Hal. buku 10", "audio_text": "あなた", "sort_order": 2, "is_remember": false, "japanese_status": "verified_from_pdf", "source_page_pdf": 31 },
+                { "id": "tm-ja-mnn1-b01-v1-03", "word_id": "hw-ja-mnn1-b01-03", "sentence_id": null, "expression": "あのひと（あの人）", "content_type": "word", "reading": "あのひと / ano hito", "meaning": "Orang itu, beliau", "example_note": "Bentuk sopan: あのかた • Hal. buku 10", "audio_text": "あのひと", "sort_order": 3, "is_remember": false, "japanese_status": "verified_from_pdf", "source_page_pdf": 31 }
+              ]
+            },
+            {
+              "id": "top-ja-mnn1-b01-v1-2",
+              "title": "Kosakata 1.1 (4–6)",
+              "subtitle": "Sapaan & pengajar",
+              "exercise_types": ["multiple_choice", "type_answer"],
+              "xp_reward": 20,
+              "sort_order": 2,
+              "materials": [
+                { "id": "tm-ja-mnn1-b01-v1-04", "word_id": "hw-ja-mnn1-b01-04", "sentence_id": null, "expression": "みなさん（皆さん）", "content_type": "word", "reading": "みなさん / minasan", "meaning": "Anda sekalian, hadirin", "example_note": "Sapaan jamak sopan • Hal. buku 10", "audio_text": "みなさん", "sort_order": 1, "is_remember": false, "japanese_status": "verified_from_pdf", "source_page_pdf": 31 },
+                { "id": "tm-ja-mnn1-b01-v1-05", "word_id": "hw-ja-mnn1-b01-05", "sentence_id": null, "expression": "せんせい（先生）", "content_type": "word", "reading": "せんせい / sensei", "meaning": "Guru, pengajar, dosen", "example_note": "Tidak dipakai untuk diri sendiri • Hal. buku 10", "audio_text": "せんせい", "sort_order": 2, "is_remember": false, "japanese_status": "verified_from_pdf", "source_page_pdf": 31 },
+                { "id": "tm-ja-mnn1-b01-v1-06", "word_id": "hw-ja-mnn1-b01-06", "sentence_id": null, "expression": "きょうし（教師）", "content_type": "word", "reading": "きょうし / kyoushi", "meaning": "Guru, pengajar", "example_note": "Untuk profesi diri sendiri • Hal. buku 10", "audio_text": "きょうし", "sort_order": 3, "is_remember": false, "japanese_status": "verified_from_pdf", "source_page_pdf": 31 }
+              ]
+            },
+            {
+              "id": "top-ja-mnn1-b01-v1-3",
+              "title": "Kosakata 1.1 (7–9)",
+              "subtitle": "Mahasiswa & pegawai",
+              "exercise_types": ["match_pairs", "multiple_choice"],
+              "xp_reward": 20,
+              "sort_order": 3,
+              "materials": [
+                { "id": "tm-ja-mnn1-b01-v1-07", "word_id": "hw-ja-mnn1-b01-07", "sentence_id": null, "expression": "がくせい（学生）", "content_type": "word", "reading": "がくせい / gakusei", "meaning": "Mahasiswa, pelajar", "example_note": "Status / profesi • Hal. buku 10", "audio_text": "がくせい", "sort_order": 1, "is_remember": false, "japanese_status": "verified_from_pdf", "source_page_pdf": 31 },
+                { "id": "tm-ja-mnn1-b01-v1-08", "word_id": "hw-ja-mnn1-b01-08", "sentence_id": null, "expression": "かいしゃいん（会社員）", "content_type": "word", "reading": "かいしゃいん / kaishain", "meaning": "Pegawai perusahaan", "example_note": "Profesi • Hal. buku 10", "audio_text": "かいしゃいん", "sort_order": 2, "is_remember": false, "japanese_status": "verified_from_pdf", "source_page_pdf": 31 },
+                { "id": "tm-ja-mnn1-b01-v1-09", "word_id": "hw-ja-mnn1-b01-09", "sentence_id": null, "expression": "しゃいん（社員）", "content_type": "word", "reading": "しゃいん / shain", "meaning": "Pegawai perusahaan tertentu", "example_note": "Dipakai bersama nama perusahaan • Hal. buku 10", "audio_text": "しゃいん", "sort_order": 3, "is_remember": false, "japanese_status": "verified_from_pdf", "source_page_pdf": 31 }
+              ]
+            },
+            {
+              "id": "top-ja-mnn1-b01-v1-4",
+              "title": "Kosakata 1.1 (10) + Penguatan",
+              "subtitle": "Pegawai bank & ulasan cepat",
+              "exercise_types": ["review_quiz", "match_pairs"],
+              "xp_reward": 20,
+              "sort_order": 4,
+              "materials": [
+                { "id": "tm-ja-mnn1-b01-v1-10", "word_id": "hw-ja-mnn1-b01-10", "sentence_id": null, "expression": "ぎんこういん（銀行員）", "content_type": "word", "reading": "ぎんこういん / ginkouin", "meaning": "Pegawai bank", "example_note": "Profesi • Hal. buku 10", "audio_text": "ぎんこういん", "sort_order": 1, "is_remember": false, "japanese_status": "verified_from_pdf", "source_page_pdf": 31 },
+                { "id": "tm-ja-mnn1-b01-v1-11", "word_id": "hw-ja-mnn1-b01-05", "sentence_id": null, "expression": "せんせい（先生）", "content_type": "word", "reading": "せんせい / sensei", "meaning": "Guru, pengajar, dosen", "example_note": "Remember: Bab 01 Kosakata", "audio_text": "せんせい", "sort_order": 2, "is_remember": true, "japanese_status": "verified_from_pdf", "source_page_pdf": 31 },
+                { "id": "tm-ja-mnn1-b01-v1-12", "word_id": "hw-ja-mnn1-b01-07", "sentence_id": null, "expression": "がくせい（学生）", "content_type": "word", "reading": "がくせい / gakusei", "meaning": "Mahasiswa, pelajar", "example_note": "Remember: Bab 01 Kosakata", "audio_text": "がくせい", "sort_order": 3, "is_remember": true, "japanese_status": "verified_from_pdf", "source_page_pdf": 31 }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec-ja-mnn1-b01-g1",
+          "title": "Tata Bahasa 1 (10 contoh + Penguatan)",
+          "description": "10 contoh kalimat autentik + 2 penguatan FK = 12 materi (4 segmen × 3 materi).",
+          "node_type": "book",
+          "xp_reward": 30,
+          "sort_order": 2,
+          "topics": [
+            {
+              "id": "top-ja-mnn1-b01-g1-1",
+              "title": "TB 1.1 (1–3)",
+              "subtitle": "Positif, negatif, dan tanya",
+              "exercise_types": ["audio_card", "fill_blank", "multiple_choice"],
+              "xp_reward": 20,
+              "sort_order": 1,
+              "materials": [
+                { "id": "tm-ja-mnn1-b01-g1-01", "word_id": null, "sentence_id": "rs-ja-mnn1-b01-01", "expression": "わたしは マイク・ミラーです。", "content_type": "sentence", "reading": "watashi wa Maiku Miraa desu", "meaning": "Saya Mike Miller.", "example_note": "Pola IV.1 • Hal. buku 14", "audio_text": "わたしは マイク・ミラーです。", "sort_order": 1, "is_remember": false, "japanese_status": "verified_from_pdf", "source_page_pdf": 35 },
+                { "id": "tm-ja-mnn1-b01-g1-02", "word_id": null, "sentence_id": "rs-ja-mnn1-b01-02", "expression": "サントスさんは がくせいじゃ ありません。", "content_type": "sentence", "reading": "Santosu-san wa gakusei ja arimasen", "meaning": "Sdr. Santos bukan mahasiswa.", "example_note": "Pola IV.2 • Hal. buku 14", "audio_text": "サントスさんは がくせいじゃ ありません。", "sort_order": 2, "is_remember": false, "japanese_status": "verified_from_pdf", "source_page_pdf": 35 },
+                { "id": "tm-ja-mnn1-b01-g1-03", "word_id": null, "sentence_id": "rs-ja-mnn1-b01-03", "expression": "ミラーさんは アメリカじんですか。", "content_type": "sentence", "reading": "Miraa-san wa Amerika-jin desu ka", "meaning": "Apakah Sdr. Miller orang Amerika?", "example_note": "Pola IV.3 • Hal. buku 14", "audio_text": "ミラーさんは アメリカじんですか。", "sort_order": 3, "is_remember": false, "japanese_status": "verified_from_pdf", "source_page_pdf": 35 }
+              ]
+            },
+            {
+              "id": "top-ja-mnn1-b01-g1-2",
+              "title": "TB 1.1 (4–6)",
+              "subtitle": "Jawaban ya/tidak",
+              "exercise_types": ["fill_blank", "word_bank"],
+              "xp_reward": 20,
+              "sort_order": 2,
+              "materials": [
+                { "id": "tm-ja-mnn1-b01-g1-04", "word_id": null, "sentence_id": "rs-ja-mnn1-b01-04", "expression": "はい、アメリカじんです。", "content_type": "sentence", "reading": "hai, Amerika-jin desu", "meaning": "Ya, orang Amerika.", "example_note": "Pola IV.3 • Hal. buku 14", "audio_text": "はい、アメリカじんです。", "sort_order": 1, "is_remember": false, "japanese_status": "verified_from_pdf", "source_page_pdf": 35 },
+                { "id": "tm-ja-mnn1-b01-g1-05", "word_id": null, "sentence_id": "rs-ja-mnn1-b01-05", "expression": "ミラーさんは せんせいですか。", "content_type": "sentence", "reading": "Miraa-san wa sensei desu ka", "meaning": "Apakah Sdr. Miller guru?", "example_note": "Pola IV.3 • Hal. buku 14", "audio_text": "ミラーさんは せんせいですか。", "sort_order": 2, "is_remember": false, "japanese_status": "verified_from_pdf", "source_page_pdf": 35 },
+                { "id": "tm-ja-mnn1-b01-g1-06", "word_id": null, "sentence_id": "rs-ja-mnn1-b01-06", "expression": "いいえ、せんせいじゃ ありません。", "content_type": "sentence", "reading": "iie, sensei ja arimasen", "meaning": "Tidak, bukan guru.", "example_note": "Pola IV.3 • Hal. buku 14", "audio_text": "いいえ、せんせいじゃ ありません。", "sort_order": 3, "is_remember": false, "japanese_status": "verified_from_pdf", "source_page_pdf": 35 }
+              ]
+            },
+            {
+              "id": "top-ja-mnn1-b01-g1-3",
+              "title": "TB 1.1 (7–9)",
+              "subtitle": "Kata tanya, も, dan の",
+              "exercise_types": ["multiple_choice", "word_bank"],
+              "xp_reward": 20,
+              "sort_order": 3,
+              "materials": [
+                { "id": "tm-ja-mnn1-b01-g1-07", "word_id": null, "sentence_id": "rs-ja-mnn1-b01-07", "expression": "あのかたは どなたですか。", "content_type": "sentence", "reading": "ano kata wa donata desu ka", "meaning": "Beliau siapa?", "example_note": "Pola IV.3 • Hal. buku 15", "audio_text": "あのかたは どなたですか。", "sort_order": 1, "is_remember": false, "japanese_status": "verified_from_pdf", "source_page_pdf": 36 },
+                { "id": "tm-ja-mnn1-b01-g1-08", "word_id": null, "sentence_id": "rs-ja-mnn1-b01-08", "expression": "ミラーさんは かいしゃいんです。グプタさんも かいしゃいんです。", "content_type": "sentence", "reading": "Miraa-san wa kaishain desu. Guputa-san mo kaishain desu", "meaning": "Sdr. Miller pegawai perusahaan. Sdr. Gupta juga pegawai perusahaan.", "example_note": "Pola IV.4 • Hal. buku 15", "audio_text": "ミラーさんは かいしゃいんです。グプタさんも かいしゃいんです。", "sort_order": 2, "is_remember": false, "japanese_status": "verified_from_pdf", "source_page_pdf": 36 },
+                { "id": "tm-ja-mnn1-b01-g1-09", "word_id": null, "sentence_id": "rs-ja-mnn1-b01-09", "expression": "ミラーさんは IMCの しゃいんです。", "content_type": "sentence", "reading": "Miraa-san wa IMC no shain desu", "meaning": "Sdr. Miller pegawai perusahaan IMC.", "example_note": "Pola IV.5 • Hal. buku 15", "audio_text": "ミラーさんは IMCの しゃいんです。", "sort_order": 3, "is_remember": false, "japanese_status": "verified_from_pdf", "source_page_pdf": 36 }
+              ]
+            },
+            {
+              "id": "top-ja-mnn1-b01-g1-4",
+              "title": "TB 1.1 (10) + Penguatan",
+              "subtitle": "Akhiran ～ちゃん & ulasan pola",
+              "exercise_types": ["review_quiz", "fill_blank"],
+              "xp_reward": 20,
+              "sort_order": 4,
+              "materials": [
+                { "id": "tm-ja-mnn1-b01-g1-10", "word_id": null, "sentence_id": "rs-ja-mnn1-b01-10", "expression": "テレーザちゃんは きゅうさいです。", "content_type": "sentence", "reading": "Tereeza-chan wa kyuusai desu", "meaning": "Teresa berumur 9 tahun.", "example_note": "Pola IV.6 • Hal. buku 15", "audio_text": "テレーザちゃんは きゅうさいです。", "sort_order": 1, "is_remember": false, "japanese_status": "verified_from_pdf", "source_page_pdf": 36 },
+                { "id": "tm-ja-mnn1-b01-g1-11", "word_id": null, "sentence_id": "rs-ja-mnn1-b01-01", "expression": "わたしは マイク・ミラーです。", "content_type": "sentence", "reading": "watashi wa Maiku Miraa desu", "meaning": "Saya Mike Miller.", "example_note": "Remember: Pola IV.1", "audio_text": "わたしは マイク・ミラーです。", "sort_order": 2, "is_remember": true, "japanese_status": "verified_from_pdf", "source_page_pdf": 35 },
+                { "id": "tm-ja-mnn1-b01-g1-12", "word_id": null, "sentence_id": "rs-ja-mnn1-b01-09", "expression": "ミラーさんは IMCの しゃいんです。", "content_type": "sentence", "reading": "Miraa-san wa IMC no shain desu", "meaning": "Sdr. Miller pegawai perusahaan IMC.", "example_note": "Remember: Pola IV.5", "audio_text": "ミラーさんは IMCの しゃいんです。", "sort_order": 3, "is_remember": true, "japanese_status": "verified_from_pdf", "source_page_pdf": 36 }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "sec-ja-mnn1-b01-rev",
+          "title": "Review & Remember Bab 1",
+          "description": "12 materi murni FK tanpa duplikasi bank (4 segmen × 3 materi).",
+          "node_type": "star",
+          "xp_reward": 30,
+          "sort_order": 3,
+          "topics": [
+            {
+              "id": "top-ja-mnn1-b01-rev-1",
+              "title": "Ulasan Kosakata 1",
+              "subtitle": "Penguatan cepat",
+              "exercise_types": ["match_pairs", "multiple_choice"],
+              "xp_reward": 20,
+              "sort_order": 1,
+              "materials": [
+                { "id": "tm-ja-mnn1-b01-rev-01", "word_id": "hw-ja-mnn1-b01-01", "sentence_id": null, "expression": "わたし（私）", "content_type": "word", "reading": "わたし / watashi", "meaning": "Saya", "example_note": "Remember: Bab 01", "audio_text": "わたし", "sort_order": 1, "is_remember": true, "japanese_status": "verified_from_pdf", "source_page_pdf": 31 },
+                { "id": "tm-ja-mnn1-b01-rev-02", "word_id": "hw-ja-mnn1-b01-05", "sentence_id": null, "expression": "せんせい（先生）", "content_type": "word", "reading": "せんせい / sensei", "meaning": "Guru, pengajar, dosen", "example_note": "Remember: Bab 01", "audio_text": "せんせい", "sort_order": 2, "is_remember": true, "japanese_status": "verified_from_pdf", "source_page_pdf": 31 },
+                { "id": "tm-ja-mnn1-b01-rev-03", "word_id": "hw-ja-mnn1-b01-07", "sentence_id": null, "expression": "がくせい（学生）", "content_type": "word", "reading": "がくせい / gakusei", "meaning": "Mahasiswa, pelajar", "example_note": "Remember: Bab 01", "audio_text": "がくせい", "sort_order": 3, "is_remember": true, "japanese_status": "verified_from_pdf", "source_page_pdf": 31 }
+              ]
+            },
+            {
+              "id": "top-ja-mnn1-b01-rev-2",
+              "title": "Ulasan Kosakata 2",
+              "subtitle": "Profesi",
+              "exercise_types": ["match_pairs", "type_answer"],
+              "xp_reward": 20,
+              "sort_order": 2,
+              "materials": [
+                { "id": "tm-ja-mnn1-b01-rev-04", "word_id": "hw-ja-mnn1-b01-08", "sentence_id": null, "expression": "かいしゃいん（会社員）", "content_type": "word", "reading": "かいしゃいん / kaishain", "meaning": "Pegawai perusahaan", "example_note": "Remember: Bab 01", "audio_text": "かいしゃいん", "sort_order": 1, "is_remember": true, "japanese_status": "verified_from_pdf", "source_page_pdf": 31 },
+                { "id": "tm-ja-mnn1-b01-rev-05", "word_id": "hw-ja-mnn1-b01-09", "sentence_id": null, "expression": "しゃいん（社員）", "content_type": "word", "reading": "しゃいん / shain", "meaning": "Pegawai perusahaan tertentu", "example_note": "Remember: Bab 01", "audio_text": "しゃいん", "sort_order": 2, "is_remember": true, "japanese_status": "verified_from_pdf", "source_page_pdf": 31 },
+                { "id": "tm-ja-mnn1-b01-rev-06", "word_id": "hw-ja-mnn1-b01-10", "sentence_id": null, "expression": "ぎんこういん（銀行員）", "content_type": "word", "reading": "ぎんこういん / ginkouin", "meaning": "Pegawai bank", "example_note": "Remember: Bab 01", "audio_text": "ぎんこういん", "sort_order": 3, "is_remember": true, "japanese_status": "verified_from_pdf", "source_page_pdf": 31 }
+              ]
+            },
+            {
+              "id": "top-ja-mnn1-b01-rev-3",
+              "title": "Ulasan Kalimat 1",
+              "subtitle": "Dengar & susun",
+              "exercise_types": ["listening", "word_bank"],
+              "xp_reward": 20,
+              "sort_order": 3,
+              "materials": [
+                { "id": "tm-ja-mnn1-b01-rev-07", "word_id": null, "sentence_id": "rs-ja-mnn1-b01-01", "expression": "わたしは マイク・ミラーです。", "content_type": "sentence", "reading": "watashi wa Maiku Miraa desu", "meaning": "Saya Mike Miller.", "example_note": "Remember: Bab 01", "audio_text": "わたしは マイク・ミラーです。", "sort_order": 1, "is_remember": true, "japanese_status": "verified_from_pdf", "source_page_pdf": 35 },
+                { "id": "tm-ja-mnn1-b01-rev-08", "word_id": null, "sentence_id": "rs-ja-mnn1-b01-02", "expression": "サントスさんは がくせいじゃ ありません。", "content_type": "sentence", "reading": "Santosu-san wa gakusei ja arimasen", "meaning": "Sdr. Santos bukan mahasiswa.", "example_note": "Remember: Bab 01", "audio_text": "サントスさんは がくせいじゃ ありません。", "sort_order": 2, "is_remember": true, "japanese_status": "verified_from_pdf", "source_page_pdf": 35 },
+                { "id": "tm-ja-mnn1-b01-rev-09", "word_id": null, "sentence_id": "rs-ja-mnn1-b01-03", "expression": "ミラーさんは アメリカじんですか。", "content_type": "sentence", "reading": "Miraa-san wa Amerika-jin desu ka", "meaning": "Apakah Sdr. Miller orang Amerika?", "example_note": "Remember: Bab 01", "audio_text": "ミラーさんは アメリカじんですか。", "sort_order": 3, "is_remember": true, "japanese_status": "verified_from_pdf", "source_page_pdf": 35 }
+              ]
+            },
+            {
+              "id": "top-ja-mnn1-b01-rev-4",
+              "title": "Kuis Akhir Bab 1",
+              "subtitle": "Ringkas & cepat",
+              "exercise_types": ["review_quiz", "listening"],
+              "xp_reward": 25,
+              "sort_order": 4,
+              "materials": [
+                { "id": "tm-ja-mnn1-b01-rev-10", "word_id": null, "sentence_id": "rs-ja-mnn1-b01-07", "expression": "あのかたは どなたですか。", "content_type": "sentence", "reading": "ano kata wa donata desu ka", "meaning": "Beliau siapa?", "example_note": "Remember: Bab 01", "audio_text": "あのかたは どなたですか。", "sort_order": 1, "is_remember": true, "japanese_status": "verified_from_pdf", "source_page_pdf": 36 },
+                { "id": "tm-ja-mnn1-b01-rev-11", "word_id": null, "sentence_id": "rs-ja-mnn1-b01-08", "expression": "ミラーさんは かいしゃいんです。グプタさんも かいしゃいんです。", "content_type": "sentence", "reading": "Miraa-san wa kaishain desu. Guputa-san mo kaishain desu", "meaning": "Sdr. Miller pegawai perusahaan. Sdr. Gupta juga pegawai perusahaan.", "example_note": "Remember: Bab 01", "audio_text": "ミラーさんは かいしゃいんです。グプタさんも かいしゃいんです。", "sort_order": 2, "is_remember": true, "japanese_status": "verified_from_pdf", "source_page_pdf": 36 },
+                { "id": "tm-ja-mnn1-b01-rev-12", "word_id": null, "sentence_id": "rs-ja-mnn1-b01-09", "expression": "ミラーさんは IMCの しゃいんです。", "content_type": "sentence", "reading": "Miraa-san wa IMC no shain desu", "meaning": "Sdr. Miller pegawai perusahaan IMC.", "example_note": "Remember: Bab 01", "audio_text": "ミラーさんは IMCの しゃいんです。", "sort_order": 3, "is_remember": true, "japanese_status": "verified_from_pdf", "source_page_pdf": 36 }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

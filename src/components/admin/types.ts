@@ -31,6 +31,7 @@ export interface LanguagePermissions {
   canEditLanguage: boolean
   canDeleteLanguage: boolean
   canManageCollaborators: boolean
+  canInviteCollaborators?: boolean
   canResolveComments: boolean
   canComment: boolean
   editableLevelIds?: string[]
@@ -271,6 +272,8 @@ export interface TopicMaterialRow {
   id: string
   topicId: string
   languageId: string
+  wordId?: string | null
+  sentenceId?: string | null
   expression: string
   contentType: 'auto' | 'character' | 'word' | 'sentence'
   reading: string | null

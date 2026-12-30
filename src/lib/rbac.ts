@@ -27,6 +27,7 @@ export interface LanguagePermissions {
   canEditLanguage: boolean
   canDeleteLanguage: boolean
   canManageCollaborators: boolean
+  canInviteCollaborators: boolean
   canResolveComments: boolean
   canComment: boolean
   editableLevelIds: string[]
@@ -103,6 +104,7 @@ function buildPermissions(
     canEditLanguage: isSuperAdmin || isOwner || hasFullCollab,
     canDeleteLanguage: isSuperAdmin || isOwner,
     canManageCollaborators: isSuperAdmin || isOwner,
+    canInviteCollaborators: isSuperAdmin || isOwner || hasFullCollab || hasScopedCollab,
     canResolveComments: isSuperAdmin || isOwner,
     canComment: user.role === 'teacher' || isSuperAdmin,
     editableLevelIds,
@@ -198,6 +200,81 @@ export async function canManageCollaborators(
 ): Promise<boolean> {
   const perm = await getLanguagePermissions(user, languageId)
   return perm.canManageCollaborators
+}
+
+/**
+ * Checks whether `user` is permitted to invite / delegate edit access for a specific
+ * scope (`full_language` | `level` | `unit` | `section` | `topic`) inside `languageId`.
+ *
+ * - Super Admin, Language Owner, and Full 1 Bahasa (`full_language`) collaborators can
+ *   invite any scope inside that language.
+ * - Scoped collaborators (`level` | `unit` | `section` | `topic`) can ONLY invite targets
+ *   strictly equal to or nested inside their own accepted edit scope (no privilege escalation).
+ */
+export async function canInviteTarget(
+  user: VerifiedAdminUser,
+  languageId: string,
+  accessScope: 'full_language' | 'level' | 'unit' | 'section' | 'topic',
+  scopeTargetId: string | null,
+): Promise<boolean> {
+  const perm = await getLanguagePermissions(user, languageId)
+  if (accessScope === 'full_language') {
+    return perm.canEditLanguage
+  }
+  if (!scopeTargetId) return false
+
+  if (accessScope === 'level') {
+    const lv = await prisma.languageLevel.findFirst({
+      where: { id: scopeTargetId, languageId },
+      select: { id: true },
+    })
+    if (!lv) return false
+    return perm.canEditLanguage || perm.editableLevelIds.includes(lv.id)
+  }
+
+  if (accessScope === 'unit') {
+    const u = await prisma.curriculumUnit.findFirst({
+      where: { id: scopeTargetId, languageId },
+      select: { id: true, levelId: true },
+    })
+    if (!u) return false
+    return (
+      perm.canEditLanguage ||
+      perm.editableLevelIds.includes(u.levelId) ||
+      perm.editableUnitIds.includes(u.id)
+    )
+  }
+
+  if (accessScope === 'section') {
+    const s = await prisma.unitSection.findFirst({
+      where: { id: scopeTargetId, languageId },
+      select: { id: true, unitId: true, unit: { select: { levelId: true } } },
+    })
+    if (!s) return false
+    return (
+      perm.canEditLanguage ||
+      perm.editableLevelIds.includes(s.unit.levelId) ||
+      perm.editableUnitIds.includes(s.unitId) ||
+      perm.editableSectionIds.includes(s.id)
+    )
+  }
+
+  const t = await prisma.sectionTopic.findFirst({
+    where: { id: scopeTargetId, languageId },
+    select: {
+      id: true,
+      sectionId: true,
+      section: { select: { unitId: true, unit: { select: { levelId: true } } } },
+    },
+  })
+  if (!t) return false
+  return (
+    perm.canEditLanguage ||
+    perm.editableLevelIds.includes(t.section.unit.levelId) ||
+    perm.editableUnitIds.includes(t.section.unitId) ||
+    perm.editableSectionIds.includes(t.sectionId) ||
+    perm.editableTopicIds.includes(t.id)
+  )
 }
 
 export async function canResolveComment(

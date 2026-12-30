@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Check,
   ChevronDown,
+  Lock,
   Mail,
   Pencil,
   RefreshCw,
@@ -21,7 +22,7 @@ import { useAdminConfirm } from './AdminConfirmDialog'
 import AdminModal from './AdminModal'
 import JapanLoading from './JapanLoading'
 import LanguageFlagIcon from './LanguageFlagIcon'
-import type { LanguageRow } from './types'
+import type { AccessRelation, LanguageRow } from './types'
 
 type ScopeKind = 'full_language' | 'level' | 'unit' | 'section' | 'topic'
 
@@ -43,6 +44,9 @@ interface CollaboratorRow {
   language?: { id: string; code: string; name: string; flagEmoji: string }
   owner?: { id: string; name: string; email: string }
   inviter?: { id: string; name: string; email: string }
+  canApprove?: boolean
+  canEditRow?: boolean
+  canRevokeRow?: boolean
 }
 
 interface ScopeOptions {
@@ -243,6 +247,8 @@ export default function AdminCollaboratorsTab({
   const confirm = useAdminConfirm()
   const [loading, setLoading] = useState(true)
   const [canManage, setCanManage] = useState(false)
+  const [accessRelation, setAccessRelation] = useState<AccessRelation | null>(null)
+  const [allowedScopes, setAllowedScopes] = useState<ScopeKind[]>([])
   const [languageInfo, setLanguageInfo] = useState<{ id: string; code: string; name: string } | null>(null)
   const [myInvitations, setMyInvitations] = useState<CollaboratorRow[]>([])
   const [collaborators, setCollaborators] = useState<CollaboratorRow[]>([])
@@ -284,6 +290,11 @@ export default function AdminCollaboratorsTab({
         return
       }
       setCanManage(Boolean(json.canManage))
+      setAccessRelation((json.accessRelation as AccessRelation) ?? null)
+      const nextAllowed: ScopeKind[] = Array.isArray(json.allowedScopes)
+        ? (json.allowedScopes as ScopeKind[])
+        : []
+      setAllowedScopes(nextAllowed)
       setLanguageInfo(json.language ?? null)
       setMyInvitations(json.myInvitations ?? [])
       setCollaborators(json.collaborators ?? [])
@@ -299,6 +310,13 @@ export default function AdminCollaboratorsTab({
   useEffect(() => {
     void load()
   }, [load])
+
+  useEffect(() => {
+    if (allowedScopes.length > 0 && !allowedScopes.includes(inviteScope)) {
+      setInviteScope(allowedScopes[0])
+      setInviteTargetId('')
+    }
+  }, [allowedScopes, inviteScope])
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -757,6 +775,37 @@ export default function AdminCollaboratorsTab({
           </div>
         </div>
       ) : (
+        <div className="space-y-4">
+          {accessRelation === 'collaborator_full' && (
+            <div className="rounded-2xl bg-[#e6f3f2] border border-[#cde0df] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#004441]">
+              <span className="inline-flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 shrink-0" />
+                <span>
+                  <strong>Akses Penuh (Full 1 Bahasa)</strong> — Anda dapat mengajak guru lain untuk seluruh {languageInfo?.name ?? 'bahasa ini'} maupun cakupan tertentu.
+                </span>
+              </span>
+            </div>
+          )}
+
+          {accessRelation === 'collaborator_scoped' && (
+            <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950">
+              <span className="inline-flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 shrink-0 text-amber-700" />
+                <span>
+                  <strong>Akses Kolaborator Terbatas</strong> — Anda dapat mengajak guru lain pada cakupan yang diizinkan untuk Anda, atau meminta perluasan akses ke pemilik bahasa.
+                </span>
+              </span>
+              <button
+                type="button"
+                onClick={() => setRequestModalOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#7d061d] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#9e2431] cursor-pointer whitespace-nowrap"
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                Minta Perluasan Akses
+              </button>
+            </div>
+          )}
+
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
           {/* Form Undang Guru */}
           <form
@@ -878,13 +927,23 @@ export default function AdminCollaboratorsTab({
                 }}
                 className={inputCls}
               >
-                <option value="full_language">
-                  Full 1 Bahasa: {languageInfo?.name ?? 'Bahasa Ini'} (Tanpa Hapus Bahasa)
-                </option>
-                <option value="level">Hanya Level Kurikulum Tertentu</option>
-                <option value="unit">Hanya Unit Tertentu</option>
-                <option value="section">Hanya Bagian Tertentu</option>
-                <option value="topic">Hanya Pembahasan Tertentu</option>
+                {allowedScopes.includes('full_language') && (
+                  <option value="full_language">
+                    Full 1 Bahasa: {languageInfo?.name ?? 'Bahasa Ini'} (Tanpa Hapus Bahasa)
+                  </option>
+                )}
+                {allowedScopes.includes('level') && (
+                  <option value="level">Hanya Level Kurikulum Tertentu</option>
+                )}
+                {allowedScopes.includes('unit') && (
+                  <option value="unit">Hanya Unit Tertentu</option>
+                )}
+                {allowedScopes.includes('section') && (
+                  <option value="section">Hanya Bagian Tertentu</option>
+                )}
+                {allowedScopes.includes('topic') && (
+                  <option value="topic">Hanya Pembahasan Tertentu</option>
+                )}
               </select>
             </div>
             {renderTargetDropdown(inviteScope, inviteTargetId, setInviteTargetId)}
@@ -967,6 +1026,11 @@ export default function AdminCollaboratorsTab({
                         <td className="px-4 py-3.5 align-middle">
                           <p className="font-bold text-[#251818]">{c.collaborator?.name ?? '-'}</p>
                           <p className="text-[11px] text-[#584141]">{c.collaborator?.email ?? '-'}</p>
+                          {c.inviter && c.invitedBy !== c.collaboratorUserId && (
+                            <p className="text-[10px] text-[#8c7170] mt-0.5">
+                              Diundang oleh {c.inviter.name}
+                            </p>
+                          )}
                         </td>
                         <td className="px-4 py-3.5 align-middle text-[#251818]">
                           {c.targetHref ? (
@@ -1010,7 +1074,7 @@ export default function AdminCollaboratorsTab({
                         </td>
                         <td className="px-4 py-3.5 align-middle text-right">
                           <div className="inline-flex items-center justify-end gap-1.5">
-                            {c.status === 'pending' && c.invitedBy === c.collaboratorUserId && (
+                            {c.canApprove && (
                               <>
                                 <button
                                   type="button"
@@ -1032,23 +1096,38 @@ export default function AdminCollaboratorsTab({
                                 </button>
                               </>
                             )}
-                            <button
-                              type="button"
-                              onClick={() => openEditScope(c)}
-                              title="Ubah cakupan akses"
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#faf3f4] text-[#584141] hover:bg-[#fff0ef] hover:text-[#7d061d] cursor-pointer"
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={busyId === c.id}
-                              onClick={() => void handleRevoke(c)}
-                              title="Cabut akses"
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-red-50 text-red-700 hover:bg-red-100 disabled:opacity-40 cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
+                            {c.canEditRow && (
+                              <button
+                                type="button"
+                                onClick={() => openEditScope(c)}
+                                title="Ubah cakupan akses"
+                                aria-label="Ubah cakupan akses"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#faf3f4] text-[#584141] hover:bg-[#fff0ef] hover:text-[#7d061d] cursor-pointer"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            {c.canRevokeRow && (
+                              <button
+                                type="button"
+                                disabled={busyId === c.id}
+                                onClick={() => void handleRevoke(c)}
+                                title="Cabut akses"
+                                aria-label="Cabut akses"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-red-50 text-red-700 hover:bg-red-100 disabled:opacity-40 cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            {!c.canApprove && !c.canEditRow && !c.canRevokeRow && (
+                              <span
+                                title="Akses hanya lihat (Read Only)"
+                                className="inline-flex items-center gap-1 rounded-full bg-[#f4e4e7] px-2.5 py-1 text-[11px] font-semibold text-[#6f4e56] whitespace-nowrap"
+                              >
+                                <Lock className="w-3 h-3" />
+                                Lihat Saja
+                              </span>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -1058,6 +1137,7 @@ export default function AdminCollaboratorsTab({
               </div>
             )}
           </div>
+        </div>
         </div>
       )}
 
@@ -1081,13 +1161,23 @@ export default function AdminCollaboratorsTab({
               }}
               className={inputCls}
             >
-              <option value="full_language">
-                Full 1 Bahasa: {languageInfo?.name ?? 'Bahasa Ini'} (Tanpa Hapus Bahasa)
-              </option>
-              <option value="level">Hanya Level Kurikulum Tertentu</option>
-              <option value="unit">Hanya Unit Tertentu</option>
-              <option value="section">Hanya Bagian Tertentu</option>
-              <option value="topic">Hanya Pembahasan Tertentu</option>
+              {allowedScopes.includes('full_language') && (
+                <option value="full_language">
+                  Full 1 Bahasa: {languageInfo?.name ?? 'Bahasa Ini'} (Tanpa Hapus Bahasa)
+                </option>
+              )}
+              {allowedScopes.includes('level') && (
+                <option value="level">Hanya Level Kurikulum Tertentu</option>
+              )}
+              {allowedScopes.includes('unit') && (
+                <option value="unit">Hanya Unit Tertentu</option>
+              )}
+              {allowedScopes.includes('section') && (
+                <option value="section">Hanya Bagian Tertentu</option>
+              )}
+              {allowedScopes.includes('topic') && (
+                <option value="topic">Hanya Pembahasan Tertentu</option>
+              )}
             </select>
           </div>
           {renderTargetDropdown(editScope, editTargetId, setEditTargetId)}

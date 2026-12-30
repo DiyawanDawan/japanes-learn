@@ -90,6 +90,8 @@ export async function POST(request: Request) {
         id: string
         topicId: string
         languageId: string
+        wordId: string | null
+        sentenceId: string | null
         expression: string
         contentType: 'auto' | 'character' | 'word' | 'sentence'
         reading: string | null
@@ -118,6 +120,8 @@ export async function POST(request: Request) {
           id: `tm-${Date.now().toString(36)}-${i}-${Math.random().toString(36).slice(2, 6)}`,
           topicId: parentTopic.id,
           languageId: parentTopic.languageId,
+          wordId: cleanOptional(raw.wordId, 120),
+          sentenceId: cleanOptional(raw.sentenceId, 120),
           expression: expr,
           contentType: cleanContentType(raw.contentType),
           reading: cleanOptional(raw.reading, 200),
@@ -156,6 +160,8 @@ export async function POST(request: Request) {
 
     const expression = String(body.expression || '').trim().slice(0, 240)
     const contentType = cleanContentType(body.contentType)
+    const wordId = cleanOptional(body.wordId, 120)
+    const sentenceId = cleanOptional(body.sentenceId, 120)
     const meaning = String(body.meaning || '').trim().slice(0, 400)
     const reading = cleanOptional(body.reading, 200)
     const exampleNote = cleanOptional(body.exampleNote, 800)
@@ -187,6 +193,8 @@ export async function POST(request: Request) {
         id,
         topicId: parentTopic.id,
         languageId: parentTopic.languageId,
+        wordId,
+        sentenceId,
         expression,
         contentType,
         reading,
@@ -360,6 +368,8 @@ export async function PATCH(request: Request) {
         ...(body.contentType !== undefined
           ? { contentType: cleanContentType(body.contentType) }
           : {}),
+        ...(body.wordId !== undefined ? { wordId: cleanOptional(body.wordId, 120) } : {}),
+        ...(body.sentenceId !== undefined ? { sentenceId: cleanOptional(body.sentenceId, 120) } : {}),
         ...(body.reading !== undefined ? { reading: cleanOptional(body.reading, 200) } : {}),
         ...(typeof body.meaning === 'string' && body.meaning.trim()
           ? { meaning: body.meaning.trim().slice(0, 400) }

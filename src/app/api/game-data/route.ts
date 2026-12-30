@@ -213,6 +213,9 @@ export async function GET(request: Request) {
       })
     })
 
+    const wordById = new Map(words.map((w) => [w.id, w]))
+    const sentenceById = new Map(sentences.map((s) => [s.id, s]))
+
     const hiraganaWords = words.map((w) => ({
       id: w.id,
       word: w.word,
@@ -462,17 +465,55 @@ export async function GET(request: Request) {
               xpReward: topic.xpReward,
               sortOrder: topic.sortOrder,
               isActive: topic.isActive,
-              materials: topic.materials.map((mat) => ({
-                id: mat.id,
-                topicId: mat.topicId,
-                expression: mat.expression,
-                reading: mat.reading,
-                meaning: mat.meaning,
-                exampleNote: mat.exampleNote,
-                audioUrl: mat.audioUrl,
-                sortOrder: mat.sortOrder,
-                isActive: mat.isActive,
-              })),
+              materials: topic.materials.map((mat) => {
+                const refWord = mat.wordId ? wordById.get(mat.wordId) : undefined
+                const refSentence = mat.sentenceId ? sentenceById.get(mat.sentenceId) : undefined
+                const hydratedExpression =
+                  mat.expression?.trim() ||
+                  refWord?.phonetic?.trim() ||
+                  refWord?.word?.trim() ||
+                  refSentence?.sentence?.trim() ||
+                  ''
+                const hydratedReading =
+                  mat.reading?.trim() ||
+                  (refWord
+                    ? refWord.romaji?.trim() || refWord.word?.trim() || null
+                    : refSentence?.romaji?.trim() || null)
+                const hydratedMeaning =
+                  mat.meaning?.trim() ||
+                  refWord?.meaningId?.trim() ||
+                  refSentence?.meaningId?.trim() ||
+                  ''
+                const hydratedAudioText =
+                  mat.audioText?.trim() ||
+                  refWord?.word?.trim() ||
+                  refSentence?.sentence?.trim() ||
+                  null
+                const hydratedContentType =
+                  mat.contentType && mat.contentType !== 'auto'
+                    ? mat.contentType
+                    : refSentence
+                      ? 'sentence'
+                      : refWord
+                        ? 'word'
+                        : 'auto'
+
+                return {
+                  id: mat.id,
+                  topicId: mat.topicId,
+                  wordId: mat.wordId ?? null,
+                  sentenceId: mat.sentenceId ?? null,
+                  expression: hydratedExpression,
+                  contentType: hydratedContentType,
+                  reading: hydratedReading,
+                  meaning: hydratedMeaning,
+                  exampleNote: mat.exampleNote,
+                  audioUrl: mat.audioUrl,
+                  audioText: hydratedAudioText,
+                  sortOrder: mat.sortOrder,
+                  isActive: mat.isActive,
+                }
+              }),
             })),
           })),
         })),

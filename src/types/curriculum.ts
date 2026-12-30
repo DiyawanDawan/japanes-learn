@@ -39,12 +39,15 @@ export type TopicMaterialContentType = 'auto' | 'character' | 'word' | 'sentence
 export interface TopicMaterialConfig {
   id: string
   topicId: string
+  wordId?: string | null
+  sentenceId?: string | null
   expression: string
   contentType: TopicMaterialContentType
   reading: string | null
   meaning: string
   exampleNote: string | null
   audioUrl: string | null
+  audioText?: string | null
   sortOrder: number
   isActive: boolean
 }

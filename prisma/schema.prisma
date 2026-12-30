@@ -207,20 +207,21 @@ model HiraganaChar {
 }
 
 model HiraganaWord {
-  id         String   @id @default(cuid())
-  languageId String   @default("lang-ja")
-  language   Language @relation(fields: [languageId], references: [id], onDelete: Cascade)
-  word       String
-  chars      String[]
-  romaji     String
-  phonetic   String?
-  wordType   String?
-  meaningId  String
-  category   String
-  script     String   @default("hiragana")
-  level      Int      @default(1)
-  order      Int
-  createdAt  DateTime @default(now())
+  id             String          @id @default(cuid())
+  languageId     String          @default("lang-ja")
+  language       Language        @relation(fields: [languageId], references: [id], onDelete: Cascade)
+  word           String
+  chars          String[]
+  romaji         String
+  phonetic       String?
+  wordType       String?
+  meaningId      String
+  category       String
+  script         String          @default("hiragana")
+  level          Int             @default(1)
+  order          Int
+  topicMaterials TopicMaterial[]
+  createdAt      DateTime        @default(now())
 
   @@unique([languageId, word])
   @@index([languageId, order])
@@ -289,18 +290,19 @@ model StudyLog {
 }
 
 model ReadingSentence {
-  id         String   @id @default(cuid())
-  languageId String   @default("lang-ja")
-  language   Language @relation(fields: [languageId], references: [id], onDelete: Cascade)
-  sentence   String
-  romaji     String
-  phonetic   String?
-  meaningId  String
-  script     String   @default("hiragana")
-  level      Int      @default(1)
-  order      Int      @default(1)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  id             String          @id @default(cuid())
+  languageId     String          @default("lang-ja")
+  language       Language        @relation(fields: [languageId], references: [id], onDelete: Cascade)
+  sentence       String
+  romaji         String
+  phonetic       String?
+  meaningId      String
+  script         String          @default("hiragana")
+  level          Int             @default(1)
+  order          Int             @default(1)
+  topicMaterials TopicMaterial[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
 
   @@unique([languageId, sentence])
   @@index([languageId, level, order])
@@ -649,27 +651,33 @@ model SectionTopic {
 }
 
 model TopicMaterial {
-  id          String       @id
-  topicId     String       @map("topic_id")
-  topic       SectionTopic @relation(fields: [topicId], references: [id], onDelete: Cascade)
-  languageId  String       @map("language_id")
-  language    Language     @relation(fields: [languageId], references: [id], onDelete: Cascade)
+  id          String           @id
+  topicId     String           @map("topic_id")
+  topic       SectionTopic     @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  languageId  String           @map("language_id")
+  language    Language         @relation(fields: [languageId], references: [id], onDelete: Cascade)
+  wordId      String?          @map("word_id")
+  word        HiraganaWord?    @relation(fields: [wordId], references: [id], onDelete: SetNull)
+  sentenceId  String?          @map("sentence_id")
+  sentence    ReadingSentence? @relation(fields: [sentenceId], references: [id], onDelete: SetNull)
   expression  String
-  contentType String       @default("auto") @map("content_type")
+  contentType String           @default("auto") @map("content_type")
   reading     String?
   meaning     String
-  exampleNote String?      @map("example_note")
-  audioUrl    String?      @map("audio_url")
-  audioText   String?      @map("audio_text")
-  sortOrder   Int          @default(1) @map("sort_order")
-  isActive    Boolean      @default(true) @map("is_active")
-  createdBy   String?      @map("created_by")
-  creator     User?        @relation("MaterialCreator", fields: [createdBy], references: [id], onDelete: SetNull)
-  createdAt   DateTime     @default(now()) @map("created_at")
-  updatedAt   DateTime     @updatedAt @map("updated_at")
+  exampleNote String?          @map("example_note")
+  audioUrl    String?          @map("audio_url")
+  audioText   String?          @map("audio_text")
+  sortOrder   Int              @default(1) @map("sort_order")
+  isActive    Boolean          @default(true) @map("is_active")
+  createdBy   String?          @map("created_by")
+  creator     User?            @relation("MaterialCreator", fields: [createdBy], references: [id], onDelete: SetNull)
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
 
   @@index([topicId, isActive, sortOrder])
   @@index([languageId, isActive])
+  @@index([wordId])
+  @@index([sentenceId])
   @@index([createdBy])
   @@map("topic_materials")
 }

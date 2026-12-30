@@ -1,7 +1,12 @@
 import { NextResponse } from 'next/server'
 import { requirePortalAccess, verifySameOrigin } from '@/lib/auth'
 import { extractLanguageParam, resolveLanguage } from '@/lib/language'
-import { canManageCollaborators, forbiddenResponse } from '@/lib/rbac'
+import {
+  canInviteTarget,
+  canManageCollaborators,
+  forbiddenResponse,
+  getLanguagePermissions,
+} from '@/lib/rbac'
 import prisma from '@/lib/prisma'
 
 const ALLOWED_SCOPES = new Set(['full_language', 'level', 'unit', 'section', 'topic'])
@@ -106,15 +111,19 @@ export async function GET(request: Request) {
       ),
     }))
 
-    // Selected language collaborators (only if user is Owner or Super Admin)
+    // Selected language collaborators (Owner, Super Admin, Full 1 Bahasa, or Scoped Collaborator)
     const language = await resolveLanguage(rawLang, { allowInactive: true })
-    const canManage = await canManageCollaborators(auth.user, language.id)
+    const perm = await getLanguagePermissions(auth.user, language.id)
+    const isOwnerOrSuperAdmin = perm.isSuperAdmin || perm.isOwner
+    const canInvite = perm.canInviteCollaborators
 
-    if (!canManage) {
+    if (!canInvite) {
       return NextResponse.json({
         ok: true,
         language,
         canManage: false,
+        accessRelation: perm.relation,
+        allowedScopes: [],
         myInvitations: enrichedMyInvitations,
         collaborators: [],
         scopeOptions: { levels: [], units: [], sections: [], topics: [] },
@@ -129,85 +138,183 @@ export async function GET(request: Request) {
       new Set([auth.user.id, ...(langRecord?.createdBy ? [langRecord.createdBy] : [])]),
     )
 
-    const [collaborators, levels, units, sections, topics, teacherCandidates] = await Promise.all([
-      prisma.curriculumCollaborator.findMany({
-        where: { languageId: language.id },
-        orderBy: [{ createdAt: 'desc' }],
-        include: {
-          collaborator: { select: { id: true, name: true, email: true, role: true } },
-          inviter: { select: { id: true, name: true, email: true } },
-        },
-      }),
-      prisma.languageLevel.findMany({
-        where: { languageId: language.id },
-        orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }],
-        select: { id: true, code: true, name: true },
-      }),
-      prisma.curriculumUnit.findMany({
-        where: { languageId: language.id },
-        orderBy: [{ sortOrder: 'asc' }, { unitNumber: 'asc' }],
-        select: {
-          id: true,
-          title: true,
-          unitNumber: true,
-          level: { select: { code: true } },
-        },
-      }),
-      prisma.unitSection.findMany({
-        where: { languageId: language.id },
-        orderBy: [{ sortOrder: 'asc' }],
-        select: {
-          id: true,
-          title: true,
-          unitId: true,
-          unit: { select: { title: true } },
-        },
-      }),
-      prisma.sectionTopic.findMany({
-        where: { languageId: language.id },
-        orderBy: [{ sortOrder: 'asc' }],
-        select: {
-          id: true,
-          title: true,
-          sectionId: true,
-          section: { select: { title: true, unit: { select: { title: true } } } },
-        },
-      }),
-      prisma.user.findMany({
-        where: {
-          isVerified: true,
-          role: { in: ['teacher', 'super_admin'] },
-          id: { notIn: excludedIds },
-        },
-        orderBy: [{ name: 'asc' }],
-        take: 100,
-        select: { id: true, name: true, email: true, role: true },
-      }),
-    ])
+    const [collaborators, allLevels, allUnits, allSections, allTopics, teacherCandidates] =
+      await Promise.all([
+        prisma.curriculumCollaborator.findMany({
+          where: { languageId: language.id },
+          orderBy: [{ createdAt: 'desc' }],
+          include: {
+            collaborator: { select: { id: true, name: true, email: true, role: true } },
+            inviter: { select: { id: true, name: true, email: true } },
+          },
+        }),
+        prisma.languageLevel.findMany({
+          where: { languageId: language.id },
+          orderBy: [{ sortOrder: 'asc' }, { code: 'asc' }],
+          select: { id: true, code: true, name: true },
+        }),
+        prisma.curriculumUnit.findMany({
+          where: { languageId: language.id },
+          orderBy: [{ sortOrder: 'asc' }, { unitNumber: 'asc' }],
+          select: {
+            id: true,
+            title: true,
+            unitNumber: true,
+            levelId: true,
+            level: { select: { code: true } },
+          },
+        }),
+        prisma.unitSection.findMany({
+          where: { languageId: language.id },
+          orderBy: [{ sortOrder: 'asc' }],
+          select: {
+            id: true,
+            title: true,
+            unitId: true,
+            unit: { select: { title: true, levelId: true } },
+          },
+        }),
+        prisma.sectionTopic.findMany({
+          where: { languageId: language.id },
+          orderBy: [{ sortOrder: 'asc' }],
+          select: {
+            id: true,
+            title: true,
+            sectionId: true,
+            section: {
+              select: {
+                title: true,
+                unitId: true,
+                unit: { select: { title: true, levelId: true } },
+              },
+            },
+          },
+        }),
+        prisma.user.findMany({
+          where: {
+            isVerified: true,
+            role: { in: ['teacher', 'super_admin'] },
+            id: { notIn: excludedIds },
+          },
+          orderBy: [{ name: 'asc' }],
+          take: 100,
+          select: { id: true, name: true, email: true, role: true },
+        }),
+      ])
 
-    for (const lv of levels) labelMap.set(lv.id, `${lv.code} — ${lv.name}`)
-    for (const u of units) labelMap.set(u.id, u.title)
-    for (const s of sections) {
+    for (const lv of allLevels) labelMap.set(lv.id, `${lv.code} — ${lv.name}`)
+    for (const u of allUnits) labelMap.set(u.id, u.title)
+    for (const s of allSections) {
       labelMap.set(s.id, `${s.unit.title} › ${s.title}`)
       sectionUnitMap.set(s.id, s.unitId)
     }
-    for (const t of topics) labelMap.set(t.id, `${t.section.unit.title} › ${t.section.title} › ${t.title}`)
+    for (const t of allTopics) {
+      labelMap.set(t.id, `${t.section.unit.title} › ${t.section.title} › ${t.title}`)
+    }
 
-    const enrichedCollaborators = collaborators.map((c) => ({
-      ...c,
-      targetLabel: c.scopeTargetId ? (labelMap.get(c.scopeTargetId) ?? c.scopeTargetId) : null,
-      targetHref: resolveCollaboratorTargetHref(
-        c.accessScope,
-        c.scopeTargetId,
-        language.code,
-        sectionUnitMap,
-      ),
-    }))
+    // Filter scope options strictly to what the current user is allowed to delegate
+    const allowedLevelSet = new Set(
+      perm.canEditLanguage ? allLevels.map((lv) => lv.id) : perm.editableLevelIds,
+    )
+    const allowedUnitSet = new Set(
+      perm.canEditLanguage
+        ? allUnits.map((u) => u.id)
+        : allUnits
+            .filter((u) => allowedLevelSet.has(u.levelId) || perm.editableUnitIds.includes(u.id))
+            .map((u) => u.id),
+    )
+    const allowedSectionSet = new Set(
+      perm.canEditLanguage
+        ? allSections.map((s) => s.id)
+        : allSections
+            .filter(
+              (s) =>
+                allowedLevelSet.has(s.unit.levelId) ||
+                allowedUnitSet.has(s.unitId) ||
+                perm.editableSectionIds.includes(s.id),
+            )
+            .map((s) => s.id),
+    )
+    const allowedTopicSet = new Set(
+      perm.canEditLanguage
+        ? allTopics.map((t) => t.id)
+        : allTopics
+            .filter(
+              (t) =>
+                allowedLevelSet.has(t.section.unit.levelId) ||
+                allowedUnitSet.has(t.section.unitId) ||
+                allowedSectionSet.has(t.sectionId) ||
+                perm.editableTopicIds.includes(t.id),
+            )
+            .map((t) => t.id),
+    )
+
+    const levels = allLevels.filter((lv) => allowedLevelSet.has(lv.id))
+    const units = allUnits.filter((u) => allowedUnitSet.has(u.id))
+    const sections = allSections.filter((s) => allowedSectionSet.has(s.id))
+    const topics = allTopics.filter((t) => allowedTopicSet.has(t.id))
+
+    const allowedScopes: Array<'full_language' | 'level' | 'unit' | 'section' | 'topic'> = []
+    if (perm.canEditLanguage) allowedScopes.push('full_language')
+    if (levels.length > 0) allowedScopes.push('level')
+    if (units.length > 0) allowedScopes.push('unit')
+    if (sections.length > 0) allowedScopes.push('section')
+    if (topics.length > 0) allowedScopes.push('topic')
+
+    const isRowWithinPerm = (c: { accessScope: string; scopeTargetId: string | null }) => {
+      if (perm.canEditLanguage) return true
+      if (!c.scopeTargetId) return false
+      if (c.accessScope === 'level') return allowedLevelSet.has(c.scopeTargetId)
+      if (c.accessScope === 'unit') return allowedUnitSet.has(c.scopeTargetId)
+      if (c.accessScope === 'section') return allowedSectionSet.has(c.scopeTargetId)
+      if (c.accessScope === 'topic') return allowedTopicSet.has(c.scopeTargetId)
+      return false
+    }
+
+    const visibleCollaborators = perm.canEditLanguage
+      ? collaborators
+      : collaborators.filter(
+          (c) =>
+            c.collaboratorUserId !== auth.user.id &&
+            (c.invitedBy === auth.user.id || isRowWithinPerm(c)),
+        )
+
+    const enrichedCollaborators = visibleCollaborators.map((c) => {
+      const isSelf = c.collaboratorUserId === auth.user.id
+      const isAccessRequest = c.invitedBy === c.collaboratorUserId
+      const canModifyThisRow =
+        isOwnerOrSuperAdmin ||
+        (!isSelf &&
+          ((perm.canEditLanguage &&
+            (c.invitedBy === auth.user.id || c.accessScope !== 'full_language')) ||
+            c.invitedBy === auth.user.id))
+      const canApproveThisRow =
+        c.status === 'pending' &&
+        isAccessRequest &&
+        !isSelf &&
+        (isOwnerOrSuperAdmin || isRowWithinPerm(c))
+
+      return {
+        ...c,
+        targetLabel: c.scopeTargetId ? (labelMap.get(c.scopeTargetId) ?? c.scopeTargetId) : null,
+        targetHref: resolveCollaboratorTargetHref(
+          c.accessScope,
+          c.scopeTargetId,
+          language.code,
+          sectionUnitMap,
+        ),
+        canApprove: canApproveThisRow,
+        canEditRow: canModifyThisRow,
+        canRevokeRow: canModifyThisRow,
+      }
+    })
 
     return NextResponse.json({
       ok: true,
       language,
       canManage: true,
+      accessRelation: perm.relation,
+      allowedScopes,
       myInvitations: enrichedMyInvitations,
       collaborators: enrichedCollaborators,
       scopeOptions: { levels, units, sections, topics },
@@ -376,8 +483,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: false, message: 'Bahasa tidak ditemukan.' }, { status: 404 })
     }
 
-    if (!(await canManageCollaborators(auth.user, language.id))) {
-      return forbiddenResponse('Hanya pemilik bahasa atau Super Admin yang dapat mengundang kolaborator.')
+    if (!(await canInviteTarget(auth.user, language.id, accessScope, scopeTargetId))) {
+      return forbiddenResponse(
+        'Anda hanya dapat mengundang kolaborator pada cakupan akses yang Anda miliki.',
+      )
     }
 
     const targetUser = await prisma.user.findUnique({
@@ -520,9 +629,20 @@ export async function PATCH(request: Request) {
     if (body.action === 'respond') {
       const isAccessRequest = existing.invitedBy === existing.collaboratorUserId
       if (isAccessRequest) {
-        if (!(await canManageCollaborators(auth.user, existing.languageId))) {
+        if (existing.collaboratorUserId === auth.user.id) {
+          return forbiddenResponse('Anda tidak dapat menyetujui permintaan akses milik sendiri.')
+        }
+        const canApprove =
+          (await canManageCollaborators(auth.user, existing.languageId)) ||
+          (await canInviteTarget(
+            auth.user,
+            existing.languageId,
+            normalizeScope(existing.accessScope),
+            existing.scopeTargetId,
+          ))
+        if (!canApprove) {
           return forbiddenResponse(
-            'Hanya pemilik bahasa atau Super Admin yang dapat menyetujui atau menolak permintaan akses ini.',
+            'Anda belum memiliki izin untuk menyetujui atau menolak permintaan akses pada cakupan ini.',
           )
         }
       } else if (existing.collaboratorUserId !== auth.user.id) {
@@ -566,12 +686,22 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ ok: true, data: updated })
     }
 
-    // Owner or Super Admin updating scope / edit permissions
-    if (!(await canManageCollaborators(auth.user, existing.languageId))) {
-      return forbiddenResponse('Hanya pemilik bahasa atau Super Admin yang dapat mengubah cakupan kolaborator.')
+    // Owner, Super Admin, Full 1 Bahasa collaborator, or Inviter updating scope within their allowed authority
+    const perm = await getLanguagePermissions(auth.user, existing.languageId)
+    const isOwnerOrSuperAdmin = perm.isSuperAdmin || perm.isOwner
+    const isSelf = existing.collaboratorUserId === auth.user.id
+    const canModifyExisting =
+      isOwnerOrSuperAdmin ||
+      (!isSelf &&
+        ((perm.canEditLanguage &&
+          (existing.invitedBy === auth.user.id || existing.accessScope !== 'full_language')) ||
+          existing.invitedBy === auth.user.id))
+
+    if (!canModifyExisting) {
+      return forbiddenResponse('Anda belum memiliki izin untuk mengubah cakupan kolaborator ini.')
     }
 
-    const nextScope = body.accessScope !== undefined ? normalizeScope(body.accessScope) : existing.accessScope
+    const nextScope = body.accessScope !== undefined ? normalizeScope(body.accessScope) : normalizeScope(existing.accessScope)
     const nextTargetId =
       nextScope === 'full_language'
         ? null
@@ -582,6 +712,12 @@ export async function PATCH(request: Request) {
       return NextResponse.json(
         { ok: false, message: 'Pilih Unit, Bagian, atau Pembahasan target untuk cakupan terbatas.' },
         { status: 400 },
+      )
+    }
+
+    if (!(await canInviteTarget(auth.user, existing.languageId, nextScope, nextTargetId))) {
+      return forbiddenResponse(
+        'Anda hanya dapat menetapkan cakupan yang berada di dalam batas akses Anda sendiri.',
       )
     }
 
@@ -622,8 +758,16 @@ export async function DELETE(request: Request) {
     }
 
     const isSelf = existing.collaboratorUserId === auth.user.id
-    const canManage = await canManageCollaborators(auth.user, existing.languageId)
-    if (!isSelf && !canManage) {
+    const perm = await getLanguagePermissions(auth.user, existing.languageId)
+    const isOwnerOrSuperAdmin = perm.isSuperAdmin || perm.isOwner
+    const canRevoke =
+      isSelf ||
+      isOwnerOrSuperAdmin ||
+      (perm.canEditLanguage &&
+        (existing.invitedBy === auth.user.id || existing.accessScope !== 'full_language')) ||
+      existing.invitedBy === auth.user.id
+
+    if (!canRevoke) {
       return forbiddenResponse('Anda belum memiliki izin untuk mencabut akses kolaborator ini.')
     }
 

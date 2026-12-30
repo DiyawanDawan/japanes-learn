@@ -15,6 +15,9 @@ dist-ssr
 .next/
 tsconfig.tsbuildinfo
 
+# Reference PDF books (large local source files, do not commit/deploy)
+public/*.pdf
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
