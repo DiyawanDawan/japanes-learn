@@ -28,6 +28,7 @@ export interface TappableHintTextProps {
   materials?: TopicMaterialConfig[]
   spoilerGuard?: boolean
   disabled?: boolean
+  allowWholePhraseMatch?: boolean
   showReadingAbove?: boolean
   isJapanese?: boolean
   align?: 'left' | 'center'
@@ -42,7 +43,7 @@ export interface TappableHintTextProps {
 
 const POPOVER_MAX_WIDTH = 220
 const VIEWPORT_MARGIN = 12
-const POPOVER_OFFSET = 10
+const POPOVER_OFFSET = 4
 
 export default function TappableHintText({
   text,
@@ -53,6 +54,7 @@ export default function TappableHintText({
   materials,
   spoilerGuard = false,
   disabled = false,
+  allowWholePhraseMatch = false,
   showReadingAbove = false,
   isJapanese = false,
   align = 'left',
@@ -83,8 +85,19 @@ export default function TappableHintText({
         materials,
         spoilerGuard,
         disabled,
+        allowWholePhraseMatch,
       }),
-    [text, promptSide, explicitHints, words, chars, materials, spoilerGuard, disabled],
+    [
+      text,
+      promptSide,
+      explicitHints,
+      words,
+      chars,
+      materials,
+      spoilerGuard,
+      disabled,
+      allowWholePhraseMatch,
+    ],
   )
 
   const activeToken =

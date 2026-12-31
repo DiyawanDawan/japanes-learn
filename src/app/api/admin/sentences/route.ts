@@ -19,6 +19,7 @@ export async function GET(request: Request) {
     const levelsParam = searchParams.get('levels')?.trim() || ''
     const maxLevelParam = searchParams.get('maxLevel')?.trim() || ''
     const script = searchParams.get('script')?.trim().toLowerCase() || ''
+    const hintsFilter = searchParams.get('hints')?.trim().toLowerCase() || ''
     const levelNum = levelParam ? Number(levelParam) : 0
     const levelsList = levelsParam
       ? levelsParam
@@ -51,6 +52,11 @@ export async function GET(request: Request) {
       languageId: language.id,
       ...levelFilter,
       ...(isJapaneseScript(script) ? { script } : {}),
+      ...(hintsFilter === 'filled'
+        ? { wordHints: { not: Prisma.DbNull } }
+        : hintsFilter === 'empty'
+          ? { wordHints: { equals: Prisma.DbNull } }
+          : {}),
       ...(q
         ? {
             OR: [

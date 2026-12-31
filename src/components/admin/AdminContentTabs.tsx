@@ -2758,6 +2758,7 @@ export function SentencesTab({
   const [q, setQ] = useState('')
   const [levelFilter, setLevelFilter] = useState('')
   const [scriptFilter, setScriptFilter] = useState('')
+  const [hintFilter, setHintFilter] = useState('')
   const [langLevels, setLangLevels] = useState<LanguageLevelOption[]>([])
   const [levelsLoaded, setLevelsLoaded] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -2788,6 +2789,7 @@ export function SentencesTab({
     if (q.trim()) params.set('q', q.trim())
     if (levelFilter) params.set('level', levelFilter)
     if (scriptFilter) params.set('script', scriptFilter)
+    if (hintFilter) params.set('hints', hintFilter)
     const [res, lvRes] = await Promise.all([
       fetch(`/api/admin/sentences?${params.toString()}`),
       fetch(`/api/admin/language-levels?lang=${encodeURIComponent(selectedLang)}`).then((r) => r.json()).catch(() => null),
@@ -2804,7 +2806,7 @@ export function SentencesTab({
       setTotalPages(json.totalPages ?? 1)
     } else onNotify(json.message || 'Gagal memuat kalimat.', true)
     setLoading(false)
-  }, [page, limit, q, levelFilter, scriptFilter, onNotify, selectedLang])
+  }, [page, limit, q, levelFilter, scriptFilter, hintFilter, onNotify, selectedLang])
 
   useEffect(() => {
     load()
@@ -2924,6 +2926,18 @@ export function SentencesTab({
               {lv.code}
             </option>
           ))}
+        </select>
+        <select
+          value={hintFilter}
+          onChange={(e) => {
+            setHintFilter(e.target.value)
+            setPage(1)
+          }}
+          className="rounded-xl border border-[#e7cdd2] bg-white px-3 py-2 text-sm text-[#2b171b]"
+        >
+          <option value="">Semua Hint</option>
+          <option value="filled">Sudah ada Hint</option>
+          <option value="empty">Belum ada Hint</option>
         </select>
         {Boolean(langPermissions?.canEditLanguage) ? (
           <button
@@ -3149,6 +3163,7 @@ export function SentencesTab({
               {selectedLang === 'ja' && <th className="px-4 py-3">Kanji</th>}
               <th className="px-4 py-3">{selectedLang === 'ja' ? 'Romaji' : 'Fonetik / IPA'}</th>
               <th className="px-4 py-3">Arti</th>
+              <th className="px-4 py-3">Hint</th>
               {selectedLang === 'ja' && <th className="px-4 py-3">Aksara</th>}
               <th className="px-4 py-3 text-right">Aksi</th>
             </tr>
@@ -3156,25 +3171,26 @@ export function SentencesTab({
           <tbody className="divide-y divide-[#f5e6e9]">
             {loading ? (
               <tr>
-                <td colSpan={selectedLang === 'ja' ? 7 : 5} className="px-4 py-4">
+                <td colSpan={selectedLang === 'ja' ? 8 : 6} className="px-4 py-4">
                   <JapanLoading message="Memuat kalimat baca..." />
                 </td>
               </tr>
             ) : rows.length === 0 ? (
               <tr>
-                <td colSpan={selectedLang === 'ja' ? 7 : 5} className="px-4 py-10 text-center space-y-2">
+                <td colSpan={selectedLang === 'ja' ? 8 : 6} className="px-4 py-10 text-center space-y-2">
                   <p className="text-xs font-semibold text-[#6f4e56]">
-                    {q.trim() || levelFilter || scriptFilter
+                    {q.trim() || levelFilter || scriptFilter || hintFilter
                       ? 'Tidak ada kalimat yang cocok dengan filter.'
                       : 'Belum ada kalimat baca untuk bahasa ini.'}
                   </p>
-                  {(q.trim() || levelFilter || scriptFilter) && (
+                  {(q.trim() || levelFilter || scriptFilter || hintFilter) && (
                     <button
                       type="button"
                       onClick={() => {
                         setQ('')
                         setLevelFilter('')
                         setScriptFilter('')
+                        setHintFilter('')
                         setPage(1)
                       }}
                       className={btnSoft}
@@ -3210,6 +3226,55 @@ export function SentencesTab({
                     {selectedLang === 'ja' ? r.romaji : r.phonetic || '—'}
                   </td>
                   <td className="px-4 py-2.5">{r.meaningId}</td>
+                  <td className="px-4 py-2.5 whitespace-nowrap">
+                    {(() => {
+                      const hintCount = Array.isArray(r.wordHints) ? r.wordHints.length : 0
+                      const canEdit = Boolean(langPermissions?.canEditLanguage)
+                      const openRowEdit = () => {
+                        setEditingId(r.id)
+                        setForm({
+                          sentence: r.sentence,
+                          kanjiSentence: r.kanjiSentence || '',
+                          furigana: r.furigana || '',
+                          wordHints: Array.isArray(r.wordHints) ? r.wordHints : [],
+                          romaji: r.romaji,
+                          phonetic: r.phonetic || '',
+                          meaningId: r.meaningId,
+                          script: r.script || 'hiragana',
+                          level: r.level,
+                          order: r.order,
+                        })
+                        setModalOpen(true)
+                      }
+                      const badgeCls =
+                        hintCount > 0
+                          ? 'bg-[#005e5a]/10 text-[#005e5a] hover:bg-[#005e5a]/20'
+                          : 'bg-amber-50 text-amber-800 border border-amber-200/80 hover:bg-amber-100'
+                      if (!canEdit) {
+                        return (
+                          <span
+                            className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums ${badgeCls}`}
+                          >
+                            {hintCount > 0 ? `${hintCount} token` : 'Belum'}
+                          </span>
+                        )
+                      }
+                      return (
+                        <button
+                          type="button"
+                          onClick={openRowEdit}
+                          title={
+                            hintCount > 0
+                              ? 'Klik untuk mengedit petunjuk arti per kata'
+                              : 'Klik untuk menambahkan petunjuk arti per kata'
+                          }
+                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums transition cursor-pointer ${badgeCls}`}
+                        >
+                          {hintCount > 0 ? `${hintCount} token` : 'Belum'}
+                        </button>
+                      )
+                    })()}
+                  </td>
                   {selectedLang === 'ja' && (
                     <td className="px-4 py-2.5">
                       <ScriptBadge script={r.script} />

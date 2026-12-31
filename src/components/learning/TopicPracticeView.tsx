@@ -550,6 +550,36 @@ export default function TopicPracticeView({
         : hintMaterials,
     [hintMaterials, currentStep],
   )
+  const currentStepIsSingleWord = useMemo(() => {
+    if (!currentStep) return false
+    const mat = currentStep.material
+    if (mat.contentType === 'sentence' || mat.contentType === 'character') return false
+    if (mat.contentType === 'word') return true
+    const expr = (mat.audioText?.trim() || mat.expression.trim())
+    return Array.from(expr).length >= 2 && !/\s/.test(expr)
+  }, [currentStep])
+  const wordBankFallbackHints = useMemo(() => {
+    if (!currentStep) return undefined
+    if (currentStep.material.wordHints && currentStep.material.wordHints.length > 0) {
+      return currentStep.material.wordHints
+    }
+    const token =
+      currentStep.material.audioText?.trim() ||
+      currentStep.material.expression.trim()
+    const meaning = currentStep.material.meaning.trim()
+    if (!token || !meaning) return undefined
+    if (!currentStepIsSingleWord && /\s/.test(meaning)) return undefined
+    return [
+      {
+        token,
+        kanji: currentStep.material.kanjiForm,
+        furigana: currentStep.material.furigana,
+        romaji: currentStep.material.reading,
+        meaning,
+        note: currentStep.material.exampleNote,
+      },
+    ]
+  }, [currentStep])
 
   const resetStepUi = useCallback((step?: ExerciseStep) => {
     setChecked(false)
@@ -1298,13 +1328,10 @@ export default function TopicPracticeView({
                     <TappableHintText
                       text={currentStep.material.meaning}
                       promptSide="native"
-                      explicitHints={currentStep.material.wordHints}
+                      allowWholePhraseMatch={currentStepIsSingleWord}
+                      explicitHints={wordBankFallbackHints}
                       materials={siblingHintMaterials}
                       isJapanese={isJapanese}
-                      spoilerGuard={
-                        !checked &&
-                        !/\s/.test(currentStep.material.meaning.trim())
-                      }
                       align="center"
                       size="md"
                       resetKey={`wb-i2t-${stepIndex}`}
@@ -1333,13 +1360,25 @@ export default function TopicPracticeView({
           {/* 5. Fill Blank */}
           {currentStep.kind === 'fill_blank' && (
             <div className="space-y-4">
-              <div className="text-center space-y-1">
+              <div className="text-center space-y-1.5">
                 <h2 className="text-sm sm:text-base font-extrabold text-[#2b171b]">
                   Lengkapi bagian yang kosong
                 </h2>
-                <p className="text-xs text-[#6f4e56]">
-                  Arti: <strong>{currentStep.material.meaning}</strong>
-                </p>
+                <div className="inline-flex items-center gap-1.5 text-xs text-[#6f4e56]">
+                  <span>Arti:</span>
+                  <TappableHintText
+                    text={currentStep.material.meaning}
+                    promptSide="native"
+                    allowWholePhraseMatch={currentStepIsSingleWord}
+                    explicitHints={wordBankFallbackHints}
+                    materials={siblingHintMaterials}
+                    isJapanese={isJapanese}
+                    align="center"
+                    size="sm"
+                    resetKey={`fb-m-${stepIndex}`}
+                    onSpeakToken={(tok) => speakJapanese(tok, 0.9)}
+                  />
+                </div>
               </div>
               <FillBlankBoard
                 prefix={currentStep.blankPrefix || ''}

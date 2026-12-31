@@ -587,6 +587,41 @@ export default function AdminTopicMaterialsPanel({
                         Nonaktif
                       </span>
                     )}
+                    {(() => {
+                      const hintCount = Array.isArray(row.wordHints) ? row.wordHints.length : 0
+                      const isSentenceLike =
+                        row.contentType === 'sentence' ||
+                        (row.contentType === 'auto' && /\s/.test(row.expression.trim()))
+                      if (hintCount === 0 && !isSentenceLike) return null
+                      const cls =
+                        hintCount > 0
+                          ? 'bg-[#005e5a]/10 text-[#005e5a] hover:bg-[#005e5a]/20'
+                          : 'bg-amber-50 text-amber-800 border border-amber-200/80 hover:bg-amber-100'
+                      const label =
+                        hintCount > 0 ? `Hint: ${hintCount} token` : 'Belum ada hint'
+                      if (!canEdit) {
+                        return (
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums ${cls}`}
+                          >
+                            {label}
+                          </span>
+                        )
+                      }
+                      return (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            openEdit(row)
+                          }}
+                          title="Klik untuk mengatur petunjuk arti per kata"
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums transition cursor-pointer ${cls}`}
+                        >
+                          {label}
+                        </button>
+                      )
+                    })()}
                   </div>
                   <p className="text-xs text-[#251818]/85">{row.meaning}</p>
                   {row.exampleNote && (

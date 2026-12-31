@@ -286,10 +286,16 @@ export default function WordHintsEditor({
             </p>
           ) : (
             <div className="space-y-2 max-h-64 overflow-y-auto pr-0.5">
-              {value.map((row, idx) => (
+              {value.map((row, idx) => {
+                const isMissingMeaning = !row.meaning.trim()
+                return (
                 <div
                   key={idx}
-                  className="grid grid-cols-12 gap-1.5 items-center rounded-xl bg-white border border-[#f0dce0] p-2"
+                  className={`grid grid-cols-12 gap-1.5 items-center rounded-xl border p-2 transition ${
+                    isMissingMeaning
+                      ? 'bg-amber-50/70 border-amber-300/80'
+                      : 'bg-white border-[#f0dce0]'
+                  }`}
                 >
                   <div className={isJapanese ? 'col-span-4 sm:col-span-2' : 'col-span-5 sm:col-span-3'}>
                     <label className="block text-[9px] font-bold uppercase tracking-wider text-[#9a737c] mb-0.5">
@@ -298,7 +304,7 @@ export default function WordHintsEditor({
                     <input
                       value={row.token}
                       onChange={(e) => updateRow(idx, { token: e.target.value })}
-                      placeholder={isJapanese ? 'いしゃ' : 'word'}
+                      placeholder={isJapanese ? 'kata' : 'word'}
                       className={`${fieldCls} ${isJapanese ? 'font-jp-sans' : ''}`}
                     />
                   </div>
@@ -310,7 +316,7 @@ export default function WordHintsEditor({
                       <input
                         value={row.kanji ?? ''}
                         onChange={(e) => updateRow(idx, { kanji: e.target.value })}
-                        placeholder="医者"
+                        placeholder="opsional"
                         className={`${fieldCls} font-jp-serif`}
                       />
                     </div>
@@ -322,19 +328,23 @@ export default function WordHintsEditor({
                     <input
                       value={row.romaji ?? ''}
                       onChange={(e) => updateRow(idx, { romaji: e.target.value })}
-                      placeholder={isJapanese ? 'i sha' : 'pelafalan'}
+                      placeholder={isJapanese ? 'romaji' : 'pelafalan'}
                       className={fieldCls}
                     />
                   </div>
                   <div className={isJapanese ? 'col-span-6 sm:col-span-3' : 'col-span-6 sm:col-span-3'}>
-                    <label className="block text-[9px] font-bold uppercase tracking-wider text-[#9a737c] mb-0.5">
-                      Arti Indonesia *
+                    <label
+                      className={`block text-[9px] font-bold uppercase tracking-wider mb-0.5 ${
+                        isMissingMeaning ? 'text-amber-800' : 'text-[#9a737c]'
+                      }`}
+                    >
+                      Arti Indonesia *{isMissingMeaning ? ' (kosong)' : ''}
                     </label>
                     <input
                       value={row.meaning}
                       onChange={(e) => updateRow(idx, { meaning: e.target.value })}
-                      placeholder="dokter"
-                      className={fieldCls}
+                      placeholder="isi arti..."
+                      className={`${fieldCls} ${isMissingMeaning ? 'bg-white ring-1 ring-amber-300' : ''}`}
                     />
                   </div>
                   <div className="col-span-4 sm:col-span-2">
@@ -344,7 +354,7 @@ export default function WordHintsEditor({
                     <input
                       value={row.note ?? ''}
                       onChange={(e) => updateRow(idx, { note: e.target.value })}
-                      placeholder="Kata benda"
+                      placeholder="jenis kata"
                       className={fieldCls}
                     />
                   </div>
@@ -359,7 +369,8 @@ export default function WordHintsEditor({
                     </button>
                   </div>
                 </div>
-              ))}
+                )
+              })}
             </div>
           )}
 

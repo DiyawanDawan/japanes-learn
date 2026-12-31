@@ -40,6 +40,12 @@ export interface ResolvePromptTokensInput {
   spoilerGuard?: boolean
   /** Completely disables interactivity (e.g. LevelExam). */
   disabled?: boolean
+  /**
+   * Allows whole-phrase native hint match ONLY when the material is a single
+   * vocabulary word whose Indonesian translation has multiple words
+   * (e.g. スマホ = "Ponsel Pintar"). Sentences always split per word.
+   */
+  allowWholePhraseMatch?: boolean
 }
 
 const LEADING_PUNCT_RE = /^[.,!?。？！、「」『』()（）[\]"']+/
@@ -177,8 +183,14 @@ export function resolvePromptTokens(
     }
 
     const nativeWords = new Map<string, HiraganaWordItem>()
+    const targetWordsByForm = new Map<string, HiraganaWordItem>()
     for (const w of words) {
-      if (!w.word?.trim() || !w.meaningId?.trim()) continue
+      const wt = w.word?.trim()
+      if (!wt) continue
+      if (!targetWordsByForm.has(wt.toLowerCase())) targetWordsByForm.set(wt.toLowerCase(), w)
+      const kj = w.kanji?.trim()
+      if (kj && !targetWordsByForm.has(kj.toLowerCase())) targetWordsByForm.set(kj.toLowerCase(), w)
+      if (!w.meaningId?.trim()) continue
       for (const k of meaningLookupKeys(w.meaningId)) {
         if (!nativeWords.has(k)) nativeWords.set(k, w)
       }
@@ -190,6 +202,37 @@ export function resolvePromptTokens(
       if (!expr || !m.meaning?.trim()) continue
       for (const k of meaningLookupKeys(m.meaning)) {
         if (!nativeMaterials.has(k)) nativeMaterials.set(k, m)
+      }
+    }
+
+    // Whole-word explicit hint match for single-word native prompts (e.g. "Buku")
+    // OR when the caller confirms the material is a single vocabulary word
+    // (e.g. スマホ = "Ponsel Pintar"). Sentences always split per word.
+    if (!input.spoilerGuard && (input.allowWholePhraseMatch || !/\s/.test(rawText))) {
+      const fullKey = rawText.toLowerCase()
+      const fullEx =
+        nativeExplicit.get(fullKey) ??
+        meaningLookupKeys(rawText)
+          .map((k) => nativeExplicit.get(k))
+          .find((h): h is WordHintEntry => Boolean(h))
+      if (fullEx) {
+        const dbMatch = targetWordsByForm.get(fullEx.token.trim().toLowerCase())
+        return [
+          {
+            leading: '',
+            display: rawText,
+            trailing: '',
+            isInteractive: true,
+            targetText: fullEx.token.trim(),
+            kanji: fullEx.kanji?.trim() || dbMatch?.kanji?.trim() || null,
+            furigana: fullEx.furigana?.trim() || dbMatch?.furigana?.trim() || null,
+            romaji: fullEx.romaji?.trim() || dbMatch?.romaji?.trim() || null,
+            meaning: fullEx.meaning.trim(),
+            note: fullEx.note?.trim() || dbMatch?.wordType?.trim() || null,
+            speakText: fullEx.token.trim(),
+            source: 'explicit',
+          },
+        ]
       }
     }
 
