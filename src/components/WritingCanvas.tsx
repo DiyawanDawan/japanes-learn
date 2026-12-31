@@ -21,6 +21,7 @@ import {
   resolveStrokeGuides,
 } from '../utils/handwriting'
 import { playFeedbackWithSpeech, speakJapanese } from '../utils/sound'
+import WordWritingWorksheet from './learning/WordWritingWorksheet'
 
 const INK_COLORS = [
   { name: 'Sumi (Hitam)', value: '#2b171b' },
@@ -62,6 +63,7 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
   const autoCheckTimerRef = useRef(null)
   const autoAdvanceTimerRef = useRef(null)
 
+  const [writingTab, setWritingTab] = useState<'char' | 'word'>('char')
   const [selectedIndex, setSelectedIndex] = useState(() => {
     if (!initialChar) return 0
     const idx = HIRAGANA_CHARS.findIndex((item) => item.char === initialChar)
@@ -456,6 +458,7 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
 
   return (
     <div className="page-container space-y-4 sm:space-y-6">
+      {/* Mode Switcher: Tulis 1 Huruf vs Latih Tulis Kata */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
@@ -467,43 +470,86 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
           <span className="hidden sm:inline">ke Dojo</span>
         </button>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div
+          className="inline-flex items-center p-1 rounded-2xl bg-[#ffe9e8] border border-[#dfbfbe] border-b-[3px]"
+          role="tablist"
+          aria-label="Mode latihan menulis"
+        >
           <button
             type="button"
-            onClick={() => setRememberMode((prev) => !prev)}
-            className={`inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer ${
-              rememberMode
-                ? 'bg-[#c83e37] text-white shadow-sm'
-                : 'bg-[#fffafb] text-[#9e2431] shadow-sm hover:bg-[#f5e2e6]'
+            role="tab"
+            aria-selected={writingTab === 'char'}
+            onClick={() => setWritingTab('char')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer ${
+              writingTab === 'char'
+                ? 'bg-[#7d061d] text-white shadow-xs'
+                : 'text-[#584141] hover:text-[#251818]'
             }`}
           >
-            <span>{rememberMode ? 'Mode: Mengingat' : 'Mode: Belajar'}</span>
+            Tulis Huruf
           </button>
-
           <button
             type="button"
-            onClick={() => setShowHint((prev) => !prev)}
-            className={`inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer ${
-              showHint
-                ? 'bg-[#c83e37] text-white shadow-sm'
-                : 'bg-[#fffafb] text-[#9e2431] shadow-sm hover:bg-[#f5e2e6]'
+            role="tab"
+            aria-selected={writingTab === 'word'}
+            onClick={() => setWritingTab('word')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer ${
+              writingTab === 'word'
+                ? 'bg-[#7d061d] text-white shadow-xs'
+                : 'text-[#584141] hover:text-[#251818]'
             }`}
           >
-            <Lightbulb className="w-4 h-4" />
-            <span>{showHint ? 'Tutup' : 'Petunjuk'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleRandomChar}
-            className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl bg-[#9e2431] hover:bg-[#821c27] text-xs sm:text-sm font-semibold text-white shadow-sm transition cursor-pointer"
-          >
-            <Shuffle className="w-4 h-4" />
-            <span>Acak</span>
-            <span className="hidden sm:inline">Huruf</span>
+            Tulis Kata
           </button>
         </div>
+
+        {writingTab === 'char' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setRememberMode((prev) => !prev)}
+              className={`inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer ${
+                rememberMode
+                  ? 'bg-[#c83e37] text-white shadow-sm'
+                  : 'bg-[#fffafb] text-[#9e2431] shadow-sm hover:bg-[#f5e2e6]'
+              }`}
+            >
+              <span>{rememberMode ? 'Mode: Mengingat' : 'Mode: Belajar'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowHint((prev) => !prev)}
+              className={`inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer ${
+                showHint
+                  ? 'bg-[#c83e37] text-white shadow-sm'
+                  : 'bg-[#fffafb] text-[#9e2431] shadow-sm hover:bg-[#f5e2e6]'
+              }`}
+            >
+              <Lightbulb className="w-4 h-4" />
+              <span>{showHint ? 'Tutup' : 'Petunjuk'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleRandomChar}
+              className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-xl bg-[#9e2431] hover:bg-[#821c27] text-xs sm:text-sm font-semibold text-white shadow-sm transition cursor-pointer"
+            >
+              <Shuffle className="w-4 h-4" />
+              <span>Acak</span>
+              <span className="hidden sm:inline">Huruf</span>
+            </button>
+          </div>
+        )}
       </div>
+
+      {writingTab === 'word' ? (
+        <WordWritingWorksheet
+          onBackHome={onBackHome}
+          onSwitchToCharMode={() => setWritingTab('char')}
+        />
+      ) : (
+        <>
 
       {/* Petunjuk / Hint Panel */}
       {showHint && (
@@ -878,6 +924,8 @@ function WritingCanvas({ initialChar = null, onBackHome }) {
           </div>
         </div>
       </div>
+        </>
+      )}
     </div>
   )
 }

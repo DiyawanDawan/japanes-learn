@@ -21,6 +21,8 @@ export interface HiraganaWordItem {
   wordType?: string | null
   meaningId: string
   category: string
+  script?: string
+  level?: number
 }
 
 export interface LevelConfigItem {

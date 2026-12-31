@@ -128,3 +128,33 @@
   from { opacity: 0; }
   to { opacity: 1; }
 }
+
+@keyframes soundWave {
+  0%, 100% {
+    transform: scaleY(0.45);
+  }
+  50% {
+    transform: scaleY(1.25);
+  }
+}
+
+.sound-wave-bar {
+  transform-origin: center;
+  transition: background-color 150ms ease, transform 150ms ease;
+}
+
+.is-playing .sound-wave-bar {
+  animation: soundWave 0.6s ease-in-out infinite;
+}
+
+.is-playing .sound-wave-bar:nth-child(2) {
+  animation-delay: 0.12s;
+}
+
+.is-playing .sound-wave-bar:nth-child(3) {
+  animation-delay: 0.24s;
+}
+
+.is-playing .sound-wave-bar:nth-child(4) {
+  animation-delay: 0.36s;
+}

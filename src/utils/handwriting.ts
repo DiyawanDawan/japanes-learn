@@ -1,3 +1,11 @@
+import {
+  DAKUTEN_CHARS,
+  HIRAGANA_CHARS,
+  HIRAGANA_WORDS,
+  KANJI_CHARS,
+  KATAKANA_CHARS,
+  ROMAJI_MAP,
+} from '../data/hiraganaData'
 import { HIRAGANA_STROKES } from '../data/hiraganaStrokes'
 
 export interface StrokePoint {
@@ -9,6 +17,161 @@ export interface StrokeData {
   color: string
   size: number
   points: StrokePoint[]
+}
+
+export interface WordCellEvaluation {
+  char: string
+  isCorrect: boolean
+  reason: string
+}
+
+export interface WordHandwritingEvaluation {
+  isCorrect: boolean
+  reason: string
+  cellResults: WordCellEvaluation[]
+}
+
+export interface WordScriptVariants {
+  kana: string
+  kanji: string | null
+  romaji: string
+}
+
+const PUNCTUATION_RE = /[\s。、.,!?？！「」『』()（）・…\-—~～\[\]\/]/g
+const KANJI_RE = /[\u4E00-\u9FFF々]/
+const KANA_ONLY_RE = /^[\u3040-\u309F\u30A0-\u30FFー]+$/
+
+/**
+ * Splits a Japanese word/phrase into individual drawable characters (up to maxChars).
+ */
+export function splitWordForWriting(text: string, maxChars = 8): string[] {
+  const cleaned = text.trim().replace(PUNCTUATION_RE, '')
+  return Array.from(cleaned).slice(0, maxChars)
+}
+
+/**
+ * Resolves the short romaji reading for a single character 100% from DB-loaded character tables
+ * (HIRAGANA_CHARS, DAKUTEN_CHARS, KATAKANA_CHARS, KANJI_CHARS, ROMAJI_MAP).
+ */
+export function resolveCharRomaji(char: string): string {
+  if (!char) return ''
+  const pools = [HIRAGANA_CHARS, DAKUTEN_CHARS, KATAKANA_CHARS, KANJI_CHARS]
+  for (const pool of pools) {
+    const found = pool.find((item) => item.char === char)
+    if (found?.romaji) return found.romaji
+  }
+  for (const [romajiKey, mappedChar] of Object.entries(ROMAJI_MAP)) {
+    if (mappedChar === char) {
+      return romajiKey === 'nn' ? 'n' : romajiKey
+    }
+  }
+  return ''
+}
+
+/**
+ * Converts a Kana string into romaji using DB-loaded character definitions.
+ */
+export function kanaToSimpleRomaji(kana: string): string {
+  const chars = Array.from(kana.trim())
+  let out = ''
+  for (let i = 0; i < chars.length; i += 1) {
+    const ch = chars[i]
+    const next = chars[i + 1]
+    if ((ch === 'っ' || ch === 'ッ') && next) {
+      const nextRom = resolveCharRomaji(next)
+      if (nextRom) {
+        out += nextRom[0]
+        continue
+      }
+    }
+    if (next) {
+      const pair = `${ch}${next}`
+      const pairRom = resolveCharRomaji(pair)
+      if (pairRom) {
+        out += pairRom
+        i += 1
+        continue
+      }
+    }
+    out += resolveCharRomaji(ch) || ch
+  }
+  return out
+}
+
+/**
+ * Resolves Kana vs Kanji variants and romaji 100% dynamically from:
+ * 1) the material's own expression/reading, and
+ * 2) DB-loaded HIRAGANA_WORDS & KANJI_CHARS (zero hardcoded kanji tables).
+ */
+export function resolveWordScriptVariants(
+  expression: string,
+  reading?: string | null,
+  explicitKanji?: string | null,
+): WordScriptVariants {
+  const cleanExpr = expression.trim()
+  const rawReading = (reading || '').trim()
+
+  const kanaPartMatch = rawReading.match(/[\u3040-\u309F\u30A0-\u30FFー]+/)
+  const romajiPartMatch = rawReading.match(/[A-Za-z][A-Za-z0-9\s\-āīūēō']*/)
+  const extractedKana = kanaPartMatch ? kanaPartMatch[0] : ''
+  const extractedRomaji = romajiPartMatch ? romajiPartMatch[0].trim() : ''
+
+  const exprHasKanji = KANJI_RE.test(cleanExpr)
+  let kana = cleanExpr
+  let kanji: string | null = explicitKanji?.trim() || null
+
+  if (exprHasKanji) {
+    kanji = cleanExpr
+    if (extractedKana) {
+      kana = extractedKana
+    } else if (extractedRomaji) {
+      // Look up matching kana word in DB by romaji
+      const normRom = extractedRomaji.toLowerCase()
+      const kanaMatch = HIRAGANA_WORDS.find(
+        (w) => !KANJI_RE.test(w.word) && w.romaji.toLowerCase().trim() === normRom,
+      )
+      if (kanaMatch) kana = kanaMatch.word
+    }
+  } else if (KANA_ONLY_RE.test(cleanExpr)) {
+    kana = cleanExpr
+  }
+
+  const romaji =
+    extractedRomaji ||
+    (KANA_ONLY_RE.test(kana) ? kanaToSimpleRomaji(kana) : '')
+
+  // Dynamically resolve Kanji counterpart from DB (HIRAGANA_WORDS or KANJI_CHARS) by romaji
+  if (!kanji && romaji) {
+    const normRom = romaji.toLowerCase().trim()
+    const kanjiWordMatch = HIRAGANA_WORDS.find(
+      (w) =>
+        KANJI_RE.test(w.word) &&
+        w.word !== kana &&
+        w.romaji.toLowerCase().trim() === normRom,
+    )
+    if (kanjiWordMatch) {
+      kanji = kanjiWordMatch.word
+    } else {
+      const kanjiCharMatch = KANJI_CHARS.find(
+        (c) =>
+          KANJI_RE.test(c.char) &&
+          c.romaji
+            .toLowerCase()
+            .split(/[,/\s・]+/)
+            .map((s) => s.trim())
+            .includes(normRom),
+      )
+      if (kanjiCharMatch) {
+        kanji = kanjiCharMatch.char
+      }
+    }
+  }
+
+  return {
+    kana,
+    kanji: kanji && kanji !== kana ? kanji : null,
+    romaji,
+  }
 }
 
 export function getGuideFontSize(text: string): number {
@@ -332,6 +495,56 @@ export function evaluateHandwriting(
 
   return {
     isCorrect: true,
-    reason: 'Tulisanmu sudah sesuai dengan bentuk huruf Hiragana!',
+    reason: 'Tulisanmu sudah sesuai dengan bentuk huruf!',
+  }
+}
+
+/**
+ * Evaluates a multi-character word by checking each character cell individually.
+ * Returns per-cell pass/fail breakdown so the UI can highlight only cells needing correction.
+ */
+export function evaluateWordHandwriting(
+  chars: string[],
+  cellStrokes: StrokeData[][],
+  canvasLogicalSize = 360,
+): WordHandwritingEvaluation {
+  if (chars.length === 0) {
+    return {
+      isCorrect: false,
+      reason: 'Tidak ada huruf target untuk diperiksa.',
+      cellResults: [],
+    }
+  }
+
+  const cellResults: WordCellEvaluation[] = chars.map((ch, idx) => {
+    const strokes = cellStrokes[idx] ?? []
+    const res = evaluateHandwriting(ch, strokes, canvasLogicalSize)
+    return {
+      char: ch,
+      isCorrect: res.isCorrect,
+      reason: res.reason,
+    }
+  })
+
+  const firstFailIdx = cellResults.findIndex((r) => !r.isCorrect)
+  if (firstFailIdx === -1) {
+    return {
+      isCorrect: true,
+      reason:
+        chars.length === 1
+          ? `Tulisan "${chars[0]}" sudah tepat!`
+          : `Mantap! Seluruh ${chars.length} huruf kata "${chars.join('')}" sudah tertulis dengan tepat!`,
+      cellResults,
+    }
+  }
+
+  const failed = cellResults[firstFailIdx]
+  return {
+    isCorrect: false,
+    reason:
+      chars.length === 1
+        ? failed.reason
+        : `Kotak ke-${firstFailIdx + 1} (${failed.char}): ${failed.reason}`,
+    cellResults,
   }
 }

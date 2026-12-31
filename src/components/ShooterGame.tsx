@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   ArrowLeft,
   ChevronDown,
   ChevronLeft,
@@ -10,7 +11,6 @@ import {
   Heart,
   Maximize2,
   Minimize2,
-  Plane,
   Play,
   Plus,
   RotateCcw,
@@ -38,18 +38,42 @@ const SPEED_MODES = [
   { id: 'fast', label: 'Cepat', baseSpeed: 0.3, maxBonus: 0.22 },
 ]
 
-const STARS = [
-  { top: '8%', left: '12%', size: 'w-1 h-1' },
-  { top: '16%', left: '46%', size: 'w-1.5 h-1.5' },
-  { top: '12%', left: '78%', size: 'w-1 h-1' },
-  { top: '30%', left: '26%', size: 'w-1 h-1' },
-  { top: '40%', left: '68%', size: 'w-1.5 h-1.5' },
-  { top: '56%', left: '15%', size: 'w-1.5 h-1.5' },
-  { top: '64%', left: '84%', size: 'w-1 h-1' },
-  { top: '26%', left: '90%', size: 'w-1 h-1' },
-  { top: '48%', left: '42%', size: 'w-1 h-1' },
-  { top: '72%', left: '58%', size: 'w-1 h-1' },
-]
+function FighterJet3DSvg({ className = '' }: { className?: string }) {
+  return (
+    <svg
+      width="116"
+      height="66"
+      viewBox="0 0 108 62"
+      fill="none"
+      aria-hidden="true"
+      className={className}
+    >
+      {/* Under-wing Shadow & Depth */}
+      <path d="M54 12L102 44L82 48L54 34L26 48L6 44L54 12Z" fill="rgba(32, 26, 26, 0.25)" />
+      {/* Main Swept Wings */}
+      <path d="M54 8L100 39L80 42L54 28L28 42L8 39L54 8Z" fill="#fffafb" />
+      {/* Wing Teal Markings */}
+      <path d="M54 13L88 36L74 38L54 26L34 38L20 36L54 13Z" fill="#004441" />
+      {/* Wingtip Crimson Accents */}
+      <path d="M12 37L24 39L20 41L8 39L12 37Z" fill="#9e2431" />
+      <path d="M96 37L84 39L88 41L100 39L96 37Z" fill="#9e2431" />
+      {/* Central 3D Fuselage Spine */}
+      <path d="M54 2L63 32L59 48H49L45 32L54 2Z" fill="#fffafb" />
+      <path d="M54 2L59 32L56 48H52L49 32L54 2Z" fill="#f9eaed" />
+      {/* Cockpit Canopy */}
+      <ellipse cx="54" cy="18" rx="4" ry="8" fill="#005e5a" />
+      <ellipse cx="53" cy="16" rx="1.6" ry="4.5" fill="rgba(255, 250, 251, 0.78)" />
+      {/* Twin Angled Tail Stabilizers */}
+      <path d="M46 34L35 50L48 46L46 34Z" fill="#9e2431" />
+      <path d="M62 34L73 50L60 46L62 34Z" fill="#9e2431" />
+      {/* Twin Glowing Afterburner Cones */}
+      <ellipse cx="50" cy="52" rx="3" ry="6" fill="#9e2431" />
+      <ellipse cx="50" cy="50" rx="1.6" ry="3.5" fill="#ffb3b7" />
+      <ellipse cx="58" cy="52" rx="3" ry="6" fill="#9e2431" />
+      <ellipse cx="58" cy="50" rx="1.6" ry="3.5" fill="#ffb3b7" />
+    </svg>
+  )
+}
 
 function getPool(filterId) {
   if (filterId === 'Semua') return HIRAGANA_CHARS
@@ -93,7 +117,8 @@ function ShooterGame({
   const [gameState, setGameState] = useState('ready') // 'ready' | 'playing' | 'gameover'
   const [enemies, setEnemies] = useState([])
   const [missiles, setMissiles] = useState([])
-  const [jetPos, setJetPos] = useState({ x: 50, y: 84 })
+  const [jetPos, setJetPos] = useState({ x: 50, y: 82 })
+  const [jetBank, setJetBank] = useState(0)
   const [score, setScore] = useState(0)
   const [hits, setHits] = useState(0)
   const [misses, setMisses] = useState(0)
@@ -119,8 +144,21 @@ function ShooterGame({
   const comboRef = useRef(0)
   const hitsRef = useRef(0)
   const lastHitAtRef = useRef(0)
-  const jetPosRef = useRef({ x: 50, y: 84 })
+  const jetPosRef = useRef({ x: 50, y: 82 })
+  const jetBankTimeoutRef = useRef<number | null>(null)
   const keysPressedRef = useRef({ left: false, right: false, up: false, down: false })
+
+  const applyJetBank = useCallback((deg: number) => {
+    setJetBank(deg)
+    if (jetBankTimeoutRef.current !== null) {
+      window.clearTimeout(jetBankTimeoutRef.current)
+    }
+    if (deg !== 0) {
+      jetBankTimeoutRef.current = window.setTimeout(() => {
+        setJetBank(0)
+      }, 220)
+    }
+  }, [])
 
   const pool = useMemo(() => getPool(groupFilter), [groupFilter])
   const activeSpeed = useMemo(
@@ -304,16 +342,17 @@ function ShooterGame({
       // 1. Smooth 2D keyboard steering for the jet (left, right, up, down)
       const k = keysPressedRef.current
       if (k.left || k.right || k.up || k.down) {
-        const nextX = Math.max(
-          8,
-          Math.min(92, jetPosRef.current.x + (k.right ? 2.4 : 0) - (k.left ? 2.4 : 0)),
-        )
+        const dx = (k.right ? 2.4 : 0) - (k.left ? 2.4 : 0)
+        const nextX = Math.max(8, Math.min(92, jetPosRef.current.x + dx))
         const nextY = Math.max(
-          16,
-          Math.min(90, jetPosRef.current.y + (k.down ? 2.2 : 0) - (k.up ? 2.2 : 0)),
+          24,
+          Math.min(88, jetPosRef.current.y + (k.down ? 2.2 : 0) - (k.up ? 2.2 : 0)),
         )
         jetPosRef.current = { x: nextX, y: nextY }
         setJetPos(jetPosRef.current)
+        if (dx !== 0) {
+          applyJetBank(dx < 0 ? -12 : 12)
+        }
       }
 
       // 2. Move attacking enemy squadron downward with sine-wave weave
@@ -554,7 +593,15 @@ function ShooterGame({
     }, 45)
 
     return () => window.clearInterval(tick)
-  }, [gameState, onAddScore, onClearMistake, onCompleteSection, onRecordMistake, registerWrongShot, spawnEnemy])
+  }, [applyJetBank, gameState, onAddScore, onClearMistake, onCompleteSection, onRecordMistake, registerWrongShot, spawnEnemy])
+
+  useEffect(() => {
+    return () => {
+      if (jetBankTimeoutRef.current !== null) {
+        window.clearTimeout(jetBankTimeoutRef.current)
+      }
+    }
+  }, [])
 
   // Keyboard controls: arrows steer, Space/Enter fires active weapon.
   useEffect(() => {
@@ -611,7 +658,11 @@ function ShooterGame({
     const pctX = ((clientX - rect.left) / rect.width) * 100
     const pctY = ((clientY - rect.top) / rect.height) * 100
     const clampedX = Math.max(8, Math.min(92, pctX))
-    const clampedY = Math.max(16, Math.min(90, pctY))
+    const clampedY = Math.max(24, Math.min(88, pctY))
+    const dx = clampedX - jetPosRef.current.x
+    if (Math.abs(dx) > 0.6) {
+      applyJetBank(dx < 0 ? -12 : 12)
+    }
     jetPosRef.current = { x: clampedX, y: clampedY }
     setJetPos(jetPosRef.current)
   }
@@ -651,11 +702,46 @@ function ShooterGame({
     }
   }
 
+  const positionLabel = jetPos.x < 38 ? 'Kiri' : jetPos.x > 62 ? 'Kanan' : 'Tengah'
+
+  const steerJetLane = (dir: 'left' | 'center' | 'right') => {
+    const targetX = dir === 'left' ? 24 : dir === 'right' ? 76 : 50
+    applyJetBank(dir === 'left' ? -12 : dir === 'right' ? 12 : 0)
+    jetPosRef.current = { ...jetPosRef.current, x: targetX }
+    setJetPos(jetPosRef.current)
+  }
+
   return (
     <div
       ref={rootRef}
       className="flex h-dvh min-h-0 w-full max-w-none flex-col gap-3 overflow-hidden bg-washi p-2 sm:gap-4 sm:p-5"
     >
+      <style>{`
+        .sky-chase-corridor {
+          perspective: 240px;
+          perspective-origin: 50% 0%;
+        }
+        .cloud-deck-3d {
+          transform: rotateX(74deg);
+          transform-origin: 50% 0%;
+        }
+        .meteor-3d-sphere {
+          background: radial-gradient(circle at 32% 28%, #FDA8A8 0%, #9E2431 48%, #7D061D 100%);
+        }
+        .meteor-3d-far {
+          background: radial-gradient(circle at 32% 28%, #FFB5B5 0%, #9E2431 60%, #7D061D 100%);
+        }
+        .laser-3d-beam {
+          clip-path: polygon(46% 0%, 54% 0%, 100% 100%, 0% 100%);
+        }
+        @keyframes cloudDeckGlide {
+          0% { transform: translateY(-18%); }
+          100% { transform: translateY(18%); }
+        }
+        .animate-cloud-deck {
+          animation: cloudDeckGlide 5.5s linear infinite;
+        }
+      `}</style>
       {/* Top Controls */}
       <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
         <button
@@ -782,90 +868,265 @@ function ShooterGame({
             onPointerMove={handleArenaPointerMove}
             onPointerUp={handleArenaPointerUp}
             onPointerLeave={handleArenaPointerUp}
-            className="relative min-h-[240px] w-full flex-1 overflow-hidden rounded-3xl bg-[#4a1219] shadow-[inset_0_4px_28px_rgba(0,0,0,0.45)] select-none touch-none cursor-crosshair"
+            className="relative min-h-[280px] w-full flex-1 overflow-hidden rounded-3xl bg-gradient-to-b from-[#004441] via-[#005e5a]/80 to-[#fffafb] shadow-[inset_0_4px_28px_rgba(0,68,65,0.28)] select-none touch-none cursor-crosshair"
           >
-          {/* Starfield */}
-          {STARS.map((star, idx) => (
-            <div
-              key={idx}
-              aria-hidden="true"
-              style={{ top: star.top, left: star.left }}
-              className={`absolute rounded-full bg-white/40 pointer-events-none ${star.size}`}
-            />
-          ))}
+          {/* Upper Sky Dome + Distant Horizon Sun Glow + Fluffy Multi-Puff Clouds */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-x-0 top-0 h-[44%] bg-gradient-to-b from-[#004441] via-[#005e5a]/85 to-[#fffafb] pointer-events-none"
+          >
+            {/* Soft Distant Horizon Haze */}
+            <div className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[#fffafb] via-[#fffafb]/75 to-transparent" />
+            {/* Distant Circular Sun Glow at Vanishing Point */}
+            <div className="absolute left-1/2 -translate-x-1/2 -bottom-12 w-40 h-40 rounded-full bg-[#ffdadb]/30" />
+            <div className="absolute left-1/2 -translate-x-1/2 -bottom-8 w-24 h-24 rounded-full bg-[#fffafb]/75" />
 
-          {/* Live Laser Aim Line from Jet */}
+            {/* Fluffy Multi-Puff Sky Cloud Left */}
+            <svg
+              className="absolute left-3 sm:left-8 top-10 w-32 sm:w-40 h-16 text-[#fffafb] opacity-35"
+              viewBox="0 0 160 72"
+              fill="currentColor"
+            >
+              <circle cx="52" cy="40" r="18" />
+              <circle cx="82" cy="30" r="24" />
+              <circle cx="114" cy="38" r="18" />
+              <rect x="24" y="42" width="112" height="18" rx="9" />
+            </svg>
+
+            {/* Fluffy Multi-Puff Sky Cloud Right */}
+            <svg
+              className="absolute right-3 sm:right-8 top-12 w-36 sm:w-44 h-16 text-[#fffafb] opacity-35"
+              viewBox="0 0 180 72"
+              fill="currentColor"
+            >
+              <circle cx="46" cy="42" r="17" />
+              <circle cx="76" cy="32" r="23" />
+              <circle cx="108" cy="28" r="21" />
+              <circle cx="136" cy="41" r="16" />
+              <rect x="26" y="40" width="128" height="18" rx="9" />
+            </svg>
+
+            {/* Distant Horizon Fluffy Cloud Bank Left & Right */}
+            <svg
+              className="absolute left-[4%] sm:left-[12%] -bottom-1 w-40 sm:w-48 h-14 text-[#fffafb] opacity-90"
+              viewBox="0 0 180 60"
+              fill="currentColor"
+            >
+              <circle cx="38" cy="40" r="16" />
+              <circle cx="68" cy="30" r="22" />
+              <circle cx="102" cy="28" r="24" />
+              <circle cx="136" cy="38" r="18" />
+              <rect x="20" y="38" width="140" height="22" rx="11" />
+            </svg>
+            <svg
+              className="absolute right-[4%] sm:right-[12%] -bottom-1 w-40 sm:w-48 h-14 text-[#fffafb] opacity-90"
+              viewBox="0 0 180 60"
+              fill="currentColor"
+            >
+              <circle cx="42" cy="38" r="18" />
+              <circle cx="76" cy="28" r="24" />
+              <circle cx="110" cy="30" r="22" />
+              <circle cx="142" cy="40" r="16" />
+              <rect x="20" y="38" width="140" height="22" rx="11" />
+            </svg>
+          </div>
+
+          {/* Lower 3D Cloud Sea & Radial Flight Speed Lines */}
+          <div
+            aria-hidden="true"
+            className="sky-chase-corridor absolute inset-x-0 top-[42%] bottom-0 overflow-hidden pointer-events-none"
+          >
+            <div className="cloud-deck-3d mx-auto w-[92%] max-w-[680px] h-[640px] relative bg-gradient-to-b from-[#fffafb] via-[#004441]/15 to-[#004441]/30">
+              {/* Subtle Perspective Flight Guides */}
+              <div className="absolute inset-y-0 left-[18%] w-px bg-[#004441]/20" />
+              <div className="absolute inset-y-0 left-1/2 w-px bg-[#fffafb]/75" />
+              <div className="absolute inset-y-0 left-[82%] w-px bg-[#004441]/20" />
+
+              {/* Animated Receding Fluffy Cumulus Cloud Banks on the 3D Deck */}
+              <div className="absolute inset-0 animate-cloud-deck">
+                <svg
+                  className="absolute left-[2%] top-[12%] w-36 h-16 text-[#fffafb] opacity-90"
+                  viewBox="0 0 140 60"
+                  fill="currentColor"
+                >
+                  <circle cx="34" cy="38" r="16" />
+                  <circle cx="64" cy="28" r="22" />
+                  <circle cx="96" cy="34" r="18" />
+                  <rect x="16" y="36" width="104" height="20" rx="10" />
+                </svg>
+                <svg
+                  className="absolute right-[2%] top-[18%] w-36 h-16 text-[#fffafb] opacity-90"
+                  viewBox="0 0 140 60"
+                  fill="currentColor"
+                >
+                  <circle cx="44" cy="34" r="18" />
+                  <circle cx="76" cy="28" r="22" />
+                  <circle cx="106" cy="38" r="16" />
+                  <rect x="20" y="36" width="104" height="20" rx="10" />
+                </svg>
+                <svg
+                  className="absolute left-[4%] top-[48%] w-44 h-20 text-[#fffafb] opacity-95"
+                  viewBox="0 0 160 64"
+                  fill="currentColor"
+                >
+                  <circle cx="36" cy="40" r="18" />
+                  <circle cx="72" cy="28" r="24" />
+                  <circle cx="112" cy="34" r="20" />
+                  <rect x="14" y="38" width="124" height="22" rx="11" />
+                </svg>
+                <svg
+                  className="absolute right-[4%] top-[54%] w-44 h-20 text-[#fffafb] opacity-95"
+                  viewBox="0 0 160 64"
+                  fill="currentColor"
+                >
+                  <circle cx="48" cy="34" r="20" />
+                  <circle cx="88" cy="28" r="24" />
+                  <circle cx="124" cy="40" r="18" />
+                  <rect x="22" y="38" width="124" height="22" rx="11" />
+                </svg>
+              </div>
+            </div>
+
+            {/* Foreground Fluffy Passing Clouds at Bottom Corners */}
+            <svg
+              className="absolute -left-8 bottom-8 w-44 h-20 text-[#fffafb] opacity-90"
+              viewBox="0 0 180 72"
+              fill="currentColor"
+            >
+              <circle cx="42" cy="44" r="20" />
+              <circle cx="78" cy="32" r="26" />
+              <circle cx="118" cy="38" r="22" />
+              <circle cx="148" cy="48" r="16" />
+              <rect x="14" y="44" width="152" height="26" rx="13" />
+            </svg>
+            <svg
+              className="absolute -right-8 bottom-8 w-44 h-20 text-[#fffafb] opacity-90"
+              viewBox="0 0 180 72"
+              fill="currentColor"
+            >
+              <circle cx="32" cy="48" r="16" />
+              <circle cx="62" cy="38" r="22" />
+              <circle cx="102" cy="32" r="26" />
+              <circle cx="138" cy="44" r="20" />
+              <rect x="14" y="44" width="152" height="26" rx="13" />
+            </svg>
+          </div>
+
+          {/* Transparent Floating In-Arena Top HUD Overlay */}
+          {gameState === 'playing' && (
+            <div className="absolute inset-x-0 top-3 z-20 flex flex-col items-center gap-2 px-3 pointer-events-none">
+              <div className="flex w-full items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#004441]/75 border border-[#fffafb]/25 px-3 py-1 text-[11px] font-bold text-[#fffafb] shadow-sm backdrop-blur-sm">
+                  Bos Meteor • Sektor {wave}
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fffafb]/90 border border-[#fffafb]/60 px-3 py-1 text-[11px] font-bold text-[#9e2431] shadow-sm backdrop-blur-sm">
+                  <Crosshair className="w-3.5 h-3.5 text-[#9e2431]" />
+                  <span>
+                    {activeWeapon
+                      ? `Mimis: ${activeWeapon.toUpperCase()}`
+                      : selectedEnemy
+                        ? `Target: ${selectedEnemy.char}`
+                        : 'Siap Tembak'}
+                  </span>
+                </span>
+              </div>
+
+              {statusMessage && (
+                <div
+                  className={`inline-flex max-w-full items-center gap-1.5 rounded-full px-3.5 py-1 text-[11px] sm:text-xs font-bold shadow-md ${
+                    statusMessage.isError
+                      ? 'bg-[#ba1a1a] text-white'
+                      : 'bg-[#004441]/90 text-[#fffafb]'
+                  }`}
+                >
+                  {statusMessage.isError && <AlertTriangle className="w-3.5 h-3.5 shrink-0" />}
+                  <span className="truncate">{statusMessage.text}</span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Live Laser Aim Guide from Jet */}
           {gameState === 'playing' && (
             <div
               aria-hidden="true"
               style={{ left: `${jetPos.x}%`, bottom: `${100 - jetPos.y}%` }}
-              className="absolute top-0 w-0.5 -translate-x-1/2 bg-[#c83e37]/35 pointer-events-none"
+              className="absolute top-0 w-px -translate-x-1/2 bg-gradient-to-t from-[#9e2431]/40 via-[#ffb3b7]/30 to-transparent pointer-events-none"
             />
           )}
 
           {/* Ready State */}
           {gameState === 'ready' && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center text-white space-y-4 z-10">
-              <div className="w-16 h-16 rounded-2xl bg-[#c83e37] flex items-center justify-center shadow-lg">
-                <Plane className="w-8 h-8 -rotate-45" />
+            <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center text-white z-20">
+              <div className="max-w-sm rounded-3xl bg-[#003331]/80 backdrop-blur-md border border-white/20 px-6 py-6 shadow-2xl space-y-4">
+                <div className="mx-auto flex items-center justify-center">
+                  <FighterJet3DSvg className="w-24 h-14 drop-shadow-lg" />
+                </div>
+                <div className="space-y-1.5">
+                  <span className="inline-block rounded-full bg-[#fffafb]/15 px-3 py-0.5 text-[11px] font-bold tracking-wide text-[#ffdadb]">
+                    Arena 3D Sky-Chase
+                  </span>
+                  <h3 className="text-xl font-bold text-[#fffafb]">Bos Meteor Galaxy!</h3>
+                  <p className="text-xs sm:text-sm text-[#e0f2f1] leading-relaxed">
+                    Hindari tabrakan dengan meteor huruf, lalu klik tombol huruf latin di Kokpit atau tekan Spasi / TEMBAK untuk menghancurkan target yang sesuai.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={startGame}
+                  className="inline-flex items-center gap-2 px-7 py-3 rounded-full bg-[#9e2431] hover:bg-[#7d061d] text-white font-semibold text-sm shadow-lg transition cursor-pointer"
+                >
+                  <Play className="w-4 h-4" />
+                  <span>Mulai Terbang</span>
+                </button>
               </div>
-              <div className="space-y-1.5 max-w-sm">
-                <h3 className="text-xl font-bold">Pertahankan Galaksi Hiragana!</h3>
-                <p className="text-xs sm:text-sm text-[#f9d7de] leading-relaxed">
-                  Hindari tabrakan dengan pesawat musuh, lalu klik tombol huruf latin di Kokpit atau tekan Spasi / TEMBAK untuk menghancurkan huruf yang sesuai. Jika terlalu lambat, musuh akan datang semakin banyak!
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={startGame}
-                className="inline-flex items-center gap-2 px-7 py-3 rounded-xl bg-[#c83e37] hover:bg-[#b0342e] text-white font-semibold text-sm shadow-lg transition cursor-pointer"
-              >
-                <Play className="w-4 h-4" />
-                <span>Mulai Terbang</span>
-              </button>
             </div>
           )}
 
           {/* Game Over State */}
           {gameState === 'gameover' && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center text-white space-y-4 bg-[#330b10]/92 z-10">
-              <div className="w-16 h-16 rounded-2xl bg-[#c83e37] flex items-center justify-center shadow-lg">
-                <ShieldAlert className="w-8 h-8" />
-              </div>
-              <div className="space-y-1">
-                <h3 className="text-2xl font-bold">Misi Selesai!</h3>
-                <p className="text-sm text-[#f9d7de]">
-                  Skor: <strong className="text-white">{score}</strong> • Wave:{' '}
-                  <strong className="text-white">{wave}</strong> • Meleset:{' '}
-                  <strong className="text-white">{misses}</strong> • Pesawat Hancur:{' '}
-                  <strong className="text-[#e79ca8]">{hits}</strong>
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-3 justify-center">
-                <button
-                  type="button"
-                  onClick={startGame}
-                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#c83e37] hover:bg-[#b0342e] text-white font-semibold text-sm shadow-md transition cursor-pointer"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  <span>Main Lagi</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onBackHome}
-                  className="px-6 py-2.5 rounded-xl bg-[#fffafb] hover:bg-[#f9eaed] text-[#9e2431] font-semibold text-sm transition cursor-pointer"
-                >
-                  Kembali ke Dojo
-                </button>
+            <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center text-white bg-[#002927]/80 backdrop-blur-md z-20">
+              <div className="max-w-sm rounded-3xl bg-[#201a1a]/90 border border-white/15 px-6 py-6 shadow-2xl space-y-4">
+                <div className="mx-auto w-14 h-14 rounded-2xl bg-[#9e2431] flex items-center justify-center shadow-lg">
+                  <ShieldAlert className="w-7 h-7" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="text-2xl font-bold">Misi Selesai!</h3>
+                  <p className="text-sm text-[#f9d7de]">
+                    Skor: <strong className="text-white">{score}</strong> • Sektor:{' '}
+                    <strong className="text-white">{wave}</strong> • Meleset:{' '}
+                    <strong className="text-white">{misses}</strong> • Hancur:{' '}
+                    <strong className="text-[#ffb3b7]">{hits}</strong>
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2.5 justify-center">
+                  <button
+                    type="button"
+                    onClick={startGame}
+                    className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-[#9e2431] hover:bg-[#7d061d] text-white font-semibold text-sm shadow-md transition cursor-pointer"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>Main Lagi</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onBackHome}
+                    className="px-6 py-2.5 rounded-full bg-[#fffafb] hover:bg-[#f9eaed] text-[#9e2431] font-semibold text-sm transition cursor-pointer"
+                  >
+                    Kembali ke Dojo
+                  </button>
+                </div>
               </div>
             </div>
           )}
 
-          {/* Attacking Hiragana Enemy Squadron */}
+          {/* 3D Depth-Scaled Meteor Spheres Streaming From Distant Horizon */}
           {gameState === 'playing' &&
             enemies.map((e) => {
               const isSelected = selectedTargetId === e.id
-              const isDanger = e.y > 62
+              const isFar = e.y < 38
+              const depthProgress = Math.max(0, Math.min(1, (e.y - 6) / 80))
+              const depthScale = 0.72 + depthProgress * 0.44
               return (
                 <button
                   key={e.id}
@@ -874,23 +1135,41 @@ function ShooterGame({
                     ev.stopPropagation()
                     setSelectedTargetId(e.id)
                   }}
-                  style={{ left: `${e.x}%`, top: `${e.y}%` }}
-                  className={`absolute -translate-x-1/2 -translate-y-1/2 w-14 h-14 sm:w-16 sm:h-16 rounded-2xl shadow-[0_10px_28px_rgba(0,0,0,0.45)] flex flex-col items-center justify-center gap-1 cursor-crosshair transition-transform ${isSelected
-                      ? 'bg-[#fffafb] text-[#c83e37] ring-4 ring-[#c83e37]/80 scale-110'
-                      : isDanger
-                        ? 'bg-[#ffe5e5] text-[#c83e37] ring-2 ring-[#c83e37]/60'
-                        : 'bg-[#fffafb] hover:bg-[#f9eaed] text-[#9e2431]'
-                    }`}
+                  style={{
+                    left: `${e.x}%`,
+                    top: `${e.y}%`,
+                    transform: `translate(-50%, -50%) scale(${isSelected ? depthScale * 1.08 : depthScale})`,
+                  }}
+                  className="absolute z-10 flex flex-col items-center gap-1 cursor-crosshair transition-transform duration-100"
                 >
-                  <span className="font-jp-serif text-2xl sm:text-3xl font-bold leading-none">
-                    {e.char}
+                  <span
+                    className={`w-14 h-14 sm:w-16 sm:h-16 rounded-full text-[#fffafb] flex items-center justify-center shadow-[0_10px_24px_rgba(125,6,29,0.42)] ${
+                      isFar ? 'meteor-3d-far' : 'meteor-3d-sphere'
+                    } ${
+                      isSelected
+                        ? 'ring-4 ring-[#ffb3b7] shadow-[0_0_24px_rgba(255,179,183,0.9)]'
+                        : 'ring-2 ring-[#fffafb]/65'
+                    }`}
+                  >
+                    <span className="font-jp-serif text-2xl sm:text-3xl font-bold leading-none drop-shadow-sm">
+                      {e.char}
+                    </span>
                   </span>
-                  <span className="flex items-center gap-0.5" aria-label={`Nyawa musuh ${e.hp} dari ${e.maxHp}`}>
+                  <span
+                    className="flex items-center gap-0.5"
+                    aria-label={`Nyawa meteor ${e.hp} dari ${e.maxHp}`}
+                  >
                     {Array.from({ length: e.maxHp }).map((_, idx) => (
                       <span
                         key={idx}
-                        className={`h-1.5 w-2.5 rounded-full ${
-                          idx < e.hp ? 'bg-[#c83e37]' : 'bg-[#efd5db]'
+                        className={`h-1 w-3 rounded-full ${
+                          idx < e.hp
+                            ? isFar
+                              ? 'bg-[#fffafb]'
+                              : 'bg-[#004441]'
+                            : isFar
+                              ? 'bg-[#fffafb]/35'
+                              : 'bg-[#004441]/25'
                         }`}
                       />
                     ))}
@@ -905,23 +1184,23 @@ function ShooterGame({
               <div
                 key={p.id}
                 style={{ left: `${p.x}%`, top: `${p.y}%` }}
-                className="absolute -translate-x-1/2 -translate-y-1/2 w-10 h-10 rounded-2xl bg-[#fffafb] text-[#c83e37] shadow-[0_0_18px_rgba(255,250,251,0.75)] ring-2 ring-[#c83e37]/50 flex items-center justify-center pointer-events-none animate-pulse"
+                className="absolute z-10 -translate-x-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-[#fffafb] text-[#004441] shadow-[0_6px_18px_rgba(0,68,65,0.35)] ring-2 ring-[#004441]/50 flex items-center justify-center pointer-events-none animate-pulse"
               >
                 <Plus className="w-6 h-6 stroke-[3]" />
               </div>
             ))}
 
-          {/* Flying Upward Missiles */}
+          {/* Flying Upward 3D Plasma Bolts */}
           {missiles.map((m) => (
             <div
               key={m.id}
               style={{ left: `${m.x}%`, top: `${m.y}%` }}
-              className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center pointer-events-none"
+              className="absolute z-10 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center pointer-events-none"
             >
-              <span className="px-2.5 py-0.5 rounded-full bg-[#52b788] text-[#330b10] text-[11px] font-extrabold shadow-[0_0_12px_rgba(82,183,136,0.85)]">
+              <span className="px-2.5 py-0.5 rounded-full bg-[#004441] text-[#fffafb] border border-[#fffafb]/60 text-[11px] font-extrabold shadow-[0_0_12px_rgba(0,68,65,0.65)]">
                 {m.romaji}
               </span>
-              <span className="w-1 h-4 rounded-full bg-[#52b788]/80" />
+              <span className="laser-3d-beam w-2.5 h-6 bg-gradient-to-t from-[#9e2431] via-[#ffb3b7] to-transparent" />
             </div>
           ))}
 
@@ -930,54 +1209,112 @@ function ShooterGame({
             <div
               key={b.id}
               style={{ left: `${b.x}%`, top: `${b.y}%` }}
-              className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center pointer-events-none animate-pop-shrink-fade"
+              className="absolute z-20 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center pointer-events-none animate-pop-shrink-fade"
             >
-              <span className="font-jp-serif text-3xl font-black text-[#fffafb]">
+              <span className="font-jp-serif text-3xl font-black text-[#9e2431] drop-shadow-[0_2px_6px_rgba(255,250,251,0.95)]">
                 {b.char}
               </span>
-              <span className="px-2 py-0.5 rounded-full bg-[#b83b4a] text-white text-xs font-bold">
+              <span className="px-2.5 py-0.5 rounded-full bg-[#004441] text-white text-xs font-bold shadow">
                 {b.romaji}
               </span>
             </div>
           ))}
 
-          {/* Free-Gliding 2D Galaxy Jet Fighter */}
+          {/* 3D Rear-Chase Swept-Wing Fighter Jet Flying Into the Sky */}
           {gameState === 'playing' && (
             <div
               style={{ left: `${jetPos.x}%`, top: `${jetPos.y}%` }}
-              className={`absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1 pointer-events-none transition-opacity ${
+              className={`absolute z-10 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center pointer-events-none transition-opacity ${
                 isJetHurt ? 'opacity-50 animate-pulse' : 'opacity-100'
               }`}
             >
-              <div className="w-11 h-11 rounded-2xl bg-[#c83e37] text-white flex items-center justify-center shadow-[0_0_22px_rgba(200,62,55,0.75)]">
-                <Plane className="w-6 h-6 -rotate-45" />
-              </div>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#9e2431] text-white text-[10px] font-bold shadow">
-                <Crosshair className="w-2.5 h-2.5 text-[#e79ca8]" />
-                <span>
-                  {activeWeapon
-                    ? `MIMIS: ${activeWeapon.toUpperCase()}`
-                    : selectedEnemy
-                      ? `TARGET: ${selectedEnemy.char}`
-                      : 'SIAP TEMBAK'}
-                </span>
-              </span>
-              <span
-                aria-label={`Nyawa pesawat ${playerHp} dari ${MAX_PLAYER_HP}`}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#330b10]/85 shadow"
+              {/* Converging 3D Laser Beam Toward Horizon */}
+              <div className="laser-3d-beam w-3.5 h-14 bg-gradient-to-t from-[#9e2431] via-[#ffb3b7] to-transparent -mb-2" />
+
+              {/* Bankable 3D Chase-Cam Swept-Wing Fighter Jet */}
+              <div
+                style={{
+                  transform: `perspective(300px) rotateX(14deg) rotateZ(${jetBank}deg)`,
+                }}
+                className="flex flex-col items-center transition-transform duration-150"
               >
-                {Array.from({ length: MAX_PLAYER_HP }).map((_, idx) => (
-                  <Heart
-                    key={idx}
-                    className={`w-3 h-3 ${
-                      idx < playerHp
-                        ? 'fill-[#ff6b6b] text-[#ff6b6b]'
-                        : 'text-white/25'
-                    }`}
-                  />
-                ))}
-              </span>
+                <FighterJet3DSvg className="w-24 sm:w-28 h-auto drop-shadow-lg" />
+                {/* Soft Shadow on Cloud Deck Below */}
+                <div className="w-16 h-2 rounded-full bg-[#004441]/25 -mt-1 mb-1" />
+              </div>
+
+              {/* Compact Ship Status Pills ([Combo] [♥ Lives]) */}
+              <div className="inline-flex items-center gap-1.5">
+                <span className="px-2 py-0.5 rounded-full bg-[#004441] text-[#fffafb] text-[11px] font-bold tabular-nums leading-none shadow-sm">
+                  {combo}
+                </span>
+                <span
+                  aria-label={`Nyawa pesawat ${playerHp} dari ${MAX_PLAYER_HP}`}
+                  className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-[#ba1a1a] text-white text-[11px] font-bold tabular-nums leading-none shadow-sm"
+                >
+                  <Heart className="w-2.5 h-2.5 fill-white text-white" />
+                  <span>{playerHp}</span>
+                </span>
+              </div>
             </div>
+          )}
+
+          {/* On-Screen Floating Stitch Joystick & Circular TEMBAK Button when Cockpit is Hidden */}
+          {gameState === 'playing' && !showCockpit && (
+            <>
+              <div
+                className="absolute bottom-3 left-3 z-20 flex flex-col items-center gap-1"
+                onPointerDown={(ev) => ev.stopPropagation()}
+              >
+                <div
+                  className="relative w-20 h-20 rounded-full bg-[#201a1a]/85 border-2 border-[#857374]/50 shadow-md flex items-center justify-center"
+                  role="group"
+                  aria-label="Joystick Pesawat"
+                >
+                  <button
+                    type="button"
+                    onClick={() => steerJetLane('left')}
+                    aria-label="Geser pesawat ke kiri"
+                    className="absolute inset-y-0 left-0 w-7 rounded-l-full cursor-pointer"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => steerJetLane('right')}
+                    aria-label="Geser pesawat ke kanan"
+                    className="absolute inset-y-0 right-0 w-7 rounded-r-full cursor-pointer"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => steerJetLane('center')}
+                    aria-label="Pusatkan pesawat"
+                    className="w-10 h-10 rounded-full bg-[#9e2431] text-white border-2 border-[#ffb3b7]/60 shadow-md flex items-center justify-center active:scale-95 transition-transform cursor-pointer"
+                  >
+                    <span className="w-3.5 h-3.5 rounded-full bg-white/85" aria-hidden="true" />
+                  </button>
+                </div>
+                <span className="rounded-full bg-[#fffafb]/85 px-2 py-0.5 text-[11px] font-bold text-[#524344] tabular-nums shadow-sm">
+                  Posisi: {positionLabel}
+                </span>
+              </div>
+
+              <div
+                className="absolute bottom-3 right-3 z-20 flex flex-col items-center gap-1"
+                onPointerDown={(ev) => ev.stopPropagation()}
+              >
+                <button
+                  type="button"
+                  onClick={() => fireAtTarget()}
+                  aria-label="Tembak laser"
+                  className="w-20 h-20 rounded-full bg-[#9e2431] hover:bg-[#7d061d] text-white border-4 border-[#c83e37] shadow-lg flex flex-col items-center justify-center gap-0.5 active:scale-95 transition-transform cursor-pointer"
+                >
+                  <Crosshair className="w-5 h-5" />
+                  <span className="text-[11px] font-extrabold tracking-wide">TEMBAK</span>
+                </button>
+                <span className="rounded-full bg-[#fffafb]/85 px-2 py-0.5 text-[11px] font-bold text-[#524344] shadow-sm">
+                  Auto + Manual
+                </span>
+              </div>
+            </>
           )}
           </div>
 
@@ -1103,6 +1440,7 @@ function ShooterGame({
                 <button
                   type="button"
                   onClick={() => {
+                    applyJetBank(-12)
                     jetPosRef.current = {
                       ...jetPosRef.current,
                       x: Math.max(8, jetPosRef.current.x - 10),
@@ -1118,7 +1456,7 @@ function ShooterGame({
                 <button
                   type="button"
                   onClick={() => fireAtTarget()}
-                  className="py-3 rounded-xl bg-[#c83e37] hover:bg-[#b0342e] text-white font-bold text-xs inline-flex items-center justify-center gap-1 shadow-md transition cursor-pointer"
+                  className="py-3 rounded-xl bg-[#9e2431] hover:bg-[#7d061d] text-white font-bold text-xs inline-flex items-center justify-center gap-1 shadow-md transition cursor-pointer"
                 >
                   <Crosshair className="w-4 h-4" />
                   <span>TEMBAK</span>
@@ -1127,6 +1465,7 @@ function ShooterGame({
                 <button
                   type="button"
                   onClick={() => {
+                    applyJetBank(12)
                     jetPosRef.current = {
                       ...jetPosRef.current,
                       x: Math.min(92, jetPosRef.current.x + 10),
@@ -1157,8 +1496,8 @@ function ShooterGame({
                 <div />
               </div>
 
-              <div className="rounded-2xl bg-[#4a1219] px-4 py-3 text-center text-white shadow-md">
-                <p className="text-[10px] font-semibold uppercase tracking-widest text-[#e79ca8]">
+              <div className="rounded-2xl bg-[#004441] px-4 py-3 text-center text-white shadow-md">
+                <p className="text-[10px] font-semibold uppercase tracking-widest text-[#b2dfdb]">
                   Weapon Aktif
                 </p>
                 <p className="mt-0.5 text-3xl font-black uppercase tracking-wider text-white">

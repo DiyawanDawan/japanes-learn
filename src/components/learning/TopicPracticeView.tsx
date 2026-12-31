@@ -14,7 +14,12 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { parseExerciseToken } from '@/lib/exerciseTypes'
-import { evaluateHandwriting, type StrokeData } from '@/utils/handwriting'
+import {
+  evaluateWordHandwriting,
+  splitWordForWriting,
+  type StrokeData,
+  type WordCellEvaluation,
+} from '@/utils/handwriting'
 import { convertRomajiLive, getWebImeSuggestions } from '@/utils/japaneseIme'
 import { enqueueOfflineMutation } from '@/utils/offlineQueue'
 import type {
@@ -43,6 +48,7 @@ type ExerciseKind =
   | 'fill_blank'
   | 'type_answer'
   | 'writing_canvas'
+  | 'writing_word'
   | 'listening'
   | 'match_pairs'
 
@@ -105,6 +111,7 @@ function buildSteps(
   const hasFillBlank = activeModes.has('fill_blank')
   const hasTypeAnswer = activeModes.has('type_answer')
   const hasWritingCanvas = activeModes.has('writing_canvas')
+  const hasWritingWord = activeModes.has('writing_word')
   const hasListening = activeModes.has('listening') || isReviewQuiz
   let hasMatchPairs = activeModes.has('match_pairs') || isReviewQuiz
 
@@ -114,6 +121,7 @@ function buildSteps(
     hasFillBlank ||
     hasTypeAnswer ||
     hasWritingCanvas ||
+    hasWritingWord ||
     hasListening ||
     hasMatchPairs
 
@@ -266,24 +274,38 @@ function buildSteps(
     }
   }
 
-  // 8. Writing canvas (draw character / short word)
+  // 8. Writing canvas (Kanvas Menulis — characters or short targets)
   if (hasWritingCanvas) {
-    for (const mat of sampleMaterials.slice(0, 5)) {
-      const compact = mat.expression.trim().replace(/\s+/g, '')
-      const chars = Array.from(compact)
+    const canvasMaterials = hasWritingWord
+      ? sampleMaterials.filter((m) => splitWordForWriting(m.expression, 8).length <= 1)
+      : sampleMaterials
+    for (const mat of canvasMaterials.slice(0, 5)) {
+      const chars = splitWordForWriting(mat.expression, 8)
       if (chars.length === 0) continue
-      const drawTarget =
-        chars.length <= 4
-          ? compact
-          : Array.from(tokenizeExpressionForWordBank(mat.expression)[0] || compact)
-              .slice(0, 4)
-              .join('')
-      if (!drawTarget) continue
+      const drawTarget = chars.join('')
       steps.push({
         kind: 'writing_canvas',
         material: mat,
         drawTarget,
         customLabel: customLabels.get('writing_canvas'),
+      })
+    }
+  }
+
+  // 9. Word writing worksheet (Tulis Kata — multi-character word grid up to 8 chars)
+  if (hasWritingWord) {
+    const multiChar = sampleMaterials.filter(
+      (m) => splitWordForWriting(m.expression, 8).length >= 2,
+    )
+    const wordPool = multiChar.length > 0 ? multiChar : sampleMaterials
+    for (const mat of wordPool.slice(0, 5)) {
+      const chars = splitWordForWriting(mat.expression, 8)
+      if (chars.length === 0) continue
+      steps.push({
+        kind: 'writing_word',
+        material: mat,
+        drawTarget: chars.join(''),
+        customLabel: customLabels.get('writing_word'),
       })
     }
   }
@@ -374,7 +396,9 @@ export default function TopicPracticeView({
   const [selectedOption, setSelectedOption] = useState<string | null>(null)
   const [pickedBankIndexes, setPickedBankIndexes] = useState<number[]>([])
   const [typedAnswer, setTypedAnswer] = useState('')
-  const [canvasStrokes, setCanvasStrokes] = useState<StrokeData[]>([])
+  const [canvasCellStrokes, setCanvasCellStrokes] = useState<StrokeData[][]>([])
+  const [writingActiveChars, setWritingActiveChars] = useState<string[]>([])
+  const [writingCellResults, setWritingCellResults] = useState<WordCellEvaluation[] | null>(null)
   const [kanaImeEnabled, setKanaImeEnabled] = useState(true)
   const isJapanese = !languageCode || languageCode.toLowerCase().startsWith('ja')
 
@@ -397,7 +421,13 @@ export default function TopicPracticeView({
     setSelectedOption(null)
     setPickedBankIndexes([])
     setTypedAnswer('')
-    setCanvasStrokes([])
+    setCanvasCellStrokes([])
+    setWritingActiveChars(
+      step?.kind === 'writing_canvas' || step?.kind === 'writing_word'
+        ? splitWordForWriting(step.drawTarget || step.material.expression, 8)
+        : [],
+    )
+    setWritingCellResults(null)
     setPairLeftId(null)
     setPairRightId(null)
     setMatchedPairIds(new Set())
@@ -525,12 +555,22 @@ export default function TopicPracticeView({
       detail = currentStep.material.reading
         ? `Jawaban: ${currentStep.material.expression} (${currentStep.material.reading}) • ${currentStep.material.meaning}`
         : `Jawaban: ${currentStep.material.expression} • ${currentStep.material.meaning}`
-    } else if (currentStep.kind === 'writing_canvas') {
-      if (canvasStrokes.length === 0) return
-      const target = currentStep.drawTarget || currentStep.material.expression.trim()
-      const evalRes = evaluateHandwriting(target, canvasStrokes, 360)
+    } else if (
+      currentStep.kind === 'writing_canvas' ||
+      currentStep.kind === 'writing_word'
+    ) {
+      const targetChars =
+        writingActiveChars.length > 0
+          ? writingActiveChars
+          : splitWordForWriting(
+              currentStep.drawTarget || currentStep.material.expression,
+              8,
+            )
+      if (!canvasCellStrokes.some((cell) => cell.length > 0)) return
+      const evalRes = evaluateWordHandwriting(targetChars, canvasCellStrokes, 360)
       isCorrect = evalRes.isCorrect
       detail = evalRes.reason
+      setWritingCellResults(evalRes.cellResults)
     } else if (currentStep.kind === 'match_pairs') {
       isCorrect = matchedPairIds.size >= (currentStep.pairMaterials?.length || 0)
       detail = pairMistakes === 0 ? 'Semua pasangan cocok tanpa salah!' : 'Semua pasangan berhasil dicocokkan!'
@@ -626,7 +666,8 @@ export default function TopicPracticeView({
       case 'type_answer':
         return typedAnswer.trim().length > 0
       case 'writing_canvas':
-        return canvasStrokes.length > 0
+      case 'writing_word':
+        return canvasCellStrokes.some((cell) => cell.length > 0)
       case 'match_pairs':
         return false // Auto-checks when all matched
       default:
@@ -816,7 +857,9 @@ export default function TopicPracticeView({
                             ? 'Ketik Jawaban'
                             : currentStep.kind === 'writing_canvas'
                               ? 'Kanvas Menulis'
-                              : 'Cocokkan Pasangan')}
+                              : currentStep.kind === 'writing_word'
+                                ? 'Tulis Kata'
+                                : 'Cocokkan Pasangan')}
             </span>
 
             {currentStep.isRetry && (
@@ -1134,21 +1177,20 @@ export default function TopicPracticeView({
             </div>
           )}
 
-          {/* 7. Writing Canvas */}
-          {currentStep.kind === 'writing_canvas' && (
+          {/* 7. Writing Canvas & Word Writing (Tulis Kata) */}
+          {(currentStep.kind === 'writing_canvas' ||
+            currentStep.kind === 'writing_word') && (
             <TopicWritingBoard
               targetText={currentStep.drawTarget || currentStep.material.expression.trim()}
               reading={currentStep.material.reading}
               meaning={currentStep.material.meaning}
-              strokes={canvasStrokes}
+              metaLabel={section.title}
+              cellStrokes={canvasCellStrokes}
+              cellResults={writingCellResults}
               disabled={checked}
-              onStrokesChange={setCanvasStrokes}
-              onSpeak={() =>
-                speakJapanese(
-                  currentStep.drawTarget || currentStep.material.expression,
-                  0.9,
-                )
-              }
+              onCellStrokesChange={setCanvasCellStrokes}
+              onActiveCharsChange={(chars) => setWritingActiveChars(chars)}
+              onSpeak={(text) => speakJapanese(text, 0.9)}
             />
           )}
 

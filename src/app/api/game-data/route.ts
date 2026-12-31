@@ -238,6 +238,7 @@ export async function GET(request: Request) {
       meaningId: w.meaningId,
       category: w.category,
       script: w.script || 'hiragana',
+      level: w.level ?? 1,
     }))
 
     const level1Stages = stages.map((s) => ({
