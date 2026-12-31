@@ -8,10 +8,13 @@ import {
   Download,
   ExternalLink,
   Heart,
+  Image as ImageIcon,
   LogOut,
+  QrCode,
   RefreshCw,
   Smartphone,
   Trash2,
+  Upload,
   X,
 } from 'lucide-react'
 import Link from 'next/link'
@@ -123,6 +126,7 @@ function DonationTab({ onNotify }: { onNotify: (msg: string, isError?: boolean) 
     recipient: '',
     channel: '',
     supportUrl: '',
+    qrImageUrl: null,
     message: '',
     isActive: true,
     appDownloadUrl: DEFAULT_APK_URL,
@@ -132,7 +136,9 @@ function DonationTab({ onNotify }: { onNotify: (msg: string, isError?: boolean) 
   })
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
+  const [uploadingQr, setUploadingQr] = useState(false)
   const [loadError, setLoadError] = useState('')
+  const qrFileInputRef = useRef<HTMLInputElement | null>(null)
 
   const loadDonation = useCallback(async () => {
     setLoading(true)
@@ -150,6 +156,7 @@ function DonationTab({ onNotify }: { onNotify: (msg: string, isError?: boolean) 
           recipient: json.data.recipient ?? '',
           channel: json.data.channel ?? '',
           supportUrl: json.data.supportUrl ?? '',
+          qrImageUrl: json.data.qrImageUrl ?? null,
           message: json.data.message ?? '',
           isActive: Boolean(json.data.isActive),
           appDownloadUrl: json.data.appDownloadUrl ?? DEFAULT_APK_URL,
@@ -171,6 +178,62 @@ function DonationTab({ onNotify }: { onNotify: (msg: string, isError?: boolean) 
   useEffect(() => {
     loadDonation()
   }, [loadDonation])
+
+  const handleQrFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    if (!/^image\/(png|jpeg|jpg|webp)$/i.test(file.type)) {
+      onNotify('Format gambar QR harus PNG, JPG, atau WebP.', true)
+      return
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      onNotify('Ukuran file maksimal 5 MB.', true)
+      return
+    }
+    setUploadingQr(true)
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onerror = () => reject(new Error('Gagal membaca file gambar.'))
+        reader.onload = () => {
+          const raw = String(reader.result || '')
+          const img = new window.Image()
+          img.onerror = () => reject(new Error('Gambar tidak valid.'))
+          img.onload = () => {
+            const maxDim = 640
+            const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1))
+            const w = Math.max(1, Math.round(img.width * scale))
+            const h = Math.max(1, Math.round(img.height * scale))
+            const canvas = document.createElement('canvas')
+            canvas.width = w
+            canvas.height = h
+            const ctx = canvas.getContext('2d')
+            if (!ctx) {
+              resolve(raw)
+              return
+            }
+            ctx.fillStyle = '#ffffff'
+            ctx.fillRect(0, 0, w, h)
+            ctx.drawImage(img, 0, 0, w, h)
+            let out = canvas.toDataURL('image/png')
+            if (out.length > 750_000) {
+              out = canvas.toDataURL('image/jpeg', 0.88)
+            }
+            resolve(out)
+          }
+          img.src = raw
+        }
+        reader.readAsDataURL(file)
+      })
+      setForm((prev) => ({ ...prev, qrImageUrl: dataUrl }))
+      onNotify('Gambar QR siap disimpan. Klik "Simpan Pengaturan Donasi & Aplikasi" untuk menerapkan.')
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Gagal memproses gambar QR.', true)
+    } finally {
+      setUploadingQr(false)
+    }
+  }
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -260,6 +323,88 @@ function DonationTab({ onNotify }: { onNotify: (msg: string, isError?: boolean) 
               className="mt-1 w-full rounded-xl border border-[#e7cdd2] px-3 py-2 text-sm"
             />
           </div>
+
+          {/* Pengaturan Gambar QR Donasi (Web & Mobile) */}
+          <div className="rounded-2xl border border-[#f0dce0] bg-[#fffafb] p-3.5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <QrCode className="h-4 w-4 text-[#7d061d]" />
+                <div>
+                  <p className="text-xs font-bold text-[#2b171b]">
+                    Gambar QR Donasi (Web &amp; Mobile)
+                  </p>
+                  <p className="text-[11px] text-[#6f4e56]">
+                    Upload gambar QRIS / Saweria atau tempel URL gambar. Jika kosong, pakai QR otomatis.
+                  </p>
+                </div>
+              </div>
+              {form.qrImageUrl && (
+                <button
+                  type="button"
+                  onClick={() => setForm((prev) => ({ ...prev, qrImageUrl: null }))}
+                  className="inline-flex items-center gap-1 rounded-lg bg-red-50 px-2.5 py-1 text-[11px] font-bold text-red-700 hover:bg-red-100 cursor-pointer shrink-0"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  Reset
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-center gap-3">
+              <div className="h-28 w-28 shrink-0 rounded-xl border border-[#e7cdd2] bg-white p-1.5 flex items-center justify-center overflow-hidden">
+                {form.qrImageUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={form.qrImageUrl}
+                    alt="Pratinjau QR Donasi"
+                    className="h-full w-full object-contain rounded-lg"
+                  />
+                ) : (
+                  <div className="text-center text-[#8c7170] space-y-1 px-1">
+                    <ImageIcon className="h-6 w-6 mx-auto opacity-60" />
+                    <p className="text-[10px] leading-tight">QR Default</p>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex-1 w-full space-y-2">
+                <input
+                  ref={qrFileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={handleQrFileChange}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  disabled={uploadingQr}
+                  onClick={() => qrFileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#7d061d] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#9e2431] disabled:opacity-50 cursor-pointer"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  {uploadingQr ? 'Memproses...' : 'Upload Gambar QR'}
+                </button>
+                <input
+                  type="text"
+                  placeholder="Atau tempel URL gambar QR (https://...)"
+                  value={form.qrImageUrl?.startsWith('data:image/') ? '' : (form.qrImageUrl ?? '')}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      qrImageUrl: e.target.value.trim() ? e.target.value.trim() : null,
+                    })
+                  }
+                  className="w-full rounded-xl border border-[#e7cdd2] bg-white px-3 py-1.5 text-xs"
+                />
+                {form.qrImageUrl?.startsWith('data:image/') && (
+                  <p className="text-[10px] font-semibold text-[#005e5a]">
+                    ✓ Gambar QR terunggah siap disimpan &amp; langsung sinkron ke Website &amp; Android.
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+
           <div>
             <label className="text-xs font-bold text-[#6f4e56]">Pesan Pendukung</label>
             <textarea

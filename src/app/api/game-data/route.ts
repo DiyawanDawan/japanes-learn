@@ -296,6 +296,7 @@ export async function GET(request: Request) {
           recipient: donationConfig.recipient,
           channel: donationConfig.channel,
           supportUrl: donationConfig.supportUrl,
+          qrImageUrl: donationConfig.qrImageUrl ?? null,
           message: donationConfig.message,
           isActive: donationConfig.isActive,
         }

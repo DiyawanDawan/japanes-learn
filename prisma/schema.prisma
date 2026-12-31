@@ -313,6 +313,7 @@ model DonationConfig {
   recipient         String
   channel           String
   supportUrl        String
+  qrImageUrl        String?  @map("qr_image_url")
   message           String?
   isActive          Boolean  @default(true)
   appDownloadUrl    String?  @map("app_download_url")

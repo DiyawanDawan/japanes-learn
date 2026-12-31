@@ -11,6 +11,7 @@ export interface PublicDonationInfo {
   recipient?: string | null
   channel?: string | null
   supportUrl?: string | null
+  qrImageUrl?: string | null
   message?: string | null
   isActive?: boolean
 }
@@ -34,9 +35,17 @@ function SupportDeveloperModal({
 }: SupportDeveloperModalProps) {
   const [viewMode, setViewMode] = useState<'qr' | 'link'>('qr')
   const [copied, setCopied] = useState(false)
+  const [customQrFailed, setCustomQrFailed] = useState(false)
 
   const levelCompleted = source === 'level-complete'
   const supportUrl = getSafeDonationUrl(donationInfo?.supportUrl)
+  const customQrUrl = (() => {
+    const raw = (donationInfo?.qrImageUrl || '').trim()
+    if (!raw || customQrFailed) return null
+    if (/^data:image\/(png|jpeg|jpg|webp);base64,/i.test(raw)) return raw
+    if (/^https?:\/\//i.test(raw) || (raw.startsWith('/') && !raw.startsWith('//'))) return raw
+    return null
+  })()
   const recipient = donationInfo?.recipient?.trim() || 'AwanNippon'
   const channel = donationInfo?.channel?.trim() || 'QRIS / Saweria Resmi'
   const description =
@@ -120,13 +129,23 @@ function SupportDeveloperModal({
           {viewMode === 'qr' ? (
             <div className="space-y-3">
               <div className="mx-auto inline-block rounded-2xl bg-white p-3 shadow-sm ring-1 ring-[#f0dce0]">
-                <Image
-                  src={qrImage}
-                  alt="QR Code Saweria untuk mendukung AwanNippon"
-                  className="mx-auto max-h-60 sm:max-h-64 w-auto rounded-xl object-contain"
-                  sizes="(max-width: 640px) 72vw, 260px"
-                  priority
-                />
+                {customQrUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={customQrUrl}
+                    alt={`QR Code untuk mendukung ${recipient}`}
+                    onError={() => setCustomQrFailed(true)}
+                    className="mx-auto max-h-60 sm:max-h-64 w-auto rounded-xl object-contain"
+                  />
+                ) : (
+                  <Image
+                    src={qrImage}
+                    alt={`QR Code Saweria untuk mendukung ${recipient}`}
+                    className="mx-auto max-h-60 sm:max-h-64 w-auto rounded-xl object-contain"
+                    sizes="(max-width: 640px) 72vw, 260px"
+                    priority
+                  />
+                )}
               </div>
               <p className="text-[11px] font-medium text-[#6f4e56]">
                 Arahkan kamera HP atau aplikasi e-wallet / mobile banking untuk memindai QR Code.

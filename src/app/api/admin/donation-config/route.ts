@@ -27,6 +27,10 @@ export async function PUT(request: Request) {
     const recipient = String(body.recipient || '').trim().slice(0, 100)
     const channel = String(body.channel || '').trim().slice(0, 100)
     const supportUrl = String(body.supportUrl || '').trim().slice(0, 300)
+    const rawQrImageUrl =
+      typeof body.qrImageUrl === 'string' && body.qrImageUrl.trim()
+        ? body.qrImageUrl.trim()
+        : null
     const message =
       typeof body.message === 'string' && body.message.trim()
         ? body.message.trim().slice(0, 400)
@@ -80,12 +84,47 @@ export async function PUT(request: Request) {
       }
     }
 
+    if (rawQrImageUrl) {
+      const isDataImage = /^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/i.test(
+        rawQrImageUrl,
+      )
+      const isRelativePath = rawQrImageUrl.startsWith('/') && !rawQrImageUrl.startsWith('//')
+      let isValidHttp = false
+      if (!isDataImage && !isRelativePath) {
+        try {
+          const parsedQr = new URL(rawQrImageUrl)
+          isValidHttp = parsedQr.protocol === 'https:' || parsedQr.protocol === 'http:'
+        } catch {
+          isValidHttp = false
+        }
+      }
+      if (!isDataImage && !isRelativePath && !isValidHttp) {
+        return NextResponse.json(
+          {
+            ok: false,
+            message: 'Gambar QR harus berupa upload gambar (PNG/JPG/WebP) atau URL http(s)://.',
+          },
+          { status: 400 },
+        )
+      }
+      if (rawQrImageUrl.length > 900_000) {
+        return NextResponse.json(
+          {
+            ok: false,
+            message: 'Ukuran gambar QR terlalu besar (maks. ~650 KB). Silakan pilih gambar lebih kecil.',
+          },
+          { status: 400 },
+        )
+      }
+    }
+
     const saved = await prisma.donationConfig.upsert({
       where: { id: 'default' },
       update: {
         recipient,
         channel,
         supportUrl,
+        qrImageUrl: rawQrImageUrl,
         message,
         isActive,
         appDownloadUrl,
@@ -98,6 +137,7 @@ export async function PUT(request: Request) {
         recipient,
         channel,
         supportUrl,
+        qrImageUrl: rawQrImageUrl,
         message,
         isActive,
         appDownloadUrl,

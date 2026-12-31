@@ -382,6 +382,7 @@ export interface DonationConfigRow {
   recipient: string
   channel: string
   supportUrl: string
+  qrImageUrl: string | null
   message: string | null
   isActive: boolean
   appDownloadUrl: string | null
