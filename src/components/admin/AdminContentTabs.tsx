@@ -25,6 +25,8 @@ import {
 } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useState } from 'react'
 import FuriganaText from '../FuriganaText'
+import WordHintsEditor from './WordHintsEditor'
+import type { WordHintEntry } from '@/types/curriculum'
 import JapanLoading from './JapanLoading'
 import LanguageFlagIcon from './LanguageFlagIcon'
 import {
@@ -2769,6 +2771,7 @@ export function SentencesTab({
     sentence: '',
     kanjiSentence: '',
     furigana: '',
+    wordHints: [] as WordHintEntry[],
     romaji: '',
     phonetic: '',
     meaningId: '',
@@ -2810,7 +2813,7 @@ export function SentencesTab({
   const closeModal = () => {
     setModalOpen(false)
     setEditingId(null)
-    setForm({ sentence: '', kanjiSentence: '', furigana: '', romaji: '', phonetic: '', meaningId: '', script: 'hiragana', level: 1, order: total + 1 })
+    setForm({ sentence: '', kanjiSentence: '', furigana: '', wordHints: [], romaji: '', phonetic: '', meaningId: '', script: 'hiragana', level: 1, order: total + 1 })
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -2937,6 +2940,7 @@ export function SentencesTab({
                 sentence: '',
                 kanjiSentence: '',
                 furigana: '',
+                wordHints: [],
                 romaji: '',
                 phonetic: '',
                 meaningId: '',
@@ -3118,6 +3122,13 @@ export function SentencesTab({
               className={inputCls}
             />
           </div>
+          <WordHintsEditor
+            value={form.wordHints}
+            onChange={(next) => setForm({ ...form, wordHints: next })}
+            sourceText={form.sentence}
+            kanjiSourceText={form.kanjiSentence}
+            languageCode={selectedLang}
+          />
           <div className="sm:col-span-2 flex justify-end gap-2 pt-2">
             <button type="button" onClick={closeModal} className={btnSoft}>
               Batal
@@ -3207,7 +3218,7 @@ export function SentencesTab({
                   <td className="px-4 py-2.5">
                     {Boolean(langPermissions?.canEditLanguage) ? (
                       <div className="flex justify-end gap-1.5">
-                        <button type="button" onClick={() => { setEditingId(r.id); setForm({ sentence: r.sentence, kanjiSentence: r.kanjiSentence || '', furigana: r.furigana || '', romaji: r.romaji, phonetic: r.phonetic || '', meaningId: r.meaningId, script: r.script || 'hiragana', level: r.level, order: r.order }); setModalOpen(true) }} className={btnSoft}><Pencil className="w-3.5 h-3.5" /></button>
+                        <button type="button" onClick={() => { setEditingId(r.id); setForm({ sentence: r.sentence, kanjiSentence: r.kanjiSentence || '', furigana: r.furigana || '', wordHints: Array.isArray(r.wordHints) ? r.wordHints : [], romaji: r.romaji, phonetic: r.phonetic || '', meaningId: r.meaningId, script: r.script || 'hiragana', level: r.level, order: r.order }); setModalOpen(true) }} className={btnSoft}><Pencil className="w-3.5 h-3.5" /></button>
                         <button type="button" onClick={() => handleDelete(r)} className="rounded-xl bg-red-50 px-2.5 py-1.5 text-red-700 hover:bg-red-100 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
                       </div>
                     ) : (

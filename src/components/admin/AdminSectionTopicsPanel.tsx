@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Eye,
   EyeOff,
+  Info,
   ListChecks,
   Lock,
   Pencil,
@@ -18,6 +19,7 @@ import {
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { tokenizeExpressionForWordBank } from '@/components/learning/exerciseBoards'
 import {
   buildCustomExerciseToken,
   CUSTOM_BASE_MODE_OPTIONS,
@@ -414,6 +416,20 @@ export default function AdminSectionTopicsPanel({
             const expanded = expandedTopicId === topic.id
             const matCount = topic._count?.materials ?? topic.materials?.length ?? 0
             const exList = topic.exerciseTypes ?? []
+            const activeModes = new Set(exList.map((tok) => parseExerciseToken(tok).baseMode))
+            const activeMaterials = (topic.materials ?? []).filter((m) => m.isActive !== false)
+            const allSingleCharMaterials =
+              activeMaterials.length > 0 &&
+              activeMaterials.every(
+                (m) =>
+                  m.contentType === 'character' ||
+                  tokenizeExpressionForWordBank(m.expression).length < 2,
+              )
+            const skippedSingleCharLabels: string[] = []
+            if (allSingleCharMaterials) {
+              if (activeModes.has('word_bank')) skippedSingleCharLabels.push('Susun Kata/Kalimat')
+              if (activeModes.has('fill_blank')) skippedSingleCharLabels.push('Lengkapi Kalimat')
+            }
 
             return (
               <div
@@ -642,6 +658,17 @@ export default function AdminSectionTopicsPanel({
                           >
                             + Tambah
                           </button>
+                        </div>
+                      )}
+
+                      {skippedSingleCharLabels.length > 0 && (
+                        <div className="flex items-start gap-2 rounded-xl bg-amber-50/90 border border-amber-200/80 px-3 py-2 text-[11px] text-amber-900">
+                          <Info className="w-3.5 h-3.5 mt-0.5 shrink-0 text-amber-700" />
+                          <span>
+                            Seluruh materi di segmen ini berupa 1 huruf. Mode{' '}
+                            <strong>{skippedSingleCharLabels.join(' & ')}</strong>{' '}
+                            otomatis dilewati di aplikasi dan tidak akan dialihkan ke Ketik Jawaban.
+                          </span>
                         </div>
                       )}
                     </div>

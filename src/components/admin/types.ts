@@ -1,3 +1,5 @@
+import type { WordHintEntry } from '@/types/curriculum'
+
 export type AdminTab =
   | 'overview'
   | 'languages'
@@ -279,6 +281,7 @@ export interface TopicMaterialRow {
   expression: string
   kanjiForm?: string | null
   furigana?: string | null
+  wordHints?: WordHintEntry[] | null
   contentType: 'auto' | 'character' | 'word' | 'sentence'
   reading: string | null
   meaning: string
@@ -375,6 +378,7 @@ export interface ReadingSentenceRow {
   sentence: string
   kanjiSentence?: string | null
   furigana?: string | null
+  wordHints?: WordHintEntry[] | null
   romaji: string
   phonetic?: string | null
   meaningId: string

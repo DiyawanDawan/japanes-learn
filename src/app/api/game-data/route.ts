@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { hasValidDatabaseUrl } from '@/lib/auth'
 import { extractLanguageParam, resolveLanguage, resolveLanguageStrict } from '@/lib/language'
+import { readWordHints } from '@/lib/wordHintsSchema'
 import prisma from '@/lib/prisma'
 
 export async function GET(request: Request) {
@@ -284,17 +285,21 @@ export async function GET(request: Request) {
       }
     })
 
-    const readingSentences = sentences.map((s) => ({
-      id: s.id,
-      sentence: s.sentence,
-      kanjiSentence: s.kanjiSentence ?? null,
-      furigana: s.furigana ?? null,
-      romaji: s.romaji,
-      phonetic: s.phonetic ?? null,
-      meaningId: s.meaningId,
-      script: s.script || 'hiragana',
-      level: s.level,
-    }))
+    const readingSentences = sentences.map((s) => {
+      const hints = readWordHints(s.wordHints)
+      return {
+        id: s.id,
+        sentence: s.sentence,
+        kanjiSentence: s.kanjiSentence ?? null,
+        furigana: s.furigana ?? null,
+        wordHints: hints.length > 0 ? hints : null,
+        romaji: s.romaji,
+        phonetic: s.phonetic ?? null,
+        meaningId: s.meaningId,
+        script: s.script || 'hiragana',
+        level: s.level,
+      }
+    })
 
     const donationInfo = donationConfig
       ? {
@@ -538,6 +543,9 @@ export async function GET(request: Request) {
                   refWord?.furigana?.trim() ||
                   refSentence?.furigana?.trim() ||
                   null
+                const ownHints = readWordHints(mat.wordHints)
+                const refHints = readWordHints(refSentence?.wordHints)
+                const hydratedWordHints = ownHints.length > 0 ? ownHints : refHints
 
                 return {
                   id: mat.id,
@@ -547,6 +555,7 @@ export async function GET(request: Request) {
                   expression: hydratedExpression,
                   kanjiForm: hydratedKanjiForm,
                   furigana: hydratedFurigana,
+                  wordHints: hydratedWordHints.length > 0 ? hydratedWordHints : null,
                   contentType: hydratedContentType,
                   reading: hydratedReading,
                   meaning: hydratedMeaning,

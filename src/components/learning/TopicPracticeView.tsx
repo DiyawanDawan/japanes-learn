@@ -41,6 +41,7 @@ import {
 } from './exerciseBoards'
 import MaterialDetailView from './MaterialDetailView'
 import FuriganaText from '../FuriganaText'
+import TappableHintText from './TappableHintText'
 import TopicWritingBoard from './TopicWritingBoard'
 
 type ExerciseKind =
@@ -64,6 +65,7 @@ interface ExerciseStep {
   matchMode?: MatchPairsMode
   bankTokens?: string[]
   targetTokens?: string[]
+  wordBankDirection?: 'id_to_target' | 'target_to_id'
   blankPrefix?: string
   blankSuffix?: string
   blankAnswer?: string
@@ -238,27 +240,66 @@ function buildSteps(
     })
   }
 
-  // 5. Word bank (build expression from tokens — scan ALL materials so words after chars are included!)
+  // 5. Word bank (supports 2 directions: ID -> Target AND Duolingo-style Target -> ID for sentences!)
   if (hasWordBank) {
+    const splitNativeWords = (raw: string): string[] =>
+      raw
+        .trim()
+        .split(/\s+/)
+        .map((w) => w.replace(/^[,.;:!?。、？！]+|[,.;:!?。、？！]+$/g, '').trim())
+        .filter(Boolean)
+
     const bankCandidates = materials.filter(
-      (m) => tokenizeExpressionForWordBank(m.expression).length >= 2,
+      (m) =>
+        tokenizeExpressionForWordBank(m.expression).length >= 2 ||
+        splitNativeWords(m.meaning).length >= 2,
     )
-    for (const mat of shuffle(bankCandidates).slice(0, 4)) {
-      const targetTokens = tokenizeExpressionForWordBank(mat.expression)
-      const extraTokens = shuffle(
-        distractorPool
-          .filter((x) => x.id !== mat.id)
-          .flatMap((x) => tokenizeExpressionForWordBank(x.expression))
-          .filter((tok) => tok && !targetTokens.includes(tok)),
-      ).slice(0, 2)
-      drillSteps.push({
-        kind: 'word_bank',
-        material: mat,
-        targetTokens,
-        bankTokens: shuffle([...targetTokens, ...extraTokens]),
-        customLabel: customLabels.get('word_bank'),
-      })
-    }
+    const pickedBank = shuffle(bankCandidates).slice(0, 4)
+    pickedBank.forEach((mat, idx) => {
+      const targetExprTokens = tokenizeExpressionForWordBank(mat.expression)
+      const nativeTokens = splitNativeWords(mat.meaning)
+      const canTargetToId =
+        targetExprTokens.length >= 2 && nativeTokens.length >= 2
+      const useTargetToId =
+        canTargetToId && (idx % 2 === 1 || targetExprTokens.length === 0)
+
+      if (useTargetToId) {
+        const extraNative = shuffle(
+          distractorPool
+            .filter((x) => x.id !== mat.id)
+            .flatMap((x) => splitNativeWords(x.meaning))
+            .filter(
+              (tok) =>
+                tok &&
+                !nativeTokens.some((t) => t.toLowerCase() === tok.toLowerCase()),
+            ),
+        ).slice(0, 3)
+        const uniqueExtra = Array.from(new Set(extraNative)).slice(0, 3)
+        drillSteps.push({
+          kind: 'word_bank',
+          material: mat,
+          targetTokens: nativeTokens,
+          bankTokens: shuffle([...nativeTokens, ...uniqueExtra]),
+          wordBankDirection: 'target_to_id',
+          customLabel: customLabels.get('word_bank'),
+        })
+      } else if (targetExprTokens.length >= 2) {
+        const extraTokens = shuffle(
+          distractorPool
+            .filter((x) => x.id !== mat.id)
+            .flatMap((x) => tokenizeExpressionForWordBank(x.expression))
+            .filter((tok) => tok && !targetExprTokens.includes(tok)),
+        ).slice(0, 2)
+        drillSteps.push({
+          kind: 'word_bank',
+          material: mat,
+          targetTokens: targetExprTokens,
+          bankTokens: shuffle([...targetExprTokens, ...extraTokens]),
+          wordBankDirection: 'id_to_target',
+          customLabel: customLabels.get('word_bank'),
+        })
+      }
+    })
   }
 
   // 6. Fill blank
@@ -422,6 +463,17 @@ export default function TopicPracticeView({
     [topic.materials],
   )
 
+  const hintMaterials = useMemo(() => {
+    const seen = new Set<string>()
+    const out: TopicMaterialConfig[] = []
+    for (const m of [...materials, ...unitReviewMaterials]) {
+      if (!m || seen.has(m.id)) continue
+      seen.add(m.id)
+      out.push(m)
+    }
+    return out
+  }, [materials, unitReviewMaterials])
+
   const hasGojuonShortcut = useMemo(() => {
     if (!enableGojuon) return false
     const hasToken = (topic.exerciseTypes || []).some(
@@ -456,7 +508,29 @@ export default function TopicPracticeView({
   const [writingActiveChars, setWritingActiveChars] = useState<string[]>([])
   const [writingCellResults, setWritingCellResults] = useState<WordCellEvaluation[] | null>(null)
   const [kanaImeEnabled, setKanaImeEnabled] = useState(true)
+  const [showReadingHints, setShowReadingHints] = useState(true)
   const isJapanese = !languageCode || languageCode.toLowerCase().startsWith('ja')
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem('awan_show_reading_hints')
+      if (saved === '0' || saved === 'false') setShowReadingHints(false)
+    } catch {
+      // ignore storage errors
+    }
+  }, [])
+
+  const toggleReadingHints = () => {
+    setShowReadingHints((prev) => {
+      const next = !prev
+      try {
+        window.localStorage.setItem('awan_show_reading_hints', next ? '1' : '0')
+      } catch {
+        // ignore storage errors
+      }
+      return next
+    })
+  }
 
   // Match pairs states
   const [shuffledRight, setShuffledRight] = useState<TopicMaterialConfig[]>([])
@@ -469,6 +543,13 @@ export default function TopicPracticeView({
 
   const startedAtRef = useRef(Date.now())
   const currentStep = steps[stepIndex]
+  const siblingHintMaterials = useMemo(
+    () =>
+      currentStep
+        ? hintMaterials.filter((m) => m.id !== currentStep.material.id)
+        : hintMaterials,
+    [hintMaterials, currentStep],
+  )
 
   const resetStepUi = useCallback((step?: ExerciseStep) => {
     setChecked(false)
@@ -594,7 +675,10 @@ export default function TopicPracticeView({
       const bank = currentStep.bankTokens || []
       const chosen = pickedBankIndexes.map((i) => bank[i])
       isCorrect = cleanCompare(chosen.join(' ')) === cleanCompare(target.join(' '))
-      detail = `Jawaban tepat: ${currentStep.material.expression}`
+      detail =
+        currentStep.wordBankDirection === 'target_to_id'
+          ? `Jawaban tepat: ${currentStep.material.meaning}`
+          : `Jawaban tepat: ${currentStep.material.expression}`
     } else if (currentStep.kind === 'fill_blank') {
       if (!selectedOption) return
       isCorrect = selectedOption === currentStep.blankAnswer
@@ -876,6 +960,25 @@ export default function TopicPracticeView({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
+          {isJapanese && (
+            <button
+              type="button"
+              onClick={toggleReadingHints}
+              aria-pressed={showReadingHints}
+              title={
+                showReadingHints
+                  ? 'Sembunyikan bacaan romaji di atas kata'
+                  : 'Tampilkan bacaan romaji di atas kata'
+              }
+              className={`inline-flex h-9 items-center rounded-xl px-2.5 text-[11px] font-extrabold transition cursor-pointer ${
+                showReadingHints
+                  ? 'bg-[#7d061d] text-white hover:bg-[#610516]'
+                  : 'bg-[#f9eaed] text-[#6f4e56] hover:bg-[#f0dce0]'
+              }`}
+            >
+              あ/a
+            </button>
+          )}
           {hasGojuonShortcut && (
             <button
               type="button"
@@ -941,8 +1044,22 @@ export default function TopicPracticeView({
               <p className="text-xs font-semibold text-[#6f4e56]">
                 Kenali bentuk, pelafalan, dan artinya:
               </p>
-              <p className="text-4xl sm:text-5xl font-extrabold font-jp-sans text-[#2b171b]">
-                {currentStep.material.kanjiForm || currentStep.material.furigana ? (
+              <div className="text-4xl sm:text-5xl font-extrabold font-jp-sans text-[#2b171b]">
+                {/\s/.test(currentStep.material.expression.trim()) ||
+                (currentStep.material.wordHints?.length ?? 0) > 0 ? (
+                  <TappableHintText
+                    text={currentStep.material.expression}
+                    promptSide="target"
+                    explicitHints={currentStep.material.wordHints}
+                    materials={hintMaterials}
+                    isJapanese={isJapanese}
+                    showReadingAbove={isJapanese && showReadingHints}
+                    align="center"
+                    size="lg"
+                    resetKey={`ac-${stepIndex}`}
+                    onSpeakToken={(tok) => speakJapanese(tok, 0.9)}
+                  />
+                ) : currentStep.material.kanjiForm || currentStep.material.furigana ? (
                   <FuriganaText
                     text={currentStep.material.kanjiForm || currentStep.material.expression}
                     furigana={currentStep.material.furigana || currentStep.material.expression}
@@ -951,7 +1068,7 @@ export default function TopicPracticeView({
                 ) : (
                   currentStep.material.expression
                 )}
-              </p>
+              </div>
               {currentStep.material.reading && (
                 <p className="inline-block rounded-full bg-[#f9eaed] px-4 py-1 text-sm font-bold text-[#7d061d]">
                   {currentStep.material.reading}
@@ -996,9 +1113,22 @@ export default function TopicPracticeView({
                   Apa arti dari ungkapan berikut?
                 </h2>
                 <div className="inline-flex flex-col items-center gap-2 rounded-2xl bg-[#f9eaed] px-6 py-4">
-                  <span className="text-3xl sm:text-4xl font-extrabold font-jp-sans text-[#2b171b]">
-                    {currentStep.material.expression}
-                  </span>
+                  <TappableHintText
+                    text={currentStep.material.expression}
+                    promptSide="target"
+                    explicitHints={currentStep.material.wordHints}
+                    materials={siblingHintMaterials}
+                    isJapanese={isJapanese}
+                    showReadingAbove={checked && isJapanese && showReadingHints}
+                    spoilerGuard={
+                      !checked &&
+                      !/\s/.test(currentStep.material.expression.trim())
+                    }
+                    align="center"
+                    size="lg"
+                    resetKey={`mc-${stepIndex}`}
+                    onSpeakToken={(tok) => speakJapanese(tok, 0.9)}
+                  />
                   {checked && currentStep.material.reading && (
                     <span className="rounded-full bg-[#fffafb] px-3 py-0.5 text-xs font-bold text-[#7d061d]">
                       {currentStep.material.reading}
@@ -1114,17 +1244,75 @@ export default function TopicPracticeView({
             </div>
           )}
 
-          {/* 4. Word Bank */}
+          {/* 4. Word Bank (2-way: Target -> ID Duolingo style & ID -> Target) */}
           {currentStep.kind === 'word_bank' && (
             <div className="space-y-4">
-              <div className="text-center space-y-1">
-                <h2 className="text-sm sm:text-base font-extrabold text-[#2b171b]">
-                  Susun ungkapan untuk arti berikut:
-                </h2>
-                <p className="inline-block rounded-2xl bg-[#f9eaed] px-5 py-2.5 text-base sm:text-lg font-extrabold text-[#7d061d]">
-                  {currentStep.material.meaning}
-                </p>
-              </div>
+              {currentStep.wordBankDirection === 'target_to_id' ? (
+                <div className="space-y-2.5">
+                  <h2 className="text-sm sm:text-base font-extrabold text-[#2b171b] text-center">
+                    Terjemahkan kalimat ini
+                  </h2>
+                  <div className="flex items-center justify-center gap-3 rounded-2xl bg-[#f9eaed] px-4 py-3.5">
+                    <div className="flex shrink-0 flex-col gap-1.5">
+                      <button
+                        type="button"
+                        aria-label="Putar audio normal"
+                        onClick={() => speakJapanese(currentStep.material.expression, 0.9)}
+                        className="flex h-9 w-9 items-center justify-center rounded-full bg-[#7d061d] text-white hover:bg-[#610516] cursor-pointer"
+                      >
+                        <Volume2 className="h-4 w-4" />
+                      </button>
+                      {enableSlowAudio && (
+                        <button
+                          type="button"
+                          aria-label="Putar audio pelan"
+                          onClick={() => speakJapanese(currentStep.material.expression, 0.6)}
+                          className="flex h-8 w-9 items-center justify-center rounded-full bg-white text-[#7d061d] ring-1 ring-[#e2c8ce] hover:bg-[#ffe9e8] cursor-pointer"
+                        >
+                          <Snail className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <TappableHintText
+                        text={currentStep.material.expression}
+                        promptSide="target"
+                        explicitHints={currentStep.material.wordHints}
+                        materials={siblingHintMaterials}
+                        isJapanese={isJapanese}
+                        showReadingAbove={isJapanese && showReadingHints}
+                        align="left"
+                        size="md"
+                        resetKey={`wb-t2i-${stepIndex}`}
+                        onSpeakToken={(tok) => speakJapanese(tok, 0.9)}
+                      />
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="text-center space-y-1">
+                  <h2 className="text-sm sm:text-base font-extrabold text-[#2b171b]">
+                    Susun ungkapan untuk arti berikut:
+                  </h2>
+                  <div className="inline-flex rounded-2xl bg-[#f9eaed] px-5 py-2.5">
+                    <TappableHintText
+                      text={currentStep.material.meaning}
+                      promptSide="native"
+                      explicitHints={currentStep.material.wordHints}
+                      materials={siblingHintMaterials}
+                      isJapanese={isJapanese}
+                      spoilerGuard={
+                        !checked &&
+                        !/\s/.test(currentStep.material.meaning.trim())
+                      }
+                      align="center"
+                      size="md"
+                      resetKey={`wb-i2t-${stepIndex}`}
+                      onSpeakToken={(tok) => speakJapanese(tok, 0.9)}
+                    />
+                  </div>
+                </div>
+              )}
               <WordBankBoard
                 bankTokens={currentStep.bankTokens || []}
                 pickedIndexes={pickedBankIndexes}
@@ -1161,6 +1349,20 @@ export default function TopicPracticeView({
                 correctAnswer={currentStep.blankAnswer || ''}
                 checked={checked}
                 onSelect={setSelectedOption}
+                renderSegment={(seg) => (
+                  <TappableHintText
+                    text={seg}
+                    promptSide="target"
+                    explicitHints={currentStep.material.wordHints}
+                    materials={siblingHintMaterials}
+                    isJapanese={isJapanese}
+                    showReadingAbove={isJapanese && showReadingHints}
+                    align="center"
+                    size="md"
+                    resetKey={`fb-${stepIndex}-${seg}`}
+                    onSpeakToken={(tok) => speakJapanese(tok, 0.9)}
+                  />
+                )}
               />
             </div>
           )}
@@ -1172,9 +1374,19 @@ export default function TopicPracticeView({
                 Ketik cara baca (romaji) atau arti dari:
               </h2>
               <div className="inline-flex flex-col items-center gap-2 rounded-2xl bg-[#f9eaed] px-6 py-4">
-                <span className="text-3xl sm:text-4xl font-extrabold font-jp-sans text-[#2b171b]">
-                  {currentStep.material.expression}
-                </span>
+                <TappableHintText
+                  text={currentStep.material.expression}
+                  promptSide="target"
+                  explicitHints={currentStep.material.wordHints}
+                  materials={siblingHintMaterials}
+                  isJapanese={isJapanese}
+                  showReadingAbove={checked && isJapanese && showReadingHints}
+                  spoilerGuard={!checked}
+                  align="center"
+                  size="lg"
+                  resetKey={`ta-${stepIndex}`}
+                  onSpeakToken={(tok) => speakJapanese(tok, 0.9)}
+                />
                 <button
                   type="button"
                   onClick={() => speakJapanese(currentStep.material.expression, 0.9)}

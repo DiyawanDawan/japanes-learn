@@ -36,6 +36,15 @@ export function resolveLanguageUiConfig(raw?: Partial<LanguageUiConfig> | null):
 
 export type TopicMaterialContentType = 'auto' | 'character' | 'word' | 'sentence'
 
+export interface WordHintEntry {
+  token: string
+  kanji?: string | null
+  furigana?: string | null
+  romaji?: string | null
+  meaning: string
+  note?: string | null
+}
+
 export interface TopicMaterialConfig {
   id: string
   topicId: string
@@ -44,6 +53,7 @@ export interface TopicMaterialConfig {
   expression: string
   kanjiForm?: string | null
   furigana?: string | null
+  wordHints?: WordHintEntry[] | null
   contentType: TopicMaterialContentType
   reading: string | null
   meaning: string

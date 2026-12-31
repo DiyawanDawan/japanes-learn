@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server'
+import { Prisma } from '@prisma/client'
 import { requirePortalAccess, verifySameOrigin } from '@/lib/auth'
 import { extractLanguageParam, resolveLanguageStrict } from '@/lib/language'
 import { canEditMaterial, canEditTopic, forbiddenResponse } from '@/lib/rbac'
 import { runWithDeadlockRetry } from '@/lib/prismaRetry'
+import { sanitizeWordHints } from '@/lib/wordHintsSchema'
 import prisma from '@/lib/prisma'
 
 function cleanOptional(value: unknown, maxLen: number): string | null {
@@ -67,7 +69,7 @@ export async function POST(request: Request) {
 
     const parentTopic = await prisma.sectionTopic.findUnique({
       where: { id: topicId },
-      select: { id: true, languageId: true },
+      select: { id: true, languageId: true, language: { select: { code: true } } },
     })
     if (!parentTopic) {
       return NextResponse.json({ ok: false, message: 'Pembahasan tidak ditemukan.' }, { status: 404 })
@@ -75,6 +77,7 @@ export async function POST(request: Request) {
     if (!(await canEditTopic(auth.user, parentTopic.id))) {
       return forbiddenResponse('Anda belum memiliki izin untuk menambahkan materi pada pembahasan ini.')
     }
+    const isJaParent = parentTopic.language.code === 'ja'
 
     // Bulk insert from full-page bank selector
     if (Array.isArray(body.items)) {
@@ -96,6 +99,7 @@ export async function POST(request: Request) {
         expression: string
         kanjiForm: string | null
         furigana: string | null
+        wordHints?: Prisma.InputJsonValue | typeof Prisma.DbNull
         contentType: 'auto' | 'character' | 'word' | 'sentence'
         reading: string | null
         meaning: string
@@ -128,6 +132,10 @@ export async function POST(request: Request) {
           expression: expr,
           kanjiForm: cleanOptional(raw.kanjiForm, 240),
           furigana: cleanOptional(raw.furigana, 500),
+          ...(() => {
+            const cleaned = sanitizeWordHints(raw.wordHints, { isJapanese: isJaParent })
+            return cleaned ? { wordHints: cleaned as unknown as Prisma.InputJsonValue } : {}
+          })(),
           contentType: cleanContentType(raw.contentType),
           reading: cleanOptional(raw.reading, 200),
           meaning: mean,
@@ -166,6 +174,7 @@ export async function POST(request: Request) {
     const expression = String(body.expression || '').trim().slice(0, 240)
     const kanjiForm = cleanOptional(body.kanjiForm, 240)
     const furigana = cleanOptional(body.furigana, 500)
+    const wordHints = sanitizeWordHints(body.wordHints, { isJapanese: isJaParent })
     const contentType = cleanContentType(body.contentType)
     const wordId = cleanOptional(body.wordId, 120)
     const sentenceId = cleanOptional(body.sentenceId, 120)
@@ -205,6 +214,7 @@ export async function POST(request: Request) {
         expression,
         kanjiForm,
         furigana,
+        ...(wordHints ? { wordHints: wordHints as unknown as Prisma.InputJsonValue } : {}),
         contentType,
         reading,
         meaning,
@@ -306,7 +316,12 @@ export async function PATCH(request: Request) {
 
     const current = await prisma.topicMaterial.findUnique({
       where: { id },
-      select: { id: true, topicId: true, languageId: true },
+      select: {
+        id: true,
+        topicId: true,
+        languageId: true,
+        language: { select: { code: true } },
+      },
     })
     if (!current) {
       return NextResponse.json({ ok: false, message: 'Materi tidak ditemukan.' }, { status: 404 })
@@ -314,6 +329,7 @@ export async function PATCH(request: Request) {
     if (!(await canEditTopic(auth.user, current.topicId))) {
       return forbiddenResponse('Anda belum memiliki izin untuk mengubah materi ini.')
     }
+    const isJaCurrent = current.language.code === 'ja'
 
     if (body.action === 'moveOrder' && (body.direction === 'up' || body.direction === 'down')) {
       const siblings = await prisma.topicMaterial.findMany({
@@ -391,6 +407,16 @@ export async function PATCH(request: Request) {
           : {}),
         ...(body.kanjiForm !== undefined ? { kanjiForm: cleanOptional(body.kanjiForm, 240) } : {}),
         ...(body.furigana !== undefined ? { furigana: cleanOptional(body.furigana, 500) } : {}),
+        ...(body.wordHints !== undefined
+          ? {
+              wordHints: (() => {
+                const cleaned = sanitizeWordHints(body.wordHints, { isJapanese: isJaCurrent })
+                return cleaned
+                  ? (cleaned as unknown as Prisma.InputJsonValue)
+                  : Prisma.DbNull
+              })(),
+            }
+          : {}),
         ...(body.contentType !== undefined
           ? { contentType: cleanContentType(body.contentType) }
           : {}),

@@ -21,6 +21,8 @@ import { useAdminConfirm } from './AdminConfirmDialog'
 import AdminModal from './AdminModal'
 import FuriganaText from '../FuriganaText'
 import JapanLoading from './JapanLoading'
+import WordHintsEditor from './WordHintsEditor'
+import type { WordHintEntry } from '@/types/curriculum'
 import type { TopicMaterialRow } from './types'
 
 const inputCls =
@@ -69,6 +71,7 @@ export default function AdminTopicMaterialsPanel({
     expression: '',
     kanjiForm: '',
     furigana: '',
+    wordHints: [] as WordHintEntry[],
     contentType: 'auto' as 'auto' | 'character' | 'word' | 'sentence',
     reading: '',
     meaning: '',
@@ -124,6 +127,7 @@ export default function AdminTopicMaterialsPanel({
       expression: row.expression,
       kanjiForm: row.kanjiForm ?? '',
       furigana: row.furigana ?? '',
+      wordHints: Array.isArray(row.wordHints) ? row.wordHints : [],
       contentType: row.contentType ?? 'auto',
       reading: row.reading ?? '',
       meaning: row.meaning,
@@ -151,6 +155,7 @@ export default function AdminTopicMaterialsPanel({
             expression: form.expression.trim(),
             kanjiForm: isJapanese ? form.kanjiForm.trim() || null : null,
             furigana: isJapanese ? form.furigana.trim() || null : null,
+            wordHints: form.wordHints,
             contentType: form.contentType,
             reading: form.reading.trim() || null,
             meaning: form.meaning.trim(),
@@ -165,6 +170,7 @@ export default function AdminTopicMaterialsPanel({
             expression: form.expression.trim(),
             kanjiForm: isJapanese ? form.kanjiForm.trim() || null : null,
             furigana: isJapanese ? form.furigana.trim() || null : null,
+            wordHints: form.wordHints,
             contentType: form.contentType,
             reading: form.reading.trim() || null,
             meaning: form.meaning.trim(),
@@ -861,6 +867,14 @@ export default function AdminTopicMaterialsPanel({
             />
             <span>Tampilkan di aplikasi</span>
           </label>
+
+          <WordHintsEditor
+            value={form.wordHints}
+            onChange={(next) => setForm({ ...form, wordHints: next })}
+            sourceText={form.expression}
+            kanjiSourceText={form.kanjiForm}
+            languageCode={languageCode}
+          />
 
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={() => setModalOpen(false)} className={btnSoft}>

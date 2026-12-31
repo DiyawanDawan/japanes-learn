@@ -1,7 +1,7 @@
 'use client'
 
 import { Check, Volume2 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { TopicMaterialConfig } from '@/types/curriculum'
 
 export function tokenizeExpressionForWordBank(raw: string): string[] {
@@ -113,6 +113,7 @@ interface FillBlankBoardProps {
   correctAnswer: string
   checked: boolean
   onSelect: (opt: string) => void
+  renderSegment?: (text: string) => ReactNode
 }
 
 export function FillBlankBoard({
@@ -123,12 +124,13 @@ export function FillBlankBoard({
   correctAnswer,
   checked,
   onSelect,
+  renderSegment,
 }: FillBlankBoardProps) {
   return (
     <div className="space-y-5">
       {/* Sentence with blank slot */}
-      <div className="rounded-2xl bg-[#f9eaed] p-4 sm:p-5 text-center text-base sm:text-xl font-bold text-[#2b171b] leading-relaxed font-jp-sans">
-        {prefix && <span>{prefix} </span>}
+      <div className="rounded-2xl bg-[#f9eaed] p-4 sm:p-5 flex flex-wrap items-end justify-center gap-x-1.5 gap-y-2 text-center text-base sm:text-xl font-bold text-[#2b171b] leading-relaxed font-jp-sans">
+        {prefix && (renderSegment ? renderSegment(prefix) : <span>{prefix}</span>)}
         <span
           className={`inline-flex min-w-[78px] items-center justify-center rounded-xl border-b-2 px-3 py-0.5 mx-1 font-extrabold transition ${
             checked
@@ -142,7 +144,7 @@ export function FillBlankBoard({
         >
           {selectedOption || '_____'}
         </span>
-        {suffix && <span> {suffix}</span>}
+        {suffix && (renderSegment ? renderSegment(suffix) : <span>{suffix}</span>)}
       </div>
 
       {/* Options */}

@@ -298,6 +298,7 @@ model ReadingSentence {
   sentence       String
   kanjiSentence  String?         @map("kanji_sentence")
   furigana       String?
+  wordHints      Json?           @map("word_hints")
   romaji         String
   phonetic       String?
   meaningId      String
@@ -672,6 +673,7 @@ model TopicMaterial {
   expression  String
   kanjiForm   String?          @map("kanji_form")
   furigana    String?
+  wordHints   Json?            @map("word_hints")
   contentType String           @default("auto") @map("content_type")
   reading     String?
   meaning     String

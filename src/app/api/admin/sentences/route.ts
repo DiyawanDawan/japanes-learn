@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server'
+import { Prisma } from '@prisma/client'
 import { requirePortalAccess, verifySameOrigin } from '@/lib/auth'
 import { extractLanguageParam, resolveLanguage } from '@/lib/language'
 import { isJapaneseScript, normalizeScript } from '@/lib/japaneseScript'
 import { canEditLanguage, forbiddenResponse, getLanguagePermissions } from '@/lib/rbac'
+import { sanitizeWordHints } from '@/lib/wordHintsSchema'
 import prisma from '@/lib/prisma'
 
 export async function GET(request: Request) {
@@ -118,6 +120,9 @@ export async function POST(request: Request) {
       language.code === 'ja' && typeof body.furigana === 'string' && body.furigana.trim()
         ? body.furigana.trim().slice(0, 500)
         : null
+    const wordHints = sanitizeWordHints(body.wordHints, {
+      isJapanese: language.code === 'ja',
+    })
     const romaji = String(body.romaji || '').trim()
     const phonetic =
       typeof body.phonetic === 'string' && body.phonetic.trim() ? body.phonetic.trim() : null
@@ -142,6 +147,7 @@ export async function POST(request: Request) {
         sentence,
         kanjiSentence,
         furigana,
+        ...(wordHints ? { wordHints: wordHints as unknown as Prisma.InputJsonValue } : {}),
         romaji: romaji || sentence,
         phonetic,
         meaningId,
@@ -203,6 +209,16 @@ export async function PATCH(request: Request) {
                 isJa && typeof body.furigana === 'string' && body.furigana.trim()
                   ? body.furigana.trim().slice(0, 500)
                   : null,
+            }
+          : {}),
+        ...(body.wordHints !== undefined
+          ? {
+              wordHints: (() => {
+                const cleaned = sanitizeWordHints(body.wordHints, { isJapanese: isJa })
+                return cleaned
+                  ? (cleaned as unknown as Prisma.InputJsonValue)
+                  : Prisma.DbNull
+              })(),
             }
           : {}),
         ...(typeof body.romaji === 'string' && body.romaji.trim()
