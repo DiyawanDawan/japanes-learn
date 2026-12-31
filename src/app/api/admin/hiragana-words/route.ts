@@ -79,6 +79,8 @@ export async function GET(request: Request) {
         ? {
             OR: [
               { word: { contains: q, mode: 'insensitive' as const } },
+              { kanji: { contains: q, mode: 'insensitive' as const } },
+              { furigana: { contains: q, mode: 'insensitive' as const } },
               { romaji: { contains: q, mode: 'insensitive' as const } },
               { phonetic: { contains: q, mode: 'insensitive' as const } },
               { meaningId: { contains: q, mode: 'insensitive' as const } },
@@ -145,6 +147,14 @@ export async function POST(request: Request) {
       return forbiddenResponse('Anda belum memiliki izin untuk menambah kosakata pada bahasa ini.')
     }
     const word = String(body.word || '').trim()
+    const kanji =
+      language.code === 'ja' && typeof body.kanji === 'string' && body.kanji.trim()
+        ? body.kanji.trim().slice(0, 120)
+        : null
+    const furigana =
+      language.code === 'ja' && typeof body.furigana === 'string' && body.furigana.trim()
+        ? body.furigana.trim().slice(0, 200)
+        : null
     const romaji = String(body.romaji || '').trim().toLowerCase()
     const phonetic =
       typeof body.phonetic === 'string' && body.phonetic.trim() ? body.phonetic.trim() : null
@@ -169,6 +179,8 @@ export async function POST(request: Request) {
       data: {
         languageId: language.id,
         word,
+        kanji,
+        furigana,
         chars,
         romaji: romaji || word.toLowerCase(),
         phonetic,
@@ -218,6 +230,22 @@ export async function PATCH(request: Request) {
       where: { id },
       data: {
         ...(nextWord !== undefined ? { word: nextWord } : {}),
+        ...(body.kanji !== undefined
+          ? {
+              kanji:
+                isJa && typeof body.kanji === 'string' && body.kanji.trim()
+                  ? body.kanji.trim().slice(0, 120)
+                  : null,
+            }
+          : {}),
+        ...(body.furigana !== undefined
+          ? {
+              furigana:
+                isJa && typeof body.furigana === 'string' && body.furigana.trim()
+                  ? body.furigana.trim().slice(0, 200)
+                  : null,
+            }
+          : {}),
         ...(body.chars !== undefined ? { chars: parseChars(body.chars, nextWord ?? '') } : {}),
         ...(typeof body.romaji === 'string' && body.romaji.trim()
           ? { romaji: body.romaji.trim().toLowerCase() }

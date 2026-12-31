@@ -1,6 +1,7 @@
 'use client'
 
 import { Check, Volume2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import type { TopicMaterialConfig } from '@/types/curriculum'
 
 export function tokenizeExpressionForWordBank(raw: string): string[] {
@@ -180,9 +181,12 @@ export function FillBlankBoard({
   )
 }
 
+export type MatchPairsMode = 'meaning_to_jp' | 'jp_to_meaning' | 'audio_to_jp'
+
 interface MatchPairsBoardProps {
   leftItems: TopicMaterialConfig[]
   rightItems: TopicMaterialConfig[]
+  mode?: MatchPairsMode
   selectedLeftId: string | null
   selectedRightId: string | null
   matchedIds: Set<string>
@@ -196,6 +200,7 @@ interface MatchPairsBoardProps {
 export function MatchPairsBoard({
   leftItems,
   rightItems,
+  mode = 'meaning_to_jp',
   selectedLeftId,
   selectedRightId,
   matchedIds,
@@ -205,19 +210,41 @@ export function MatchPairsBoard({
   onTapRight,
   onSpeak,
 }: MatchPairsBoardProps) {
+  const [playingId, setPlayingId] = useState<string | null>(null)
+  const waveTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (waveTimerRef.current) window.clearTimeout(waveTimerRef.current)
+    }
+  }, [])
+
+  const triggerSpeak = (item: TopicMaterialConfig, tileKey: string) => {
+    if (!onSpeak) return
+    if (waveTimerRef.current) window.clearTimeout(waveTimerRef.current)
+    setPlayingId(tileKey)
+    waveTimerRef.current = window.setTimeout(() => setPlayingId(null), 1100)
+    onSpeak(item.expression)
+  }
+
+  const heading =
+    mode === 'audio_to_jp'
+      ? `Dengarkan suara & cocokkan pasangannya (${matchedIds.size}/${leftItems.length})`
+      : `Ketuk pasangan yang cocok (${matchedIds.size}/${leftItems.length})`
+
   return (
     <div className="space-y-3">
-      <p className="text-center text-xs font-semibold text-[#6f4e56]">
-        Ketuk pasangan yang cocok ({matchedIds.size}/{leftItems.length})
-      </p>
+      <p className="text-center text-xs font-semibold text-[#6f4e56]">{heading}</p>
 
       <div className="grid grid-cols-2 gap-3">
-        {/* Left Column: Meaning */}
+        {/* Left Column: Audio-Only | Japanese Expression | Meaning/Romaji */}
         <div className="space-y-2.5">
           {leftItems.map((item) => {
             const matched = matchedIds.has(item.id)
             const selected = selectedLeftId === item.id
             const wrong = wrongLeftId === item.id
+            const tileKey = `L-${item.id}`
+            const isPlaying = playingId === tileKey
 
             const cls = matched
               ? 'bg-[#005e5a]/12 text-[#005e5a] ring-1 ring-[#005e5a]/30 opacity-65'
@@ -227,27 +254,68 @@ export function MatchPairsBoard({
                   ? 'bg-[#7d061d] text-white ring-2 ring-[#7d061d] shadow-sm'
                   : 'bg-[#fffafb] text-[#2b171b] ring-1 ring-[#e2c8ce] hover:bg-[#f9eaed] shadow-[0_3px_0_rgba(125,6,29,0.1)]'
 
+            const isLeftJp = mode === 'jp_to_meaning'
+            const isLeftAudio = mode === 'audio_to_jp'
+
             return (
               <button
-                key={`L-${item.id}`}
+                key={tileKey}
                 type="button"
                 disabled={matched}
-                onClick={() => onTapLeft(item)}
-                className={`w-full min-h-[54px] rounded-2xl px-3 py-2.5 text-xs sm:text-sm font-bold transition flex items-center justify-center gap-1.5 text-center cursor-pointer disabled:cursor-default ${cls}`}
+                aria-label={
+                  isLeftAudio
+                    ? 'Putar audio untuk dicocokkan'
+                    : isLeftJp
+                      ? item.expression
+                      : item.meaning
+                }
+                onClick={() => {
+                  if (isLeftAudio || isLeftJp) {
+                    triggerSpeak(item, tileKey)
+                  }
+                  onTapLeft(item)
+                }}
+                className={`w-full min-h-[54px] rounded-2xl px-3 py-2.5 ${
+                  isLeftJp ? 'text-sm sm:text-base font-extrabold font-jp-sans' : 'text-xs sm:text-sm font-bold'
+                } transition flex items-center justify-center gap-2 text-center cursor-pointer disabled:cursor-default ${cls}`}
               >
                 {matched && <Check className="h-3.5 w-3.5 shrink-0" />}
-                <span className="break-words">{item.meaning}</span>
+                {isLeftAudio ? (
+                  <span
+                    className={`inline-flex items-center justify-center gap-1.5 ${
+                      isPlaying ? 'is-playing' : ''
+                    }`}
+                  >
+                    <Volume2 className="h-4 w-4 shrink-0" />
+                    <span className="flex items-center gap-[3px] h-4" aria-hidden="true">
+                      <span className="sound-wave-bar w-[3px] h-2 rounded-full bg-current" />
+                      <span className="sound-wave-bar w-[3px] h-4 rounded-full bg-current" />
+                      <span className="sound-wave-bar w-[3px] h-2.5 rounded-full bg-current" />
+                      <span className="sound-wave-bar w-[3px] h-3.5 rounded-full bg-current" />
+                    </span>
+                  </span>
+                ) : (
+                  <>
+                    <span className="break-words">
+                      {isLeftJp ? item.expression : item.meaning}
+                    </span>
+                    {isLeftJp && !matched && (
+                      <Volume2 className="h-3.5 w-3.5 shrink-0 opacity-50" />
+                    )}
+                  </>
+                )}
               </button>
             )
           })}
         </div>
 
-        {/* Right Column: Expression */}
+        {/* Right Column: Japanese Expression (default & audio_to_jp) OR Meaning/Romaji (jp_to_meaning) */}
         <div className="space-y-2.5">
           {rightItems.map((item) => {
             const matched = matchedIds.has(item.id)
             const selected = selectedRightId === item.id
             const wrong = wrongRightId === item.id
+            const tileKey = `R-${item.id}`
 
             const cls = matched
               ? 'bg-[#005e5a]/12 text-[#005e5a] ring-1 ring-[#005e5a]/30 opacity-65'
@@ -257,20 +325,32 @@ export function MatchPairsBoard({
                   ? 'bg-[#7d061d] text-white ring-2 ring-[#7d061d] shadow-sm'
                   : 'bg-[#fffafb] text-[#2b171b] ring-1 ring-[#e2c8ce] hover:bg-[#f9eaed] shadow-[0_3px_0_rgba(125,6,29,0.1)]'
 
+            const isRightJp = mode !== 'jp_to_meaning'
+
             return (
               <button
-                key={`R-${item.id}`}
+                key={tileKey}
                 type="button"
                 disabled={matched}
                 onClick={() => {
-                  onSpeak?.(item.expression)
+                  if (isRightJp && mode !== 'audio_to_jp') {
+                    triggerSpeak(item, tileKey)
+                  }
                   onTapRight(item)
                 }}
-                className={`w-full min-h-[54px] rounded-2xl px-3 py-2.5 text-sm sm:text-base font-extrabold font-jp-sans transition flex items-center justify-center gap-1.5 text-center cursor-pointer disabled:cursor-default ${cls}`}
+                className={`w-full min-h-[54px] rounded-2xl px-3 py-2.5 ${
+                  isRightJp
+                    ? 'text-sm sm:text-base font-extrabold font-jp-sans'
+                    : 'text-xs sm:text-sm font-bold'
+                } transition flex items-center justify-center gap-1.5 text-center cursor-pointer disabled:cursor-default ${cls}`}
               >
                 {matched && <Check className="h-3.5 w-3.5 shrink-0" />}
-                <span className="break-words">{item.expression}</span>
-                {!matched && <Volume2 className="h-3.5 w-3.5 shrink-0 opacity-50" />}
+                <span className="break-words">
+                  {isRightJp ? item.expression : item.meaning}
+                </span>
+                {isRightJp && !matched && mode !== 'audio_to_jp' && (
+                  <Volume2 className="h-3.5 w-3.5 shrink-0 opacity-50" />
+                )}
               </button>
             )
           })}

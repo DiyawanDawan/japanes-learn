@@ -53,6 +53,8 @@ export async function GET(request: Request) {
         ? {
             OR: [
               { sentence: { contains: q, mode: 'insensitive' as const } },
+              { kanjiSentence: { contains: q, mode: 'insensitive' as const } },
+              { furigana: { contains: q, mode: 'insensitive' as const } },
               { romaji: { contains: q, mode: 'insensitive' as const } },
               { phonetic: { contains: q, mode: 'insensitive' as const } },
               { meaningId: { contains: q, mode: 'insensitive' as const } },
@@ -108,6 +110,14 @@ export async function POST(request: Request) {
       return forbiddenResponse('Anda belum memiliki izin untuk menambah kalimat pada bahasa ini.')
     }
     const sentence = String(body.sentence || '').trim()
+    const kanjiSentence =
+      language.code === 'ja' && typeof body.kanjiSentence === 'string' && body.kanjiSentence.trim()
+        ? body.kanjiSentence.trim().slice(0, 300)
+        : null
+    const furigana =
+      language.code === 'ja' && typeof body.furigana === 'string' && body.furigana.trim()
+        ? body.furigana.trim().slice(0, 500)
+        : null
     const romaji = String(body.romaji || '').trim()
     const phonetic =
       typeof body.phonetic === 'string' && body.phonetic.trim() ? body.phonetic.trim() : null
@@ -130,6 +140,8 @@ export async function POST(request: Request) {
       data: {
         languageId: language.id,
         sentence,
+        kanjiSentence,
+        furigana,
         romaji: romaji || sentence,
         phonetic,
         meaningId,
@@ -176,6 +188,22 @@ export async function PATCH(request: Request) {
       data: {
         ...(typeof body.sentence === 'string' && body.sentence.trim()
           ? { sentence: body.sentence.trim() }
+          : {}),
+        ...(body.kanjiSentence !== undefined
+          ? {
+              kanjiSentence:
+                isJa && typeof body.kanjiSentence === 'string' && body.kanjiSentence.trim()
+                  ? body.kanjiSentence.trim().slice(0, 300)
+                  : null,
+            }
+          : {}),
+        ...(body.furigana !== undefined
+          ? {
+              furigana:
+                isJa && typeof body.furigana === 'string' && body.furigana.trim()
+                  ? body.furigana.trim().slice(0, 500)
+                  : null,
+            }
           : {}),
         ...(typeof body.romaji === 'string' && body.romaji.trim()
           ? { romaji: body.romaji.trim() }

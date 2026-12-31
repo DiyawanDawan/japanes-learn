@@ -19,6 +19,7 @@ import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAdminConfirm } from './AdminConfirmDialog'
 import AdminModal from './AdminModal'
+import FuriganaText from '../FuriganaText'
 import JapanLoading from './JapanLoading'
 import type { TopicMaterialRow } from './types'
 
@@ -66,6 +67,8 @@ export default function AdminTopicMaterialsPanel({
   const [form, setForm] = useState({
     topicId,
     expression: '',
+    kanjiForm: '',
+    furigana: '',
     contentType: 'auto' as 'auto' | 'character' | 'word' | 'sentence',
     reading: '',
     meaning: '',
@@ -119,6 +122,8 @@ export default function AdminTopicMaterialsPanel({
     setForm({
       topicId: row.topicId,
       expression: row.expression,
+      kanjiForm: row.kanjiForm ?? '',
+      furigana: row.furigana ?? '',
       contentType: row.contentType ?? 'auto',
       reading: row.reading ?? '',
       meaning: row.meaning,
@@ -144,6 +149,8 @@ export default function AdminTopicMaterialsPanel({
             id: editingId,
             topicId: form.topicId,
             expression: form.expression.trim(),
+            kanjiForm: isJapanese ? form.kanjiForm.trim() || null : null,
+            furigana: isJapanese ? form.furigana.trim() || null : null,
             contentType: form.contentType,
             reading: form.reading.trim() || null,
             meaning: form.meaning.trim(),
@@ -156,6 +163,8 @@ export default function AdminTopicMaterialsPanel({
         : {
             topicId,
             expression: form.expression.trim(),
+            kanjiForm: isJapanese ? form.kanjiForm.trim() || null : null,
+            furigana: isJapanese ? form.furigana.trim() || null : null,
             contentType: form.contentType,
             reading: form.reading.trim() || null,
             meaning: form.meaning.trim(),
@@ -690,6 +699,45 @@ export default function AdminTopicMaterialsPanel({
               className={inputCls}
             />
           </div>
+
+          {isJapanese && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-2xl bg-[#fff8f7] border border-[#f0dce0] p-3">
+              <div>
+                <label className="text-[11px] font-semibold text-[#584141]">
+                  Bentuk Kanji (Opsional)
+                </label>
+                <input
+                  value={form.kanjiForm}
+                  onChange={(e) => setForm({ ...form, kanjiForm: e.target.value })}
+                  placeholder="Contoh: 雨 / 食べる / 朝ご飯"
+                  className={`${inputCls} font-jp-serif`}
+                />
+              </div>
+              <div>
+                <label className="text-[11px] font-semibold text-[#584141]">
+                  Furigana di Atas Kanji (Opsional)
+                </label>
+                <input
+                  value={form.furigana}
+                  onChange={(e) => setForm({ ...form, furigana: e.target.value })}
+                  placeholder="Contoh: 食[た]べる / 雨[あめ]"
+                  className={`${inputCls} font-jp-serif`}
+                />
+              </div>
+              {(form.kanjiForm.trim() || form.furigana.trim()) && (
+                <div className="sm:col-span-2 flex flex-wrap items-center gap-2 pt-0.5">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#6f4e56]">
+                    Pratinjau Furigana:
+                  </span>
+                  <FuriganaText
+                    text={form.kanjiForm.trim() || form.expression.trim()}
+                    furigana={form.furigana.trim() || form.expression.trim()}
+                    className="font-jp-serif text-base font-bold text-[#251818]"
+                  />
+                </div>
+              )}
+            </div>
+          )}
 
           <div>
             <label className="text-[11px] font-semibold text-[#584141]">

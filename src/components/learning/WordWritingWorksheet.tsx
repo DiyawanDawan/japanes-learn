@@ -119,7 +119,7 @@ export default function WordWritingWorksheet({
     }
 
     for (const w of HIRAGANA_WORDS) {
-      const variants = resolveWordScriptVariants(w.word, w.romaji)
+      const variants = resolveWordScriptVariants(w.word, w.romaji, w.kanji)
       const levelText = w.level ? `Level ${w.level}` : ''
       const meta = [w.category, levelText].filter(Boolean).join(' • ')
       pushEntry({

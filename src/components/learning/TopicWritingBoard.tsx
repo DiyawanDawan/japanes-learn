@@ -5,6 +5,7 @@ import WordWritingCard, { type WordScriptMode } from './WordWritingCard'
 
 interface TopicWritingBoardProps {
   targetText: string
+  kanjiVariant?: string | null
   reading?: string | null
   meaning?: string | null
   metaLabel?: string | null
@@ -18,6 +19,7 @@ interface TopicWritingBoardProps {
 
 export default function TopicWritingBoard({
   targetText,
+  kanjiVariant,
   reading,
   meaning,
   metaLabel,
@@ -41,6 +43,7 @@ export default function TopicWritingBoard({
 
       <WordWritingCard
         expression={targetText}
+        kanjiVariant={kanjiVariant}
         reading={reading}
         meaning={meaning}
         metaLabel={metaLabel}

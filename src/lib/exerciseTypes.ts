@@ -8,6 +8,7 @@ export const TREE_EXERCISE_OPTIONS: ExerciseOption[] = [
   { key: 'multiple_choice', label: 'Pilihan Ganda' },
   { key: 'word_bank', label: 'Susun Kata/Kalimat' },
   { key: 'match_pairs', label: 'Cocokkan Pasangan' },
+  { key: 'match_audio', label: 'Cocokkan Suara' },
   { key: 'fill_blank', label: 'Lengkapi Kalimat' },
   { key: 'type_answer', label: 'Ketik Jawaban' },
   { key: 'writing_canvas', label: 'Kanvas Menulis' },
@@ -26,6 +27,7 @@ export const CUSTOM_BASE_MODE_OPTIONS: ExerciseOption[] = [
   { key: 'writing_word', label: 'Tulis Kata' },
   { key: 'listening', label: 'Listening (Audio)' },
   { key: 'match_pairs', label: 'Cocokkan Pasangan' },
+  { key: 'match_audio', label: 'Cocokkan Suara' },
   { key: 'audio_card', label: 'Kartu Materi' },
 ]
 

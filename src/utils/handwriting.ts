@@ -140,7 +140,19 @@ export function resolveWordScriptVariants(
     extractedRomaji ||
     (KANA_ONLY_RE.test(kana) ? kanaToSimpleRomaji(kana) : '')
 
-  // Dynamically resolve Kanji counterpart from DB (HIRAGANA_WORDS or KANJI_CHARS) by romaji
+  // Dynamically resolve Kanji counterpart from DB (HIRAGANA_WORDS.kanji, HIRAGANA_WORDS, or KANJI_CHARS)
+  if (!kanji && romaji) {
+    const normRom = romaji.toLowerCase().trim()
+    const directWordWithKanji = HIRAGANA_WORDS.find(
+      (w) =>
+        w.kanji &&
+        w.kanji.trim() &&
+        (w.word === kana || w.romaji.toLowerCase().trim() === normRom),
+    )
+    if (directWordWithKanji?.kanji) {
+      kanji = directWordWithKanji.kanji.trim()
+    }
+  }
   if (!kanji && romaji) {
     const normRom = romaji.toLowerCase().trim()
     const kanjiWordMatch = HIRAGANA_WORDS.find(

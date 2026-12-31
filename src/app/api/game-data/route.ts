@@ -231,6 +231,8 @@ export async function GET(request: Request) {
     const hiraganaWords = words.map((w) => ({
       id: w.id,
       word: w.word,
+      kanji: w.kanji ?? null,
+      furigana: w.furigana ?? null,
       chars: w.chars,
       romaji: w.romaji,
       phonetic: w.phonetic ?? null,
@@ -285,6 +287,8 @@ export async function GET(request: Request) {
     const readingSentences = sentences.map((s) => ({
       id: s.id,
       sentence: s.sentence,
+      kanjiSentence: s.kanjiSentence ?? null,
+      furigana: s.furigana ?? null,
       romaji: s.romaji,
       phonetic: s.phonetic ?? null,
       meaningId: s.meaningId,
@@ -524,12 +528,25 @@ export async function GET(request: Request) {
                         ? 'word'
                         : 'auto'
 
+                const hydratedKanjiForm =
+                  mat.kanjiForm?.trim() ||
+                  refWord?.kanji?.trim() ||
+                  refSentence?.kanjiSentence?.trim() ||
+                  null
+                const hydratedFurigana =
+                  mat.furigana?.trim() ||
+                  refWord?.furigana?.trim() ||
+                  refSentence?.furigana?.trim() ||
+                  null
+
                 return {
                   id: mat.id,
                   topicId: mat.topicId,
                   wordId: mat.wordId ?? null,
                   sentenceId: mat.sentenceId ?? null,
                   expression: hydratedExpression,
+                  kanjiForm: hydratedKanjiForm,
+                  furigana: hydratedFurigana,
                   contentType: hydratedContentType,
                   reading: hydratedReading,
                   meaning: hydratedMeaning,

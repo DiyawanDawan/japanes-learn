@@ -211,6 +211,8 @@ model HiraganaWord {
   languageId     String          @default("lang-ja")
   language       Language        @relation(fields: [languageId], references: [id], onDelete: Cascade)
   word           String
+  kanji          String?
+  furigana       String?
   chars          String[]
   romaji         String
   phonetic       String?
@@ -294,6 +296,8 @@ model ReadingSentence {
   languageId     String          @default("lang-ja")
   language       Language        @relation(fields: [languageId], references: [id], onDelete: Cascade)
   sentence       String
+  kanjiSentence  String?         @map("kanji_sentence")
+  furigana       String?
   romaji         String
   phonetic       String?
   meaningId      String
@@ -666,6 +670,8 @@ model TopicMaterial {
   sentenceId  String?          @map("sentence_id")
   sentence    ReadingSentence? @relation(fields: [sentenceId], references: [id], onDelete: SetNull)
   expression  String
+  kanjiForm   String?          @map("kanji_form")
+  furigana    String?
   contentType String           @default("auto") @map("content_type")
   reading     String?
   meaning     String

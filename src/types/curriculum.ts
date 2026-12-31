@@ -42,6 +42,8 @@ export interface TopicMaterialConfig {
   wordId?: string | null
   sentenceId?: string | null
   expression: string
+  kanjiForm?: string | null
+  furigana?: string | null
   contentType: TopicMaterialContentType
   reading: string | null
   meaning: string

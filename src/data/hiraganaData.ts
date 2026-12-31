@@ -15,6 +15,8 @@ export interface HiraganaCharItem {
 export interface HiraganaWordItem {
   id?: string
   word: string
+  kanji?: string | null
+  furigana?: string | null
   chars: string[]
   romaji: string
   phonetic?: string | null

@@ -24,6 +24,7 @@ import {
   XCircle,
 } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useState } from 'react'
+import FuriganaText from '../FuriganaText'
 import JapanLoading from './JapanLoading'
 import LanguageFlagIcon from './LanguageFlagIcon'
 import {
@@ -1457,6 +1458,8 @@ export function WordsTab({
   const [customCategoryMode, setCustomCategoryMode] = useState(false)
   const [form, setForm] = useState({
     word: '',
+    kanji: '',
+    furigana: '',
     chars: '',
     romaji: '',
     phonetic: '',
@@ -1510,6 +1513,8 @@ export function WordsTab({
     setModalOpen(false)
     setForm({
       word: '',
+      kanji: '',
+      furigana: '',
       chars: '',
       romaji: '',
       phonetic: '',
@@ -1527,6 +1532,8 @@ export function WordsTab({
     setCustomCategoryMode(false)
     setForm({
       word: '',
+      kanji: '',
+      furigana: '',
       chars: '',
       romaji: '',
       phonetic: '',
@@ -1777,6 +1784,40 @@ export function WordsTab({
                   className={inputCls}
                 />
               </div>
+              <div>
+                <label className="text-[11px] font-semibold text-[#6f4e56]">
+                  Bentuk Kanji (opsional)
+                </label>
+                <input
+                  value={form.kanji}
+                  onChange={(e) => setForm({ ...form, kanji: e.target.value })}
+                  placeholder="桜 / 雨 / 食べる"
+                  className={`${inputCls} font-jp-serif`}
+                />
+              </div>
+              <div className="sm:col-span-2 space-y-1.5">
+                <label className="text-[11px] font-semibold text-[#6f4e56]">
+                  Furigana di Atas Kanji (opsional — format: 食[た]べる atau あめ)
+                </label>
+                <input
+                  value={form.furigana}
+                  onChange={(e) => setForm({ ...form, furigana: e.target.value })}
+                  placeholder="桜[さくら] / 雨[あめ] / 食[た]べる"
+                  className={`${inputCls} font-jp-serif`}
+                />
+                {(form.kanji.trim() || form.furigana.trim()) && (
+                  <div className="rounded-xl bg-[#fff8f7] border border-[#f0dce0] px-3 py-2 flex items-center gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#6f4e56]">
+                      Pratinjau:
+                    </span>
+                    <FuriganaText
+                      text={form.kanji.trim() || form.word.trim()}
+                      furigana={form.furigana.trim() || form.word.trim()}
+                      className="font-jp-serif text-lg font-bold text-[#2b171b]"
+                    />
+                  </div>
+                )}
+              </div>
             </>
           ) : (
             <>
@@ -1895,6 +1936,7 @@ export function WordsTab({
             <tr>
               <th className="px-4 py-3">#</th>
               <th className="px-4 py-3">Kata</th>
+              {selectedLang === 'ja' && <th className="px-4 py-3">Kanji</th>}
               <th className="px-4 py-3">{selectedLang === 'ja' ? 'Romaji' : 'Fonetik / IPA'}</th>
               <th className="px-4 py-3">Arti</th>
               <th className="px-4 py-3">{selectedLang === 'ja' ? 'Aksara' : 'Jenis Kata'}</th>
@@ -1906,13 +1948,13 @@ export function WordsTab({
           <tbody className="divide-y divide-[#f5e6e9]">
             {loading ? (
               <tr>
-                <td colSpan={8} className="px-4 py-4">
+                <td colSpan={selectedLang === 'ja' ? 9 : 8} className="px-4 py-4">
                   <JapanLoading message="Memuat daftar kosakata..." />
                 </td>
               </tr>
             ) : rows.length === 0 ? (
               <tr>
-                <td colSpan={8} className="px-4 py-10 text-center space-y-2">
+                <td colSpan={selectedLang === 'ja' ? 9 : 8} className="px-4 py-10 text-center space-y-2">
                   <p className="text-xs font-semibold text-[#6f4e56]">
                     {q.trim() || categoryFilter || levelFilter || scriptFilter
                       ? 'Tidak ada kosakata yang cocok dengan filter.'
@@ -1942,6 +1984,19 @@ export function WordsTab({
                   <td className="px-4 py-2.5 font-jp-serif text-base font-bold text-[#9e2431]">
                     {r.word}
                   </td>
+                  {selectedLang === 'ja' && (
+                    <td className="px-4 py-2.5 font-jp-serif text-base font-bold text-[#2b171b]">
+                      {r.kanji || r.furigana ? (
+                        <FuriganaText
+                          text={r.kanji || r.word}
+                          furigana={r.furigana || r.word}
+                          className="font-bold text-[#2b171b]"
+                        />
+                      ) : (
+                        <span className="text-xs font-normal text-[#9a737c]">—</span>
+                      )}
+                    </td>
+                  )}
                   <td className="px-4 py-2.5 font-semibold">
                     {selectedLang === 'ja' ? r.romaji : r.phonetic || '—'}
                   </td>
@@ -1973,6 +2028,8 @@ export function WordsTab({
                             setCustomCategoryMode(false)
                             setForm({
                               word: r.word,
+                              kanji: r.kanji || '',
+                              furigana: r.furigana || '',
                               chars: r.chars.join(', '),
                               romaji: r.romaji,
                               phonetic: r.phonetic || '',
@@ -2710,6 +2767,8 @@ export function SentencesTab({
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState({
     sentence: '',
+    kanjiSentence: '',
+    furigana: '',
     romaji: '',
     phonetic: '',
     meaningId: '',
@@ -2751,7 +2810,7 @@ export function SentencesTab({
   const closeModal = () => {
     setModalOpen(false)
     setEditingId(null)
-    setForm({ sentence: '', romaji: '', phonetic: '', meaningId: '', script: 'hiragana', level: 1, order: total + 1 })
+    setForm({ sentence: '', kanjiSentence: '', furigana: '', romaji: '', phonetic: '', meaningId: '', script: 'hiragana', level: 1, order: total + 1 })
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -2876,6 +2935,8 @@ export function SentencesTab({
               setEditingId(null)
               setForm({
                 sentence: '',
+                kanjiSentence: '',
+                furigana: '',
                 romaji: '',
                 phonetic: '',
                 meaningId: '',
@@ -2977,6 +3038,40 @@ export function SentencesTab({
                   className={inputCls}
                 />
               </div>
+              <div className="sm:col-span-2">
+                <label className="text-[11px] font-semibold text-[#6f4e56]">
+                  Kalimat Versi Kanji (opsional)
+                </label>
+                <input
+                  value={form.kanjiSentence}
+                  onChange={(e) => setForm({ ...form, kanjiSentence: e.target.value })}
+                  placeholder="私 は 学生 です / 朝 ごはん を 食べます"
+                  className={`${inputCls} font-jp-serif`}
+                />
+              </div>
+              <div className="sm:col-span-2 space-y-1.5">
+                <label className="text-[11px] font-semibold text-[#6f4e56]">
+                  Furigana di Atas Kanji (opsional — format: 私[わたし] は 学生[がくせい] です)
+                </label>
+                <input
+                  value={form.furigana}
+                  onChange={(e) => setForm({ ...form, furigana: e.target.value })}
+                  placeholder="私[わたし] は 学生[がくせい] です"
+                  className={`${inputCls} font-jp-serif`}
+                />
+                {(form.kanjiSentence.trim() || form.furigana.trim()) && (
+                  <div className="rounded-xl bg-[#fff8f7] border border-[#f0dce0] px-3 py-2 flex flex-wrap items-center gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#6f4e56]">
+                      Pratinjau:
+                    </span>
+                    <FuriganaText
+                      text={form.kanjiSentence.trim() || form.sentence.trim()}
+                      furigana={form.furigana.trim() || form.sentence.trim()}
+                      className="font-jp-serif text-base font-bold text-[#2b171b]"
+                    />
+                  </div>
+                )}
+              </div>
             </>
           ) : (
             <div className="sm:col-span-2">
@@ -3040,6 +3135,7 @@ export function SentencesTab({
             <tr>
               <th className="px-4 py-3">Lv</th>
               <th className="px-4 py-3">Kalimat</th>
+              {selectedLang === 'ja' && <th className="px-4 py-3">Kanji</th>}
               <th className="px-4 py-3">{selectedLang === 'ja' ? 'Romaji' : 'Fonetik / IPA'}</th>
               <th className="px-4 py-3">Arti</th>
               {selectedLang === 'ja' && <th className="px-4 py-3">Aksara</th>}
@@ -3049,13 +3145,13 @@ export function SentencesTab({
           <tbody className="divide-y divide-[#f5e6e9]">
             {loading ? (
               <tr>
-                <td colSpan={6} className="px-4 py-4">
+                <td colSpan={selectedLang === 'ja' ? 7 : 5} className="px-4 py-4">
                   <JapanLoading message="Memuat kalimat baca..." />
                 </td>
               </tr>
             ) : rows.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-4 py-10 text-center space-y-2">
+                <td colSpan={selectedLang === 'ja' ? 7 : 5} className="px-4 py-10 text-center space-y-2">
                   <p className="text-xs font-semibold text-[#6f4e56]">
                     {q.trim() || levelFilter || scriptFilter
                       ? 'Tidak ada kalimat yang cocok dengan filter.'
@@ -3083,7 +3179,22 @@ export function SentencesTab({
                   <td className="px-4 py-2.5 font-bold tabular-nums text-[#9e2431]">
                     {formatProficiencyLevel(r.level, selectedLang, langLevels)}
                   </td>
-                  <td className="px-4 py-2.5 font-jp-serif text-sm font-bold">{r.sentence}</td>
+                  <td className="px-4 py-2.5 font-jp-serif text-sm font-bold">
+                    {r.sentence}
+                  </td>
+                  {selectedLang === 'ja' && (
+                    <td className="px-4 py-2.5 font-jp-serif text-sm font-bold text-[#2b171b]">
+                      {r.kanjiSentence || r.furigana ? (
+                        <FuriganaText
+                          text={r.kanjiSentence || r.sentence}
+                          furigana={r.furigana || r.sentence}
+                          className="text-sm font-bold text-[#2b171b]"
+                        />
+                      ) : (
+                        <span className="text-xs font-normal text-[#9a737c]">—</span>
+                      )}
+                    </td>
+                  )}
                   <td className="px-4 py-2.5 text-[#6f4e56]">
                     {selectedLang === 'ja' ? r.romaji : r.phonetic || '—'}
                   </td>
@@ -3096,7 +3207,7 @@ export function SentencesTab({
                   <td className="px-4 py-2.5">
                     {Boolean(langPermissions?.canEditLanguage) ? (
                       <div className="flex justify-end gap-1.5">
-                        <button type="button" onClick={() => { setEditingId(r.id); setForm({ sentence: r.sentence, romaji: r.romaji, phonetic: r.phonetic || '', meaningId: r.meaningId, script: r.script || 'hiragana', level: r.level, order: r.order }); setModalOpen(true) }} className={btnSoft}><Pencil className="w-3.5 h-3.5" /></button>
+                        <button type="button" onClick={() => { setEditingId(r.id); setForm({ sentence: r.sentence, kanjiSentence: r.kanjiSentence || '', furigana: r.furigana || '', romaji: r.romaji, phonetic: r.phonetic || '', meaningId: r.meaningId, script: r.script || 'hiragana', level: r.level, order: r.order }); setModalOpen(true) }} className={btnSoft}><Pencil className="w-3.5 h-3.5" /></button>
                         <button type="button" onClick={() => handleDelete(r)} className="rounded-xl bg-red-50 px-2.5 py-1.5 text-red-700 hover:bg-red-100 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
                       </div>
                     ) : (

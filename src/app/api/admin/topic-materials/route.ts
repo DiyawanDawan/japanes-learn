@@ -94,6 +94,8 @@ export async function POST(request: Request) {
         wordId: string | null
         sentenceId: string | null
         expression: string
+        kanjiForm: string | null
+        furigana: string | null
         contentType: 'auto' | 'character' | 'word' | 'sentence'
         reading: string | null
         meaning: string
@@ -124,6 +126,8 @@ export async function POST(request: Request) {
           wordId: cleanOptional(raw.wordId, 120),
           sentenceId: cleanOptional(raw.sentenceId, 120),
           expression: expr,
+          kanjiForm: cleanOptional(raw.kanjiForm, 240),
+          furigana: cleanOptional(raw.furigana, 500),
           contentType: cleanContentType(raw.contentType),
           reading: cleanOptional(raw.reading, 200),
           meaning: mean,
@@ -160,6 +164,8 @@ export async function POST(request: Request) {
     }
 
     const expression = String(body.expression || '').trim().slice(0, 240)
+    const kanjiForm = cleanOptional(body.kanjiForm, 240)
+    const furigana = cleanOptional(body.furigana, 500)
     const contentType = cleanContentType(body.contentType)
     const wordId = cleanOptional(body.wordId, 120)
     const sentenceId = cleanOptional(body.sentenceId, 120)
@@ -197,6 +203,8 @@ export async function POST(request: Request) {
         wordId,
         sentenceId,
         expression,
+        kanjiForm,
+        furigana,
         contentType,
         reading,
         meaning,
@@ -381,6 +389,8 @@ export async function PATCH(request: Request) {
         ...(typeof body.expression === 'string' && body.expression.trim()
           ? { expression: body.expression.trim().slice(0, 240) }
           : {}),
+        ...(body.kanjiForm !== undefined ? { kanjiForm: cleanOptional(body.kanjiForm, 240) } : {}),
+        ...(body.furigana !== undefined ? { furigana: cleanOptional(body.furigana, 500) } : {}),
         ...(body.contentType !== undefined
           ? { contentType: cleanContentType(body.contentType) }
           : {}),

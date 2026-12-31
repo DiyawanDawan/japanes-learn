@@ -21,6 +21,7 @@ import { HIRAGANA_CHARS } from '../data/hiraganaData'
 import { playCorrectSound, playFeedbackWithSpeech, playWrongSound } from '../utils/sound'
 
 const MAX_PLAYER_HP = 7
+const MAX_ENEMIES = 5
 
 const GROUP_FILTERS = [
   { id: 'Semua', label: 'Semua' },
@@ -188,20 +189,30 @@ function ShooterGame({
 
   const spawnEnemy = useCallback(
     (currentEnemies, forcedBaseX = null) => {
+      if (currentEnemies.length >= MAX_ENEMIES) return null
+
+      const spawnY = 8 + Math.random() * 6
+      const lanes = [16, 33, 50, 67, 84].sort(() => Math.random() - 0.5)
+      let safeBaseX: number | null = forcedBaseX
+
+      if (safeBaseX === null) {
+        for (const lane of lanes) {
+          const candidate = Math.max(14, Math.min(86, lane + (Math.random() - 0.5) * 6))
+          const crowded = currentEnemies.some(
+            (e) => Math.abs(e.x - candidate) < 17 && Math.abs(e.y - spawnY) < 22,
+          )
+          if (!crowded) {
+            safeBaseX = candidate
+            break
+          }
+        }
+      }
+
+      if (safeBaseX === null) return null
+
       const charObj = pool[Math.floor(Math.random() * pool.length)]
       const id = nextIdRef.current
       nextIdRef.current += 1
-
-      // Pick a spread-out X position between 12% and 88%
-      const baseX =
-        forcedBaseX !== null
-          ? forcedBaseX
-          : 12 + Math.floor(Math.random() * 76)
-
-      // Avoid overlapping closely at the top
-      const tooClose = currentEnemies.some((e) => e.y < 24 && Math.abs(e.x - baseX) < 15)
-      const safeBaseX = tooClose ? ((baseX + 36) % 72) + 14 : baseX
-
       const maxHp = 3
 
       return {
@@ -212,7 +223,7 @@ function ShooterGame({
         maxHp,
         baseX: safeBaseX,
         x: safeBaseX,
-        y: 6 + Math.random() * 6,
+        y: spawnY,
         sway: 4 + Math.random() * 5,
         phase: Math.random() * Math.PI * 2,
         speed: activeSpeed.baseSpeed + Math.min(activeSpeed.maxBonus, scoreRef.current / 6000),
@@ -222,11 +233,18 @@ function ShooterGame({
   )
 
   const startGame = () => {
-    // Spawn an opening attacking squadron of 4 enemies
-    const starter = []
-      ;[18, 40, 62, 82].forEach((bx) => {
-        starter.push(spawnEnemy(starter, bx))
-      })
+    // Spawn an opening attacking squadron of 3 spaced-out enemies
+    const starter: any[] = []
+    ;[
+      { bx: 20, y: 10 },
+      { bx: 50, y: 20 },
+      { bx: 80, y: 13 },
+    ].forEach(({ bx, y }) => {
+      const spawned = spawnEnemy(starter, bx)
+      if (spawned) {
+        starter.push({ ...spawned, y })
+      }
+    })
 
     enemiesRef.current = starter
     missilesRef.current = []
@@ -355,15 +373,30 @@ function ShooterGame({
         }
       }
 
-      // 2. Move attacking enemy squadron downward with sine-wave weave
+      // 2. Move attacking enemy squadron downward with gentle sine-wave weave
       let nextEnemies = enemiesRef.current.map((e) => {
         const nextY = e.y + e.speed
         const weaveX = Math.max(
-          10,
-          Math.min(90, e.baseX + Math.sin(nextY * 0.09 + e.phase) * e.sway),
+          12,
+          Math.min(88, e.baseX + Math.sin(nextY * 0.08 + e.phase) * Math.min(e.sway, 3.2)),
         )
         return { ...e, y: nextY, x: weaveX }
       })
+
+      // Gentle horizontal separation so meteors never stack on top of each other
+      for (let i = 0; i < nextEnemies.length; i += 1) {
+        for (let j = i + 1; j < nextEnemies.length; j += 1) {
+          const a = nextEnemies[i]
+          const b = nextEnemies[j]
+          const dx = b.x - a.x
+          const dy = b.y - a.y
+          if (Math.abs(dx) < 15 && Math.abs(dy) < 15) {
+            const push = dx >= 0 ? 1.1 : -1.1
+            nextEnemies[i] = { ...a, x: Math.max(12, Math.min(88, a.x - push)) }
+            nextEnemies[j] = { ...b, x: Math.max(12, Math.min(88, b.x + push)) }
+          }
+        }
+      }
 
       // 3. Move upward missiles
       let nextMissiles = missilesRef.current
@@ -565,12 +598,18 @@ function ShooterGame({
         nextEnemies = nextEnemies.filter((e) => e.y < 95)
       }
 
-      // 7. Spawn attacking waves: scales up when the player is slow to shoot enemies
+      // 7. Spawn attacking waves capped at MAX_ENEMIES so meteors never crowd or overlap
       const idleSeconds = (Date.now() - lastHitAtRef.current) / 1000
-      const desiredCount = Math.min(10, 4 + Math.floor(hitsRef.current / 8) + Math.floor(idleSeconds / 4))
-      const spawnChance = idleSeconds > 4 ? 0.09 : 0.05
+      const desiredCount = Math.min(
+        MAX_ENEMIES,
+        3 + Math.floor(hitsRef.current / 10) + Math.floor(idleSeconds / 6),
+      )
+      const spawnChance = idleSeconds > 5 ? 0.06 : 0.035
       if (nextEnemies.length < desiredCount && (nextEnemies.length < 2 || Math.random() < spawnChance)) {
-        nextEnemies = [...nextEnemies, spawnEnemy(nextEnemies)]
+        const spawned = spawnEnemy(nextEnemies)
+        if (spawned) {
+          nextEnemies = [...nextEnemies, spawned]
+        }
       }
 
       // 8. Keep jet's Latin weapon equipped to an active enemy on screen

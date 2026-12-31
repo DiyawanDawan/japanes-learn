@@ -35,10 +35,12 @@ import {
 import {
   FillBlankBoard,
   MatchPairsBoard,
+  type MatchPairsMode,
   tokenizeExpressionForWordBank,
   WordBankBoard,
 } from './exerciseBoards'
 import MaterialDetailView from './MaterialDetailView'
+import FuriganaText from '../FuriganaText'
 import TopicWritingBoard from './TopicWritingBoard'
 
 type ExerciseKind =
@@ -51,6 +53,7 @@ type ExerciseKind =
   | 'writing_word'
   | 'listening'
   | 'match_pairs'
+  | 'match_audio'
 
 interface ExerciseStep {
   kind: ExerciseKind
@@ -58,6 +61,7 @@ interface ExerciseStep {
   drawTarget?: string
   options?: string[]
   pairMaterials?: TopicMaterialConfig[]
+  matchMode?: MatchPairsMode
   bankTokens?: string[]
   targetTokens?: string[]
   blankPrefix?: string
@@ -114,6 +118,7 @@ function buildSteps(
   const hasWritingWord = activeModes.has('writing_word')
   const hasListening = activeModes.has('listening') || isReviewQuiz
   let hasMatchPairs = activeModes.has('match_pairs') || isReviewQuiz
+  const hasMatchAudio = activeModes.has('match_audio')
 
   const hasInteractive =
     hasChoice ||
@@ -123,7 +128,8 @@ function buildSteps(
     hasWritingCanvas ||
     hasWritingWord ||
     hasListening ||
-    hasMatchPairs
+    hasMatchPairs ||
+    hasMatchAudio
 
   // Ensure every lesson has interactive practice even if only audio_card/gojuon_chart is configured
   if (!hasInteractive) {
@@ -202,14 +208,32 @@ function buildSteps(
     }
   }
 
-  // 4. Match pairs (chunks of up to 5 pairs)
+  // 4. Match pairs (rotates between JP-left, Meaning/Romaji-left, and Audio-only-left!)
   if (hasMatchPairs && materials.length >= 2) {
     const pairSlice = shuffle(materials).slice(0, Math.min(5, materials.length))
+    const variedModes: MatchPairsMode[] = hasMatchAudio
+      ? ['jp_to_meaning', 'meaning_to_jp']
+      : ['jp_to_meaning', 'meaning_to_jp', 'audio_to_jp']
+    const pickedMode =
+      variedModes[Math.floor(Math.random() * variedModes.length)]
     steps.push({
       kind: 'match_pairs',
       material: pairSlice[0],
       pairMaterials: pairSlice,
+      matchMode: pickedMode,
       customLabel: customLabels.get('match_pairs'),
+    })
+  }
+
+  // 4b. Dedicated Listening Match (Cocokkan Suara — audio-only left <-> Japanese right)
+  if (hasMatchAudio && materials.length >= 2) {
+    const pairSlice = shuffle(materials).slice(0, Math.min(5, materials.length))
+    steps.push({
+      kind: 'match_audio',
+      material: pairSlice[0],
+      pairMaterials: pairSlice,
+      matchMode: 'audio_to_jp',
+      customLabel: customLabels.get('match_audio') || 'Cocokkan Suara',
     })
   }
 
@@ -274,39 +298,56 @@ function buildSteps(
     }
   }
 
-  // 8. Writing canvas (Kanvas Menulis — characters or short targets)
+  const isWordMaterial = (m: TopicMaterialConfig): boolean =>
+    m.contentType !== 'character' && splitWordForWriting(m.expression, 8).length >= 2
+
+  const isCharMaterial = (m: TopicMaterialConfig): boolean =>
+    m.contentType === 'character' || splitWordForWriting(m.expression, 8).length <= 1
+
+  // 8. Writing canvas ("Kanvas Menulis" — strictly single characters when Tulis Kata is also active)
   if (hasWritingCanvas) {
     const canvasMaterials = hasWritingWord
-      ? sampleMaterials.filter((m) => splitWordForWriting(m.expression, 8).length <= 1)
+      ? sampleMaterials.filter(isCharMaterial)
       : sampleMaterials
     for (const mat of canvasMaterials.slice(0, 5)) {
       const chars = splitWordForWriting(mat.expression, 8)
       if (chars.length === 0) continue
-      const drawTarget = chars.join('')
+      const single = isCharMaterial(mat)
       steps.push({
-        kind: 'writing_canvas',
+        kind: single ? 'writing_canvas' : 'writing_word',
         material: mat,
-        drawTarget,
-        customLabel: customLabels.get('writing_canvas'),
+        drawTarget: single ? chars[0] : chars.join(''),
+        customLabel:
+          customLabels.get('writing_canvas') || (single ? 'Tulis Huruf' : 'Tulis Kata'),
       })
     }
   }
 
-  // 9. Word writing worksheet (Tulis Kata — multi-character word grid up to 8 chars)
+  // 9. Word writing worksheet ("Tulis Kata" — strictly multi-character words, never single chars!)
   if (hasWritingWord) {
-    const multiChar = sampleMaterials.filter(
-      (m) => splitWordForWriting(m.expression, 8).length >= 2,
-    )
-    const wordPool = multiChar.length > 0 ? multiChar : sampleMaterials
-    for (const mat of wordPool.slice(0, 5)) {
-      const chars = splitWordForWriting(mat.expression, 8)
-      if (chars.length === 0) continue
-      steps.push({
-        kind: 'writing_word',
-        material: mat,
-        drawTarget: chars.join(''),
-        customLabel: customLabels.get('writing_word'),
-      })
+    const wordPool = sampleMaterials.filter(isWordMaterial)
+    if (wordPool.length > 0) {
+      for (const mat of wordPool.slice(0, 5)) {
+        const chars = splitWordForWriting(mat.expression, 8)
+        steps.push({
+          kind: 'writing_word',
+          material: mat,
+          drawTarget: chars.join(''),
+          customLabel: customLabels.get('writing_word') || 'Tulis Kata',
+        })
+      }
+    } else if (!hasWritingCanvas) {
+      // Topic only has single-character items: fall back cleanly as "Tulis Huruf"
+      for (const mat of sampleMaterials.slice(0, 5)) {
+        const chars = splitWordForWriting(mat.expression, 1)
+        if (chars.length === 0) continue
+        steps.push({
+          kind: 'writing_canvas',
+          material: mat,
+          drawTarget: chars[0],
+          customLabel: 'Tulis Huruf',
+        })
+      }
     }
   }
 
@@ -434,7 +475,10 @@ export default function TopicPracticeView({
     setWrongLeftId(null)
     setWrongRightId(null)
     setPairMistakes(0)
-    if (step?.kind === 'match_pairs' && step.pairMaterials) {
+    if (
+      (step?.kind === 'match_pairs' || step?.kind === 'match_audio') &&
+      step.pairMaterials
+    ) {
       setShuffledRight(shuffle(step.pairMaterials))
     } else {
       setShuffledRight([])
@@ -571,7 +615,10 @@ export default function TopicPracticeView({
       isCorrect = evalRes.isCorrect
       detail = evalRes.reason
       setWritingCellResults(evalRes.cellResults)
-    } else if (currentStep.kind === 'match_pairs') {
+    } else if (
+      currentStep.kind === 'match_pairs' ||
+      currentStep.kind === 'match_audio'
+    ) {
       isCorrect = matchedPairIds.size >= (currentStep.pairMaterials?.length || 0)
       detail = pairMistakes === 0 ? 'Semua pasangan cocok tanpa salah!' : 'Semua pasangan berhasil dicocokkan!'
     }
@@ -669,6 +716,7 @@ export default function TopicPracticeView({
       case 'writing_word':
         return canvasCellStrokes.some((cell) => cell.length > 0)
       case 'match_pairs':
+      case 'match_audio':
         return false // Auto-checks when all matched
       default:
         return false
@@ -859,7 +907,9 @@ export default function TopicPracticeView({
                               ? 'Kanvas Menulis'
                               : currentStep.kind === 'writing_word'
                                 ? 'Tulis Kata'
-                                : 'Cocokkan Pasangan')}
+                                : currentStep.kind === 'match_audio'
+                                  ? 'Cocokkan Suara'
+                                  : 'Cocokkan Pasangan')}
             </span>
 
             {currentStep.isRetry && (
@@ -877,7 +927,15 @@ export default function TopicPracticeView({
                 Kenali bentuk, pelafalan, dan artinya:
               </p>
               <p className="text-4xl sm:text-5xl font-extrabold font-jp-sans text-[#2b171b]">
-                {currentStep.material.expression}
+                {currentStep.material.kanjiForm || currentStep.material.furigana ? (
+                  <FuriganaText
+                    text={currentStep.material.kanjiForm || currentStep.material.expression}
+                    furigana={currentStep.material.furigana || currentStep.material.expression}
+                    className="justify-center"
+                  />
+                ) : (
+                  currentStep.material.expression
+                )}
               </p>
               {currentStep.material.reading && (
                 <p className="inline-block rounded-full bg-[#f9eaed] px-4 py-1 text-sm font-bold text-[#7d061d]">
@@ -1182,6 +1240,7 @@ export default function TopicPracticeView({
             currentStep.kind === 'writing_word') && (
             <TopicWritingBoard
               targetText={currentStep.drawTarget || currentStep.material.expression.trim()}
+              kanjiVariant={currentStep.material.kanjiForm}
               reading={currentStep.material.reading}
               meaning={currentStep.material.meaning}
               metaLabel={section.title}
@@ -1194,11 +1253,18 @@ export default function TopicPracticeView({
             />
           )}
 
-          {/* 8. Match Pairs */}
-          {currentStep.kind === 'match_pairs' && (
+          {/* 8. Match Pairs & Listening Match (Cocokkan Suara) */}
+          {(currentStep.kind === 'match_pairs' ||
+            currentStep.kind === 'match_audio') && (
             <MatchPairsBoard
               leftItems={currentStep.pairMaterials || []}
               rightItems={shuffledRight}
+              mode={
+                currentStep.matchMode ||
+                (currentStep.kind === 'match_audio'
+                  ? 'audio_to_jp'
+                  : 'meaning_to_jp')
+              }
               selectedLeftId={pairLeftId}
               selectedRightId={pairRightId}
               matchedIds={matchedPairIds}
@@ -1257,7 +1323,8 @@ export default function TopicPracticeView({
                 <span>{stepIndex + 1 >= steps.length ? 'Lihat Hasil' : 'Lanjut'}</span>
                 <ArrowRight className="h-4 w-4" />
               </button>
-            ) : currentStep.kind === 'match_pairs' ? (
+            ) : currentStep.kind === 'match_pairs' ||
+              currentStep.kind === 'match_audio' ? (
               <span className="text-xs font-semibold text-[#6f4e56]">
                 Cocokkan semua pasangan untuk lanjut
               </span>

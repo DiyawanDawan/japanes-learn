@@ -224,6 +224,8 @@ export interface HiraganaCharRow {
 export interface HiraganaWordRow {
   id: string
   word: string
+  kanji?: string | null
+  furigana?: string | null
   chars: string[]
   romaji: string
   phonetic?: string | null
@@ -275,6 +277,8 @@ export interface TopicMaterialRow {
   wordId?: string | null
   sentenceId?: string | null
   expression: string
+  kanjiForm?: string | null
+  furigana?: string | null
   contentType: 'auto' | 'character' | 'word' | 'sentence'
   reading: string | null
   meaning: string
@@ -369,6 +373,8 @@ export interface GameLevelRow {
 export interface ReadingSentenceRow {
   id: string
   sentence: string
+  kanjiSentence?: string | null
+  furigana?: string | null
   romaji: string
   phonetic?: string | null
   meaningId: string
