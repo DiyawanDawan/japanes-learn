@@ -164,13 +164,14 @@ function buildSteps(
     return shuffle([target.expression.trim(), ...uniqueDistractors])
   }
 
-  const steps: ExerciseStep[] = []
+  const introSteps: ExerciseStep[] = []
+  const drillSteps: ExerciseStep[] = []
   const sampleMaterials = materials.slice(0, 8)
 
   // 1. Audio intro cards (max 5 to keep session snappy)
   if (hasAudioCard) {
     for (const mat of sampleMaterials.slice(0, 5)) {
-      steps.push({
+      introSteps.push({
         kind: 'audio_card',
         material: mat,
         customLabel: customLabels.get('audio_card'),
@@ -183,7 +184,7 @@ function buildSteps(
     for (const mat of shuffle(sampleMaterials).slice(0, 5)) {
       const options = pickMeaningOptions(mat)
       if (options.length >= 2) {
-        steps.push({
+        drillSteps.push({
           kind: 'multiple_choice',
           material: mat,
           options,
@@ -198,7 +199,7 @@ function buildSteps(
     for (const mat of shuffle(sampleMaterials).slice(0, 4)) {
       const options = pickExpressionOptions(mat)
       if (options.length >= 2) {
-        steps.push({
+        drillSteps.push({
           kind: 'listening',
           material: mat,
           options,
@@ -216,7 +217,7 @@ function buildSteps(
       : ['jp_to_meaning', 'meaning_to_jp', 'audio_to_jp']
     const pickedMode =
       variedModes[Math.floor(Math.random() * variedModes.length)]
-    steps.push({
+    drillSteps.push({
       kind: 'match_pairs',
       material: pairSlice[0],
       pairMaterials: pairSlice,
@@ -228,7 +229,7 @@ function buildSteps(
   // 4b. Dedicated Listening Match (Cocokkan Suara — audio-only left <-> Japanese right)
   if (hasMatchAudio && materials.length >= 2) {
     const pairSlice = shuffle(materials).slice(0, Math.min(5, materials.length))
-    steps.push({
+    drillSteps.push({
       kind: 'match_audio',
       material: pairSlice[0],
       pairMaterials: pairSlice,
@@ -237,9 +238,9 @@ function buildSteps(
     })
   }
 
-  // 5. Word bank (build expression from tokens)
+  // 5. Word bank (build expression from tokens — scan ALL materials so words after chars are included!)
   if (hasWordBank) {
-    const bankCandidates = sampleMaterials.filter(
+    const bankCandidates = materials.filter(
       (m) => tokenizeExpressionForWordBank(m.expression).length >= 2,
     )
     for (const mat of shuffle(bankCandidates).slice(0, 4)) {
@@ -250,7 +251,7 @@ function buildSteps(
           .flatMap((x) => tokenizeExpressionForWordBank(x.expression))
           .filter((tok) => tok && !targetTokens.includes(tok)),
       ).slice(0, 2)
-      steps.push({
+      drillSteps.push({
         kind: 'word_bank',
         material: mat,
         targetTokens,
@@ -262,7 +263,7 @@ function buildSteps(
 
   // 6. Fill blank
   if (hasFillBlank) {
-    const blankCandidates = sampleMaterials.filter(
+    const blankCandidates = materials.filter(
       (m) => tokenizeExpressionForWordBank(m.expression).length >= 2,
     )
     for (const mat of shuffle(blankCandidates).slice(0, 4)) {
@@ -275,7 +276,7 @@ function buildSteps(
           .filter((tok) => tok && tok !== blankAnswer),
       )
       const options = shuffle([blankAnswer, ...Array.from(new Set(distractorToks)).slice(0, 3)])
-      steps.push({
+      drillSteps.push({
         kind: 'fill_blank',
         material: mat,
         blankPrefix: tokens.slice(0, blankIdx).join(' '),
@@ -290,7 +291,7 @@ function buildSteps(
   // 7. Type answer (type romaji/reading or meaning)
   if (hasTypeAnswer) {
     for (const mat of shuffle(sampleMaterials).slice(0, 3)) {
-      steps.push({
+      drillSteps.push({
         kind: 'type_answer',
         material: mat,
         customLabel: customLabels.get('type_answer'),
@@ -304,16 +305,16 @@ function buildSteps(
   const isCharMaterial = (m: TopicMaterialConfig): boolean =>
     m.contentType === 'character' || splitWordForWriting(m.expression, 8).length <= 1
 
-  // 8. Writing canvas ("Kanvas Menulis" — strictly single characters when Tulis Kata is also active)
+  // 8. Writing canvas ("Kanvas Menulis" — scan ALL materials so single chars & words are both found!)
   if (hasWritingCanvas) {
     const canvasMaterials = hasWritingWord
-      ? sampleMaterials.filter(isCharMaterial)
-      : sampleMaterials
-    for (const mat of canvasMaterials.slice(0, 5)) {
+      ? materials.filter(isCharMaterial)
+      : materials
+    for (const mat of shuffle(canvasMaterials).slice(0, 5)) {
       const chars = splitWordForWriting(mat.expression, 8)
       if (chars.length === 0) continue
       const single = isCharMaterial(mat)
-      steps.push({
+      drillSteps.push({
         kind: single ? 'writing_canvas' : 'writing_word',
         material: mat,
         drawTarget: single ? chars[0] : chars.join(''),
@@ -323,13 +324,13 @@ function buildSteps(
     }
   }
 
-  // 9. Word writing worksheet ("Tulis Kata" — strictly multi-character words, never single chars!)
+  // 9. Word writing worksheet ("Tulis Kata" — scan ALL materials so words like にほん at index 8+ are NEVER skipped!)
   if (hasWritingWord) {
-    const wordPool = sampleMaterials.filter(isWordMaterial)
+    const wordPool = materials.filter(isWordMaterial)
     if (wordPool.length > 0) {
-      for (const mat of wordPool.slice(0, 5)) {
+      for (const mat of shuffle(wordPool).slice(0, 5)) {
         const chars = splitWordForWriting(mat.expression, 8)
-        steps.push({
+        drillSteps.push({
           kind: 'writing_word',
           material: mat,
           drawTarget: chars.join(''),
@@ -337,11 +338,10 @@ function buildSteps(
         })
       }
     } else if (!hasWritingCanvas) {
-      // Topic only has single-character items: fall back cleanly as "Tulis Huruf"
-      for (const mat of sampleMaterials.slice(0, 5)) {
+      for (const mat of shuffle(materials).slice(0, 5)) {
         const chars = splitWordForWriting(mat.expression, 1)
         if (chars.length === 0) continue
-        steps.push({
+        drillSteps.push({
           kind: 'writing_canvas',
           material: mat,
           drawTarget: chars[0],
@@ -351,7 +351,22 @@ function buildSteps(
     }
   }
 
-  return steps
+  // Smart spaced-recall shuffle: randomize drills while avoiding back-to-back identical materials
+  const pool = shuffle(drillSteps)
+  const interleaved: ExerciseStep[] = []
+  while (pool.length > 0) {
+    const prev = interleaved[interleaved.length - 1]
+    let pickIdx = pool.findIndex(
+      (s) => s.material.id !== prev?.material.id && s.kind !== prev?.kind,
+    )
+    if (pickIdx === -1) {
+      pickIdx = pool.findIndex((s) => s.material.id !== prev?.material.id)
+    }
+    if (pickIdx === -1) pickIdx = 0
+    interleaved.push(pool.splice(pickIdx, 1)[0])
+  }
+
+  return [...introSteps, ...interleaved]
 }
 
 export interface TopicCompletionResult {
