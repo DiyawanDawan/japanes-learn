@@ -45,7 +45,7 @@ export function sanitizeWordHints(
       if (furigana) entry.furigana = furigana
     }
 
-    const note = cleanOptionalText(rec.note, 160)
+    const note = cleanOptionalText(rec.note, 220)
     if (note) entry.note = note
 
     out.push(entry)

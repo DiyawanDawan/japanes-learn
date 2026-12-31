@@ -908,6 +908,7 @@ export default function AdminTopicMaterialsPanel({
             onChange={(next) => setForm({ ...form, wordHints: next })}
             sourceText={form.expression}
             kanjiSourceText={form.kanjiForm}
+            meaningContext={form.meaning}
             languageCode={languageCode}
           />
 

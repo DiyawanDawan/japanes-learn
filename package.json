@@ -12,7 +12,8 @@
     "db:push": "prisma db push",
     "db:deploy": "prisma migrate deploy && node prisma/sync-to-supabase.mjs",
     "db:seed": "node prisma/seed.mjs",
-    "test:smtp": "node scripts/test-smtp.mjs"
+    "test:smtp": "node scripts/test-smtp.mjs",
+    "test:word-hints": "node --test scripts/test-word-hints-ai.mjs"
   },
   "prisma": {
     "seed": "node prisma/seed.mjs"

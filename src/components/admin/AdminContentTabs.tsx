@@ -3141,6 +3141,7 @@ export function SentencesTab({
             onChange={(next) => setForm({ ...form, wordHints: next })}
             sourceText={form.sentence}
             kanjiSourceText={form.kanjiSentence}
+            meaningContext={form.meaningId}
             languageCode={selectedLang}
           />
           <div className="sm:col-span-2 flex justify-end gap-2 pt-2">

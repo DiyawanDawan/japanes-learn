@@ -1,9 +1,28 @@
 'use client'
 
-import { ChevronDown, ChevronUp, Plus, Sparkles, Trash2 } from 'lucide-react'
+import {
+  BookOpenText,
+  ChevronDown,
+  ChevronUp,
+  Database,
+  Languages,
+  Loader2,
+  Plus,
+  Trash2,
+} from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { WordHintEntry } from '@/types/curriculum'
 import type { HiraganaWordRow } from './types'
+
+const FREE_AI_MODELS = [
+  { id: '', label: 'AI: Otomatis (Gratis)' },
+  { id: 'nvidia/nemotron-3-ultra-550b-a55b:free', label: 'Nemotron 3 Ultra 550B' },
+  { id: 'google/gemma-4-26b-a4b-it:free', label: 'Gemma 4 26B A4B' },
+  { id: 'nvidia/nemotron-3.5-super-vl:free', label: 'Nemotron 3.5 Super VL' },
+  { id: 'z-ai/glm-5.3:free', label: 'GLM 5.3' },
+  { id: 'particle-ai/particle-1:free', label: 'Particle-1' },
+  { id: 'nvidia/nemotron-3.5-lightning:free', label: 'Nemotron 3.5 Lightning' },
+]
 
 const fieldCls =
   'w-full rounded-lg bg-[#faf3f4] px-2.5 py-1.5 text-xs text-[#251818] outline-none transition focus:bg-white focus:ring-2 focus:ring-[#7d061d]/15'
@@ -77,17 +96,22 @@ export default function WordHintsEditor({
   sourceText,
   languageCode,
   kanjiSourceText,
+  meaningContext,
 }: {
   value: WordHintEntry[]
   onChange: (next: WordHintEntry[]) => void
   sourceText: string
   languageCode?: string
   kanjiSourceText?: string
+  meaningContext?: string
 }) {
   const isJapanese = (languageCode || '').toLowerCase() === 'ja'
   const [open, setOpen] = useState(value.length > 0)
   const [loading, setLoading] = useState(false)
+  const [aiLoading, setAiLoading] = useState(false)
+  const [selectedModel, setSelectedModel] = useState('')
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
+  const [statusIsError, setStatusIsError] = useState(false)
   const [previewIdx, setPreviewIdx] = useState<number | null>(null)
   const wordCacheRef = useRef<Map<string, HiraganaWordRow[]>>(new Map())
 
@@ -214,13 +238,61 @@ export default function WordHintsEditor({
       setOpen(true)
       onChange(nextRows)
       setPreviewIdx(null)
+      setStatusIsError(false)
       setStatusMsg(
         `${nextRows.length} token terdeteksi (${matchedCount} terisi otomatis dari DB). Lengkapi arti yang masih kosong.`,
       )
     } catch {
+      setStatusIsError(true)
       setStatusMsg('Gagal mengambil kamus kosakata DB.')
     } finally {
       setLoading(false)
+    }
+  }
+
+  const handleAiSplit = async () => {
+    const text = sourceText.trim()
+    if (!text) {
+      setStatusIsError(true)
+      setStatusMsg('Isi kalimat atau ungkapan utama terlebih dahulu.')
+      return
+    }
+    const langKey = (languageCode || 'ja').toLowerCase()
+    setAiLoading(true)
+    setStatusIsError(false)
+    setStatusMsg('Meminta bantuan OpenRouter AI sambil mencocokkan tabel kosakata DB...')
+    try {
+      const res = await fetch('/api/admin/word-hints/ai-split', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          lang: langKey,
+          sourceText: text,
+          kanjiSourceText: kanjiSourceText?.trim() || undefined,
+          meaningContext: meaningContext?.trim() || undefined,
+          model: selectedModel || undefined,
+        }),
+      })
+      const json = await res.json()
+      if (!res.ok || !json.ok || !Array.isArray(json.data)) {
+        setStatusIsError(true)
+        setStatusMsg(json.message || 'Gagal memecah hint dengan AI.')
+        return
+      }
+      setOpen(true)
+      onChange(json.data)
+      setPreviewIdx(null)
+      const modelShort = String(json.modelUsed || '').split('/').pop() || json.modelUsed
+      const stats = json.stats as { total?: number; dbMatched?: number; aiGenerated?: number } | undefined
+      setStatusIsError(false)
+      setStatusMsg(
+        `${stats?.total ?? json.data.length} token selesai (${stats?.dbMatched ?? 0} cocok DB, ${stats?.aiGenerated ?? 0} dilengkapi AI • ${modelShort}). Silakan tinjau sebelum menyimpan.`,
+      )
+    } catch {
+      setStatusIsError(true)
+      setStatusMsg('Gagal terhubung ke endpoint AI OpenRouter.')
+    } finally {
+      setAiLoading(false)
     }
   }
 
@@ -232,7 +304,7 @@ export default function WordHintsEditor({
         className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 text-left hover:bg-[#fff2f4] transition cursor-pointer"
       >
         <div className="flex items-center gap-2 min-w-0">
-          <Sparkles className="w-3.5 h-3.5 text-[#7d061d] shrink-0" />
+          <BookOpenText className="w-3.5 h-3.5 text-[#7d061d] shrink-0" />
           <span className="text-xs font-bold text-[#2b171b] truncate">
             Petunjuk Arti Per Kata (Opsional — Gaya Duolingo)
           </span>
@@ -256,12 +328,38 @@ export default function WordHintsEditor({
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
-                disabled={loading}
+                disabled={loading || aiLoading}
                 onClick={() => void handleAutoFillFromDb()}
-                className="inline-flex items-center gap-1 rounded-full bg-[#7d061d] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#9e2431] disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#7d061d] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#9e2431] disabled:opacity-50 cursor-pointer whitespace-nowrap"
               >
-                <Sparkles className="w-3 h-3" />
+                <Database className="w-3 h-3" />
                 {loading ? 'Mencocokkan...' : 'Pecah & Isi Otomatis dari Kosakata DB'}
+              </button>
+              <select
+                value={selectedModel}
+                disabled={aiLoading}
+                onChange={(e) => setSelectedModel(e.target.value)}
+                aria-label="Pilih model OpenRouter gratis"
+                className="rounded-full border border-[#e7cdd2] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#2b171b] outline-none focus:ring-2 focus:ring-[#7d061d]/15"
+              >
+                {FREE_AI_MODELS.map((m) => (
+                  <option key={m.id || 'auto'} value={m.id}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                disabled={loading || aiLoading}
+                onClick={() => void handleAiSplit()}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#005e5a] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#004a47] disabled:opacity-50 cursor-pointer whitespace-nowrap"
+              >
+                {aiLoading ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <Languages className="w-3 h-3" />
+                )}
+                {aiLoading ? 'Memproses AI...' : 'Bantu Pecah (AI)'}
               </button>
               <button
                 type="button"
@@ -275,7 +373,13 @@ export default function WordHintsEditor({
           </div>
 
           {statusMsg && (
-            <p className="rounded-xl bg-[#f9eaed] px-3 py-1.5 text-[11px] font-semibold text-[#7d061d]">
+            <p
+              className={`rounded-xl px-3 py-1.5 text-[11px] font-semibold ${
+                statusIsError
+                  ? 'bg-red-50 text-red-800 border border-red-200/80'
+                  : 'bg-[#f9eaed] text-[#7d061d]'
+              }`}
+            >
               {statusMsg}
             </p>
           )}
@@ -410,7 +514,7 @@ export default function WordHintsEditor({
                         {item.token}
                       </button>
                       {isActive && hasMeaning && (
-                        <div className="absolute left-1/2 top-full z-20 mt-2 w-40 -translate-x-1/2 rounded-xl border border-[#e7cdd2] bg-white p-2.5 text-center shadow-lg">
+                        <div className="absolute left-1/2 top-full z-20 mt-2 w-56 max-w-[80vw] -translate-x-1/2 rounded-xl border border-[#e7cdd2] bg-white p-2.5 text-center shadow-lg">
                           <div className="absolute -top-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 border-l border-t border-[#e7cdd2] bg-white" />
                           {item.romaji?.trim() && (
                             <p className="text-[10px] font-semibold text-[#6f4e56]">
