@@ -55,14 +55,106 @@ export async function GET(request: Request) {
     }
 
     const levelId = searchParams.get('levelId')?.trim() || ''
+    const q = searchParams.get('q')?.trim() || ''
+    const focusUnitId = searchParams.get('focusUnitId')?.trim() || ''
+    const pageParam = searchParams.get('page')
+    const limitParam = searchParams.get('limit')
+    const isPaginated = pageParam !== null || limitParam !== null
+    const limit = Math.min(100, Math.max(5, Math.round(Number(limitParam) || 10)))
+    let page = Math.max(1, Math.round(Number(pageParam) || 1))
+
     const language = await resolveLanguage(extractLanguageParam(request), { allowInactive: true })
 
+    const baseWhere = {
+      languageId: language.id,
+      ...(levelId ? { levelId } : {}),
+    }
+
+    const numMatch = q.match(/^(?:u(?:nit)?\s*)?(\d+)$/i)
+    const parsedUnitNum = numMatch ? Number(numMatch[1]) : null
+
+    const where = {
+      ...baseWhere,
+      ...(q
+        ? {
+            OR: [
+              { title: { contains: q, mode: 'insensitive' as const } },
+              { description: { contains: q, mode: 'insensitive' as const } },
+              ...(parsedUnitNum && Number.isInteger(parsedUnitNum)
+                ? [{ unitNumber: parsedUnitNum }]
+                : []),
+              {
+                sections: {
+                  some: {
+                    OR: [
+                      { title: { contains: q, mode: 'insensitive' as const } },
+                      { description: { contains: q, mode: 'insensitive' as const } },
+                      {
+                        topics: {
+                          some: {
+                            title: { contains: q, mode: 'insensitive' as const },
+                          },
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+            ],
+          }
+        : {}),
+    }
+
+    // If caller asks to focus a specific unitId (e.g. from "Lihat Node ->"), resolve its exact page on server
+    if (isPaginated && focusUnitId && !q) {
+      const orderedIds = await prisma.curriculumUnit.findMany({
+        where: baseWhere,
+        orderBy: [{ sortOrder: 'asc' }, { unitNumber: 'asc' }],
+        select: { id: true },
+      })
+      const focusIdx = orderedIds.findIndex((row) => row.id === focusUnitId)
+      if (focusIdx >= 0) {
+        page = Math.floor(focusIdx / limit) + 1
+      }
+    }
+
+    const [total, totalUnitsInScope, totalSections, totalTopics, totalMaterials, permissions] =
+      await Promise.all([
+        prisma.curriculumUnit.count({ where }),
+        prisma.curriculumUnit.count({ where: baseWhere }),
+        prisma.unitSection.count({
+          where: {
+            languageId: language.id,
+            ...(levelId ? { unit: { levelId } } : {}),
+          },
+        }),
+        prisma.sectionTopic.count({
+          where: {
+            languageId: language.id,
+            ...(levelId ? { section: { unit: { levelId } } } : {}),
+          },
+        }),
+        prisma.topicMaterial.count({
+          where: {
+            languageId: language.id,
+            ...(levelId ? { topic: { section: { unit: { levelId } } } } : {}),
+          },
+        }),
+        getLanguagePermissions(auth.user, language.id),
+      ])
+
+    const totalPages = isPaginated ? Math.max(1, Math.ceil(total / limit)) : 1
+    if (isPaginated && page > totalPages) {
+      page = totalPages
+    }
+    const skip = isPaginated ? (page - 1) * limit : undefined
+    const take = isPaginated ? limit : undefined
+
     const units = await prisma.curriculumUnit.findMany({
-      where: {
-        languageId: language.id,
-        ...(levelId ? { levelId } : {}),
-      },
+      where,
       orderBy: [{ sortOrder: 'asc' }, { unitNumber: 'asc' }],
+      ...(skip !== undefined ? { skip } : {}),
+      ...(take !== undefined ? { take } : {}),
       include: {
         level: { select: { id: true, code: true, name: true } },
         items: {
@@ -109,11 +201,20 @@ export async function GET(request: Request) {
       },
     })
 
-    const permissions = await getLanguagePermissions(auth.user, language.id)
     return NextResponse.json({
       ok: true,
       language,
       permissions,
+      page,
+      limit: isPaginated ? limit : total,
+      total,
+      totalPages,
+      stats: {
+        totalUnits: totalUnitsInScope,
+        totalSections,
+        totalTopics,
+        totalMaterials,
+      },
       data: units,
     })
   } catch (error: unknown) {
@@ -250,7 +351,7 @@ export async function PATCH(request: Request) {
     if (!id) {
       return NextResponse.json({ ok: false, message: 'ID unit wajib diisi.' }, { status: 400 })
     }
-    if (body.action === 'reorderUnits') {
+    if (body.action === 'reorderUnits' || body.action === 'moveUnitToPosition') {
       const firstUnit = await prisma.curriculumUnit.findUnique({
         where: { id },
         select: { levelId: true },
@@ -413,6 +514,83 @@ export async function PATCH(request: Request) {
         ]),
       )
       return NextResponse.json({ ok: true, data: updated, movedToLevel: destLevel })
+    }
+
+    if (body.action === 'moveUnitToPosition') {
+      const targetUnit = await prisma.curriculumUnit.findUnique({
+        where: { id },
+        select: { id: true, levelId: true, languageId: true },
+      })
+      if (!targetUnit) {
+        return NextResponse.json({ ok: false, message: 'Unit tidak ditemukan.' }, { status: 404 })
+      }
+      const levelUnits = await prisma.curriculumUnit.findMany({
+        where: { languageId: targetUnit.languageId, levelId: targetUnit.levelId },
+        orderBy: [{ sortOrder: 'asc' }, { unitNumber: 'asc' }],
+        select: { id: true, title: true, sortOrder: true, unitNumber: true },
+      })
+      const fromIdx = levelUnits.findIndex((u) => u.id === id)
+      if (fromIdx === -1) {
+        return NextResponse.json({ ok: false, message: 'Unit tidak ditemukan pada level ini.' }, { status: 404 })
+      }
+      const totalInLevel = levelUnits.length
+      let toIdx = fromIdx
+      if (body.targetPosition !== undefined) {
+        const pos = Math.round(Number(body.targetPosition))
+        if (!Number.isFinite(pos) || pos < 1 || pos > totalInLevel) {
+          return NextResponse.json(
+            { ok: false, message: `Nomor urutan harus antara 1 sampai ${totalInLevel}.` },
+            { status: 400 },
+          )
+        }
+        toIdx = pos - 1
+      } else if (body.delta !== undefined) {
+        const delta = Math.round(Number(body.delta))
+        toIdx = Math.max(0, Math.min(totalInLevel - 1, fromIdx + delta))
+      }
+      if (toIdx !== fromIdx) {
+        const next = [...levelUnits]
+        const [moved] = next.splice(fromIdx, 1)
+        next.splice(toIdx, 0, moved)
+
+        const pendingUpdates = next
+          .map((row, idx) => {
+            const nextNum = idx + 1
+            const nextTitle = /^Unit\s*\d+\s*:\s*/i.test(row.title.trim())
+              ? `Unit ${nextNum}: ${row.title.trim().replace(/^Unit\s*\d+\s*:\s*/i, '')}`
+              : row.title
+            const changed =
+              row.sortOrder !== nextNum ||
+              row.unitNumber !== nextNum ||
+              row.title !== nextTitle
+            return changed
+              ? { id: row.id, sortOrder: nextNum, unitNumber: nextNum, title: nextTitle }
+              : null
+          })
+          .filter(
+            (u): u is { id: string; sortOrder: number; unitNumber: number; title: string } =>
+              u !== null,
+          )
+          .sort((a, b) => a.id.localeCompare(b.id))
+
+        if (pendingUpdates.length > 0) {
+          await runWithDeadlockRetry(() =>
+            prisma.$transaction(
+              pendingUpdates.map((u) =>
+                prisma.curriculumUnit.update({
+                  where: { id: u.id },
+                  data: {
+                    sortOrder: u.sortOrder,
+                    unitNumber: u.unitNumber,
+                    title: u.title,
+                  },
+                }),
+              ),
+            ),
+          )
+        }
+      }
+      return NextResponse.json({ ok: true, newPosition: toIdx + 1, totalUnits: totalInLevel })
     }
 
     if (body.action === 'reorderUnits' && Array.isArray(body.orderedIds)) {

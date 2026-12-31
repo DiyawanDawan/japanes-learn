@@ -1461,12 +1461,15 @@ export default function AdminDashboard() {
             />
           )}
           {tab === 'curriculum' && (
-            <AdminCurriculumTab
-              key={`curriculum-${selectedLang}`}
+            <AdminMaterialsTab
+              key={`curriculum-units-${selectedLang}`}
               languages={languages}
               selectedLang={selectedLang}
               onSelectLang={handleSelectLang}
-              onOpenMaterials={(target) => {
+              initialFocus={materialFocus}
+              mode="curriculum"
+              onOpenCurriculum={() => handleSelectTab('units')}
+              onOpenUnitNodes={(target) => {
                 setMaterialFocus(target)
                 handleSelectTab('units')
               }}
@@ -1474,12 +1477,17 @@ export default function AdminDashboard() {
             />
           )}
           {tab === 'units' && (
-            <AdminMaterialsTab
-              key={`materials-${selectedLang}`}
+            <AdminCurriculumTab
+              key={`materials-tree-${selectedLang}`}
               languages={languages}
               selectedLang={selectedLang}
               onSelectLang={handleSelectLang}
               initialFocus={materialFocus}
+              heading="Materi Belajar"
+              onOpenMaterials={(target) => {
+                setMaterialFocus(target)
+                handleSelectTab('units')
+              }}
               onOpenCurriculum={() => handleSelectTab('curriculum')}
               onNotify={notify}
             />

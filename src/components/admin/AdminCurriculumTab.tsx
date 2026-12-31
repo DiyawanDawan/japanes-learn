@@ -10,6 +10,7 @@ import {
   BookOpen,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Eye,
   EyeOff,
@@ -22,11 +23,14 @@ import {
   Pencil,
   Plus,
   Save,
+  Search,
   Star,
   Trash2,
   Unlink,
   UserPlus,
+  X,
 } from 'lucide-react'
+import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { RequestAccessModal } from './AdminCollaboratorsTab'
 import { CommentQuickModal } from './AdminCommentsPanel'
@@ -39,7 +43,6 @@ import {
   formatShortLevelLabel,
   formatUnitTitleForList,
   renderSectionNodeIcon,
-  renumberUnitTitle,
 } from './learningPathHelpers'
 import type {
   CurriculumUnitRow,
@@ -79,12 +82,18 @@ export default function AdminCurriculumTab({
   selectedLang = 'ja',
   onSelectLang,
   onOpenMaterials,
+  onOpenCurriculum,
+  initialFocus,
+  heading = 'Materi Belajar',
 }: {
   onNotify: (msg: string, isError?: boolean) => void
   languages?: LanguageRow[]
   selectedLang?: string
   onSelectLang?: (code: string) => void
   onOpenMaterials?: (target: { levelId: string; unitId: string; sectionId?: string }) => void
+  onOpenCurriculum?: () => void
+  initialFocus?: { levelId?: string; unitId?: string; sectionId?: string; topicId?: string } | null
+  heading?: string
 }) {
   const confirm = useAdminConfirm()
 
@@ -93,10 +102,57 @@ export default function AdminCurriculumTab({
   const [langPermissions, setLangPermissions] = useState<LanguagePermissions | null>(null)
   const [requestAccessOpen, setRequestAccessOpen] = useState(false)
   const [commentOpen, setCommentOpen] = useState(false)
-  const [selectedLevelId, setSelectedLevelId] = useState<string>('')
+  const [selectedLevelId, setSelectedLevelId] = useState<string>(initialFocus?.levelId ?? '')
   const [units, setUnits] = useState<CurriculumUnitDetail[]>([])
-  const [selectedUnitId, setSelectedUnitId] = useState<string>('')
+  const [selectedUnitId, setSelectedUnitId] = useState<string>(initialFocus?.unitId ?? '')
   const [sectionView, setSectionView] = useState<'units' | 'exam'>('units')
+  const [unitSearch, setUnitSearch] = useState('')
+  const [debouncedUnitSearch, setDebouncedUnitSearch] = useState('')
+  const [unitPage, setUnitPage] = useState(1)
+  const [unitPageSize, setUnitPageSize] = useState(10)
+  const [unitTotal, setUnitTotal] = useState(0)
+  const [unitTotalPages, setUnitTotalPages] = useState(1)
+  const [loadingUnitsPage, setLoadingUnitsPage] = useState(false)
+  const [levelStats, setLevelStats] = useState({
+    totalUnits: 0,
+    totalSections: 0,
+    totalTopics: 0,
+    totalMaterials: 0,
+  })
+  const pendingFocusUnitIdRef = useRef<string>(initialFocus?.unitId ?? '')
+  const [jumpUnitState, setJumpUnitState] = useState<{
+    id: string
+    title: string
+    currentPos: number
+    targetPos: string
+  } | null>(null)
+  const [nodeSearch, setNodeSearch] = useState('')
+
+  useEffect(() => {
+    if (initialFocus?.levelId) setSelectedLevelId(initialFocus.levelId)
+    if (initialFocus?.unitId) {
+      setSelectedUnitId(initialFocus.unitId)
+      pendingFocusUnitIdRef.current = initialFocus.unitId
+    }
+  }, [initialFocus])
+
+  useEffect(() => {
+    setUnitSearch('')
+    setDebouncedUnitSearch('')
+    setUnitPage(1)
+  }, [selectedLang, selectedLevelId])
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      setDebouncedUnitSearch(unitSearch.trim())
+      setUnitPage(1)
+    }, 220)
+    return () => clearTimeout(id)
+  }, [unitSearch])
+
+  useEffect(() => {
+    setNodeSearch('')
+  }, [selectedUnitId])
 
   const [allStages, setAllStages] = useState<GameStageRow[]>([])
   const [attachStageId, setAttachStageId] = useState('')
@@ -212,30 +268,89 @@ export default function AdminCurriculumTab({
     }
   }, [onNotify, selectedLang])
 
-  const loadUnitsAndExam = useCallback(async () => {
+  const loadUnitsSeqRef = useRef(0)
+
+  const loadUnitsPage = useCallback(async () => {
     if (!selectedLevelId) {
       setUnits([])
       setSelectedUnitId('')
+      setUnitTotal(0)
+      setUnitTotalPages(1)
+      setLevelStats({ totalUnits: 0, totalSections: 0, totalTopics: 0, totalMaterials: 0 })
       return
     }
-    setExamLoading(true)
+    const seq = ++loadUnitsSeqRef.current
+    setLoadingUnitsPage(true)
     try {
-      const [cuRes, exRes] = await Promise.all([
-        fetch(
-          `/api/admin/curriculum-units?lang=${encodeURIComponent(selectedLang)}&levelId=${encodeURIComponent(selectedLevelId)}`,
-        ).then((r) => r.json()),
-        fetch(`/api/admin/level-exams?levelId=${encodeURIComponent(selectedLevelId)}`).then((r) =>
-          r.json(),
-        ),
-      ])
+      const params = new URLSearchParams({
+        lang: selectedLang,
+        levelId: selectedLevelId,
+        page: String(unitPage),
+        limit: String(unitPageSize),
+      })
+      if (debouncedUnitSearch) params.set('q', debouncedUnitSearch)
+      else if (pendingFocusUnitIdRef.current) {
+        params.set('focusUnitId', pendingFocusUnitIdRef.current)
+      }
 
+      const cuRes = await fetch(`/api/admin/curriculum-units?${params.toString()}`).then((r) =>
+        r.json(),
+      )
+      if (seq !== loadUnitsSeqRef.current) return
       if (cuRes.ok) {
         const list: CurriculumUnitDetail[] = cuRes.data ?? []
         setUnits(list)
-        setSelectedUnitId((prev) =>
-          prev && list.some((u) => u.id === prev) ? prev : (list[0]?.id ?? ''),
-        )
+        setUnitTotal(Number(cuRes.total ?? list.length))
+        setUnitTotalPages(Math.max(1, Number(cuRes.totalPages ?? 1)))
+        if (cuRes.stats) {
+          setLevelStats({
+            totalUnits: Number(cuRes.stats.totalUnits ?? list.length),
+            totalSections: Number(cuRes.stats.totalSections ?? 0),
+            totalTopics: Number(cuRes.stats.totalTopics ?? 0),
+            totalMaterials: Number(cuRes.stats.totalMaterials ?? 0),
+          })
+        }
+        if (cuRes.permissions) setLangPermissions(cuRes.permissions)
+        if (pendingFocusUnitIdRef.current) {
+          const focusedId = pendingFocusUnitIdRef.current
+          pendingFocusUnitIdRef.current = ''
+          if (typeof cuRes.page === 'number' && cuRes.page !== unitPage) {
+            setUnitPage(cuRes.page)
+          }
+          if (list.some((u) => u.id === focusedId)) {
+            setSelectedUnitId(focusedId)
+          } else {
+            setSelectedUnitId((prev) =>
+              prev && list.some((u) => u.id === prev) ? prev : (list[0]?.id ?? ''),
+            )
+          }
+        } else {
+          if (typeof cuRes.page === 'number' && cuRes.page !== unitPage) {
+            setUnitPage(cuRes.page)
+          }
+          setSelectedUnitId((prev) =>
+            prev && list.some((u) => u.id === prev) ? prev : (list[0]?.id ?? ''),
+          )
+        }
       }
+    } catch {
+      if (seq === loadUnitsSeqRef.current) {
+        onNotify('Gagal memuat daftar unit.', true)
+      }
+    } finally {
+      if (seq === loadUnitsSeqRef.current) {
+        setLoadingUnitsPage(false)
+      }
+    }
+  }, [onNotify, selectedLang, selectedLevelId, unitPage, unitPageSize, debouncedUnitSearch])
+
+  const loadExamOnly = useCallback(async () => {
+    if (!selectedLevelId) return
+    setExamLoading(true)
+    try {
+      const exRes = await fetch(
+        `/api/admin/level-exams?levelId=${encodeURIComponent(selectedLevelId)}`,
+      ).then((r) => r.json())
       if (exRes.ok && exRes.data) {
         const ex = exRes.data as LevelExamRow
         setExamStats(exRes.stats ?? { totalAttempts: 0, passedCount: 0, averageScore: 0 })
@@ -262,15 +377,23 @@ export default function AdminCurriculumTab({
     } finally {
       setExamLoading(false)
     }
-  }, [selectedLang, selectedLevelId])
+  }, [selectedLevelId])
+
+  const loadUnitsAndExam = useCallback(async () => {
+    await Promise.all([loadUnitsPage(), loadExamOnly()])
+  }, [loadUnitsPage, loadExamOnly])
 
   useEffect(() => {
     loadLevelsAndPool()
   }, [loadLevelsAndPool])
 
   useEffect(() => {
-    loadUnitsAndExam()
-  }, [loadUnitsAndExam])
+    loadUnitsPage()
+  }, [loadUnitsPage])
+
+  useEffect(() => {
+    loadExamOnly()
+  }, [loadExamOnly])
 
   const selectedLevel = levels.find((l) => l.id === selectedLevelId) ?? null
   const selectedUnit = units.find((u) => u.id === selectedUnitId) ?? null
@@ -407,9 +530,8 @@ export default function AdminCurriculumTab({
   }
 
   const openNewUnit = () => {
-    const nextNum = units.reduce((m, u) => Math.max(m, u.unitNumber), 0) + 1
-    const nextOrder = units.reduce((m, u) => Math.max(m, u.sortOrder), 0) + 1
-    const defaultColor = UNIT_THEME_PRESETS[units.length % UNIT_THEME_PRESETS.length].color
+    const nextNum = Math.max(levelStats.totalUnits, units.length) + 1
+    const defaultColor = UNIT_THEME_PRESETS[levelStats.totalUnits % UNIT_THEME_PRESETS.length].color
     setEditingUnitId(null)
     setUnitForm({
       levelId: selectedLevelId || levels[0]?.id || '',
@@ -419,7 +541,7 @@ export default function AdminCurriculumTab({
       guidebookText: '',
       themeColor: defaultColor,
       sequentialLock: true,
-      sortOrder: nextOrder,
+      sortOrder: nextNum,
       isActive: true,
     })
     setUnitModalOpen(true)
@@ -489,87 +611,68 @@ export default function AdminCurriculumTab({
   }
 
   const reorderInFlightRef = useRef(false)
-  const pendingReorderRef = useRef<string[] | null>(null)
-  const reorderRollbackRef = useRef<CurriculumUnitDetail[] | null>(null)
 
-  const flushUnitReorderQueue = async () => {
+  const sendMoveUnitRequest = async (
+    unitId: string,
+    payload: { delta?: number; targetPosition?: number },
+  ) => {
     if (reorderInFlightRef.current) return
     reorderInFlightRef.current = true
+    setLoadingUnitsPage(true)
     try {
-      let succeeded = false
-      while (pendingReorderRef.current) {
-        const nextIds = pendingReorderRef.current
-        pendingReorderRef.current = null
-        const res = await fetch('/api/admin/curriculum-units', {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            id: nextIds[0],
-            action: 'reorderUnits',
-            orderedIds: nextIds,
-          }),
-        })
-        const json = await res.json().catch(() => null)
-        if (!res.ok || !json?.ok) {
-          pendingReorderRef.current = null
-          if (reorderRollbackRef.current) {
-            setUnits(reorderRollbackRef.current)
-          }
-          onNotify(json?.message || 'Gagal memperbarui urutan unit.', true)
-          return
+      const res = await fetch('/api/admin/curriculum-units', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: unitId,
+          action: 'moveUnitToPosition',
+          ...payload,
+        }),
+      })
+      const json = await res.json().catch(() => null)
+      if (!res.ok || !json?.ok) {
+        onNotify(json?.message || 'Gagal memperbarui urutan unit.', true)
+        return
+      }
+      const newPos = Number(json.newPosition ?? 0)
+      pendingFocusUnitIdRef.current = unitId
+      if (newPos > 0) {
+        const nextPage = Math.floor((newPos - 1) / unitPageSize) + 1
+        if (nextPage !== unitPage) {
+          setUnitPage(nextPage)
+        } else {
+          await loadUnitsPage()
         }
-        succeeded = true
+      } else {
+        await loadUnitsPage()
       }
-      if (succeeded) {
-        onNotify('Urutan unit diperbarui.')
-        loadLevelsAndPool()
-      }
+      onNotify('Urutan unit diperbarui.')
     } catch {
-      pendingReorderRef.current = null
-      if (reorderRollbackRef.current) {
-        setUnits(reorderRollbackRef.current)
-      }
       onNotify('Gagal terhubung ke server.', true)
     } finally {
       reorderInFlightRef.current = false
-      reorderRollbackRef.current = null
+      setLoadingUnitsPage(false)
     }
   }
 
-  const reorderUnitsByIds = async (orderedIds: string[]) => {
-    if (orderedIds.length === 0) return
-    const byId = new Map(units.map((u) => [u.id, u] as const))
-    const reordered = orderedIds
-      .map((id, idx) => {
-        const u = byId.get(id)
-        const nextNum = idx + 1
-        return u
-          ? {
-              ...u,
-              sortOrder: nextNum,
-              unitNumber: nextNum,
-              title: renumberUnitTitle(u.title, nextNum),
-            }
-          : null
-      })
-      .filter((u): u is CurriculumUnitDetail => u !== null)
-    if (reordered.length !== units.length) return
-
-    if (!reorderInFlightRef.current) {
-      reorderRollbackRef.current = units
-    }
-    setUnits(reordered)
-    pendingReorderRef.current = orderedIds
-    await flushUnitReorderQueue()
+  const moveUnitOrder = async (unitId: string, dir: -1 | 1) => {
+    await sendMoveUnitRequest(unitId, { delta: dir })
   }
 
-  const moveUnitOrder = async (idx: number, dir: -1 | 1) => {
-    const target = idx + dir
-    if (target < 0 || target >= units.length) return
-    const next = [...units]
-    const [moved] = next.splice(idx, 1)
-    next.splice(target, 0, moved)
-    await reorderUnitsByIds(next.map((u) => u.id))
+  const moveUnitToPosition = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!jumpUnitState) return
+    const maxPos = Math.max(levelStats.totalUnits, units.length)
+    const raw = Math.round(Number(jumpUnitState.targetPos))
+    if (!Number.isFinite(raw) || raw < 1 || raw > maxPos) {
+      onNotify(`Masukkan nomor urutan antara 1 sampai ${maxPos}.`, true)
+      return
+    }
+    const targetId = jumpUnitState.id
+    const currentPos = jumpUnitState.currentPos
+    setJumpUnitState(null)
+    if (raw === currentPos) return
+    await sendMoveUnitRequest(targetId, { targetPosition: raw })
   }
 
   const handleDropUnit = async (targetUnitId: string) => {
@@ -577,13 +680,10 @@ export default function AdminCurriculumTab({
     setDraggingUnitId(null)
     setDragOverUnitId(null)
     if (!sourceId || sourceId === targetUnitId) return
-    const fromIdx = units.findIndex((u) => u.id === sourceId)
-    const toIdx = units.findIndex((u) => u.id === targetUnitId)
-    if (fromIdx === -1 || toIdx === -1) return
-    const next = [...units]
-    const [moved] = next.splice(fromIdx, 1)
-    next.splice(toIdx, 0, moved)
-    await reorderUnitsByIds(next.map((u) => u.id))
+    const targetIdx = units.findIndex((u) => u.id === targetUnitId)
+    if (targetIdx === -1) return
+    const targetPosition = (unitPage - 1) * unitPageSize + targetIdx + 1
+    await sendMoveUnitRequest(sourceId, { targetPosition })
   }
 
   const confirmMoveUnit = async (e: React.FormEvent) => {
@@ -798,25 +898,17 @@ export default function AdminCurriculumTab({
     (l.units ?? []).map((u) => ({ id: u.id, label: `${l.code} • ${u.title}` })),
   )
 
-  const levelSectionsCount = units.reduce((a, u) => a + (u.sections?.length ?? 0), 0)
-  const levelTopicsCount = units.reduce(
-    (a, u) => a + (u.sections ?? []).reduce((b, s) => b + (s.topics?.length ?? 0), 0),
-    0,
-  )
-  const levelMaterialsCount = units.reduce(
-    (a, u) =>
-      a +
-      (u.sections ?? []).reduce(
-        (b, s) =>
-          b +
-          (s.topics ?? []).reduce((c, t) => c + (t._count?.materials ?? t.materials?.length ?? 0), 0),
-        0,
-      ),
-    0,
-  )
+  const levelUnitsCount = levelStats.totalUnits
+  const levelSectionsCount = levelStats.totalSections
+  const levelTopicsCount = levelStats.totalTopics
+  const levelMaterialsCount = levelStats.totalMaterials
 
   const unitThemeColor = selectedUnit?.themeColor || selectedUnit?.accentColor || '#7d061d'
-  const selectedUnitIdx = units.findIndex((u) => u.id === selectedUnitId)
+  const selectedUnitPos = selectedUnit
+    ? debouncedUnitSearch
+      ? selectedUnit.unitNumber
+      : (unitPage - 1) * unitPageSize + units.findIndex((u) => u.id === selectedUnitId) + 1
+    : 0
   const canEditWholeLang = Boolean(langPermissions?.canEditLanguage)
   const canEditSelectedLevel =
     canEditWholeLang ||
@@ -836,9 +928,9 @@ export default function AdminCurriculumTab({
       {/* Header Bar: Judul + Pilih Bahasa + Tambah Level */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold text-[#251818]">Kurikulum</h2>
+          <h2 className="text-lg font-bold text-[#251818]">{heading}</h2>
           <p className="text-xs text-[#584141]">
-            Susun Bahasa → Level ({selectedLevel?.code || 'A1/N5'}) → Unit → Bagian (Node Peta) &amp; Ujian Kelulusan.
+            Kelola Level ({selectedLevel?.code || 'A1/N5'}) → Unit → Bagian (Node Peta), Isi Materi, Stage Game &amp; Ujian Kelulusan.
           </p>
         </div>
 
@@ -860,6 +952,12 @@ export default function AdminCurriculumTab({
               </select>
               <ChevronDown className="w-3.5 h-3.5 text-[#584141] pointer-events-none -ml-4" />
             </div>
+          )}
+          {onOpenCurriculum && (
+            <button type="button" onClick={onOpenCurriculum} className={btnSoft}>
+              <Layers className="w-3.5 h-3.5 text-[#7d061d]" />
+              Daftar Unit (Kurikulum)
+            </button>
           )}
           {canEditWholeLang ? (
             <button type="button" onClick={openNewLevel} className={btnPrimary}>
@@ -1013,7 +1111,7 @@ export default function AdminCurriculumTab({
                   {selectedLevel.isActive ? 'Aktif' : 'Nonaktif'}
                 </span>
                 <span className="text-[#584141] tabular-nums">
-                  {units.length} Unit • {levelSectionsCount} Bagian • {levelTopicsCount} Pembahasan • {levelMaterialsCount} Materi •{' '}
+                  {levelUnitsCount} Unit • {levelSectionsCount} Bagian • {levelTopicsCount} Pembahasan • {levelMaterialsCount} Materi •{' '}
                   {selectedLevel.requireExam
                     ? `Wajib Ujian (KKM ${selectedLevel.exam?.minPassScore ?? 80}%)`
                     : 'Tanpa Ujian'}
@@ -1039,7 +1137,10 @@ export default function AdminCurriculumTab({
               <section className="lg:col-span-4 rounded-3xl bg-white p-5 shadow-sm space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-sm font-bold text-[#251818]">
-                    Daftar Unit <span className="text-[#584141] font-medium">({units.length})</span>
+                    Daftar Unit{' '}
+                    <span className="text-[#584141] font-medium tabular-nums">
+                      ({debouncedUnitSearch ? `${unitTotal}/${levelUnitsCount}` : levelUnitsCount})
+                    </span>
                   </h3>
                   {canEditSelectedLevel && (
                     <button type="button" onClick={openNewUnit} className={btnSoft}>
@@ -1049,7 +1150,7 @@ export default function AdminCurriculumTab({
                   )}
                 </div>
 
-                {units.length === 0 ? (
+                {!loadingUnitsPage && levelUnitsCount === 0 && !debouncedUnitSearch ? (
                   <div className="rounded-2xl bg-[#fff8f8] p-6 text-center space-y-2">
                     <p className="text-sm font-semibold text-[#251818]">
                       Belum ada unit di {selectedLevel.code}.
@@ -1066,15 +1167,66 @@ export default function AdminCurriculumTab({
                       </button>
                     )}
                   </div>
-                ) : (
-                  <div className="space-y-2">
-                    {canEditSelectedLevel && (
+                ) : (() => {
+                  const uq = debouncedUnitSearch
+                  const canDragUnits = canEditSelectedLevel && levelUnitsCount > 1 && !uq
+                  const safeUnitPage = Math.min(unitPage, unitTotalPages)
+                  const rangeStart =
+                    unitTotal === 0 ? 0 : (safeUnitPage - 1) * unitPageSize + 1
+                  const rangeEnd = Math.min(unitTotal, safeUnitPage * unitPageSize)
+
+                  return (
+                  <div className="space-y-2.5">
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-[#8c7170] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={unitSearch}
+                        onChange={(e) => setUnitSearch(e.target.value)}
+                        placeholder="Cari unit / materi kurikulum..."
+                        aria-label="Cari unit atau materi kurikulum"
+                        className="w-full rounded-full bg-[#faf3f4] border border-[#dfbfbe]/80 pl-8 pr-8 py-2 text-xs text-[#251818] placeholder:text-[#8c7170] outline-none transition focus:bg-white focus:border-[#7d061d]/40 focus:ring-2 focus:ring-[#7d061d]/15"
+                      />
+                      {unitSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setUnitSearch('')}
+                          aria-label="Hapus pencarian unit"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8c7170] hover:text-[#7d061d] cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                    {canDragUnits && (
                       <p className="text-[11px] text-[#584141]">
-                        Seret atau klik panah untuk memindahkan urutan unit.
+                        Seret, pakai panah, atau klik badge <strong>U#</strong> untuk pindah urutan.
                       </p>
                     )}
+                    {units.length === 0 ? (
+                      <div className="rounded-2xl bg-[#faf3f4] p-5 text-center space-y-2">
+                        <p className="text-xs font-semibold text-[#251818]">
+                          {loadingUnitsPage
+                            ? 'Memuat daftar unit...'
+                            : `Tidak ada unit/materi yang cocok dengan "${unitSearch.trim()}".`}
+                        </p>
+                        {!loadingUnitsPage && unitSearch && (
+                          <button
+                            type="button"
+                            onClick={() => setUnitSearch('')}
+                            className={btnSoft}
+                          >
+                            Reset Pencarian
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                    <>
                     <div className="divide-y divide-[#f3e5e7]">
-                      {units.map((u, uIdx) => {
+                      {units.map((u, pageIdx) => {
+                        const globalPos = uq
+                          ? u.unitNumber
+                          : (safeUnitPage - 1) * unitPageSize + pageIdx + 1
                         const isSelected = u.id === selectedUnitId
                         const uColor = u.themeColor || u.accentColor || '#7d061d'
                         const secs = u.sections ?? []
@@ -1097,15 +1249,15 @@ export default function AdminCurriculumTab({
                         return (
                           <div
                             key={u.id}
-                            draggable={canEditSelectedLevel && units.length > 1}
+                            draggable={canDragUnits}
                             onDragStart={(e) => {
-                              if (!canEditSelectedLevel) return
+                              if (!canDragUnits) return
                               setDraggingUnitId(u.id)
                               e.dataTransfer.effectAllowed = 'move'
                               e.dataTransfer.setData('text/plain', u.id)
                             }}
                             onDragOver={(e) => {
-                              if (!draggingUnitId || draggingUnitId === u.id) return
+                              if (!canDragUnits || !draggingUnitId || draggingUnitId === u.id) return
                               e.preventDefault()
                               e.dataTransfer.dropEffect = 'move'
                               if (dragOverUnitId !== u.id) setDragOverUnitId(u.id)
@@ -1114,6 +1266,7 @@ export default function AdminCurriculumTab({
                               if (dragOverUnitId === u.id) setDragOverUnitId(null)
                             }}
                             onDrop={(e) => {
+                              if (!canDragUnits) return
                               e.preventDefault()
                               void handleDropUnit(u.id)
                             }}
@@ -1127,12 +1280,8 @@ export default function AdminCurriculumTab({
                               isDragging ? 'opacity-45' : ''
                             } ${isDragOver ? 'ring-2 ring-[#7d061d]/60 bg-[#fff0ef]/80' : ''}`}
                           >
-                            <button
-                              type="button"
-                              onClick={() => setSelectedUnitId(u.id)}
-                              className="flex items-start gap-2 min-w-0 flex-1 text-left cursor-pointer"
-                            >
-                              {canEditSelectedLevel && units.length > 1 && (
+                            <div className="flex items-start gap-2 min-w-0 flex-1">
+                              {canDragUnits && (
                                 <span
                                   title="Seret untuk mengurutkan unit"
                                   className="mt-1 text-[#a38b8e] group-hover:text-[#7d061d] cursor-grab active:cursor-grabbing shrink-0"
@@ -1140,18 +1289,46 @@ export default function AdminCurriculumTab({
                                   <GripVertical className="w-3.5 h-3.5" />
                                 </span>
                               )}
-                              <span
-                                className="mt-1.5 w-2.5 h-2.5 rounded-full shrink-0"
-                                style={{ backgroundColor: uColor }}
-                                aria-hidden="true"
-                              />
-                              <div className="min-w-0">
+                              {canEditSelectedLevel && levelUnitsCount > 1 ? (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    setJumpUnitState({
+                                      id: u.id,
+                                      title: u.title.replace(/^Unit\s*\d+\s*:\s*/i, ''),
+                                      currentPos: globalPos,
+                                      targetPos: String(globalPos),
+                                    })
+                                  }}
+                                  title={`Klik untuk pindah langsung ke urutan 1–${levelUnitsCount}`}
+                                  className="mt-0.5 inline-flex h-5 min-w-6 px-1.5 items-center justify-center rounded-full text-[10px] font-bold text-white tabular-nums shrink-0 hover:ring-2 hover:ring-offset-1 hover:ring-[#7d061d] transition cursor-pointer"
+                                  style={{ backgroundColor: uColor }}
+                                >
+                                  U{globalPos}
+                                </button>
+                              ) : (
+                                <span
+                                  className="mt-0.5 inline-flex h-5 min-w-6 px-1.5 items-center justify-center rounded-full text-[10px] font-bold text-white tabular-nums shrink-0"
+                                  style={{ backgroundColor: uColor }}
+                                >
+                                  U{globalPos}
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setSelectedUnitId(u.id)}
+                                className="min-w-0 flex-1 text-left cursor-pointer"
+                              >
                                 <p
                                   className={`text-sm font-semibold truncate ${
                                     isSelected ? 'text-[#7d061d]' : 'text-[#251818]'
                                   }`}
                                 >
-                                  {formatUnitTitleForList(u.title, uIdx + 1)}
+                                  {formatUnitTitleForList(u.title, globalPos).replace(
+                                    /^Unit\s*\d+\s*:\s*/i,
+                                    '',
+                                  )}
                                 </p>
                                 <p
                                   className={`text-[11px] tabular-nums mt-0.5 ${
@@ -1164,8 +1341,8 @@ export default function AdminCurriculumTab({
                                       ? `${secCnt} Bagian • ${topCnt} Pembahasan • ${matCnt} Materi`
                                       : `${legacyCnt} Materi (Lama)`}
                                 </p>
-                              </div>
-                            </button>
+                              </button>
+                            </div>
 
                             <div className="flex items-center gap-0.5 shrink-0">
                               {!(
@@ -1179,14 +1356,14 @@ export default function AdminCurriculumTab({
                                   <Lock className="w-3 h-3" />
                                 </span>
                               )}
-                              {canEditSelectedLevel && units.length > 1 && (
+                              {canDragUnits && (
                                 <>
                                   <button
                                     type="button"
-                                    disabled={uIdx === 0}
+                                    disabled={loadingUnitsPage || globalPos <= 1}
                                     onClick={(e) => {
                                       e.stopPropagation()
-                                      void moveUnitOrder(uIdx, -1)
+                                      void moveUnitOrder(u.id, -1)
                                     }}
                                     title="Geser unit ke atas"
                                     className="p-1 rounded-lg text-[#584141] hover:bg-white hover:text-[#7d061d] disabled:opacity-25 cursor-pointer"
@@ -1195,10 +1372,10 @@ export default function AdminCurriculumTab({
                                   </button>
                                   <button
                                     type="button"
-                                    disabled={uIdx === units.length - 1}
+                                    disabled={loadingUnitsPage || globalPos >= levelUnitsCount}
                                     onClick={(e) => {
                                       e.stopPropagation()
-                                      void moveUnitOrder(uIdx, 1)
+                                      void moveUnitOrder(u.id, 1)
                                     }}
                                     title="Geser unit ke bawah"
                                     className="p-1 rounded-lg text-[#584141] hover:bg-white hover:text-[#7d061d] disabled:opacity-25 cursor-pointer"
@@ -1233,12 +1410,59 @@ export default function AdminCurriculumTab({
                         )
                       })}
                     </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-[#f3e5e7] text-[11px] text-[#584141]">
+                      <div className="flex items-center gap-2 tabular-nums">
+                        <span>
+                          {loadingUnitsPage ? 'Memuat...' : `${rangeStart}–${rangeEnd} / ${unitTotal}`}
+                        </span>
+                        <select
+                          value={unitPageSize}
+                          disabled={loadingUnitsPage}
+                          onChange={(e) => {
+                            setUnitPageSize(Number(e.target.value) || 10)
+                            setUnitPage(1)
+                          }}
+                          aria-label="Jumlah unit per halaman"
+                          className="rounded-lg border border-[#e7cdd2] bg-[#fffafb] px-1.5 py-0.5 text-[11px] font-semibold text-[#251818] cursor-pointer"
+                        >
+                          <option value={10}>10 / hal</option>
+                          <option value={20}>20 / hal</option>
+                          <option value={50}>50 / hal</option>
+                        </select>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={loadingUnitsPage || safeUnitPage <= 1}
+                          onClick={() => setUnitPage(Math.max(1, safeUnitPage - 1))}
+                          aria-label="Halaman sebelumnya"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#faf3f4] text-[#584141] hover:bg-[#fff0ef] hover:text-[#7d061d] disabled:opacity-35 cursor-pointer"
+                        >
+                          <ChevronLeft className="w-3.5 h-3.5" />
+                        </button>
+                        <span className="px-1.5 font-bold text-[#251818] tabular-nums">
+                          {safeUnitPage} / {unitTotalPages}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={loadingUnitsPage || safeUnitPage >= unitTotalPages}
+                          onClick={() => setUnitPage(Math.min(unitTotalPages, safeUnitPage + 1))}
+                          aria-label="Halaman berikutnya"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-[#faf3f4] text-[#584141] hover:bg-[#fff0ef] hover:text-[#7d061d] disabled:opacity-35 cursor-pointer"
+                        >
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                    </>
+                    )}
                   </div>
-                )}
+                  )
+                })()}
               </section>
 
               {/* Kanan (8 cols): Langkah 4, 5, 6 — Unit Banner → Bagian (Node) → Pembahasan & Materi */}
-              <section className="lg:col-span-8 rounded-3xl bg-white p-6 shadow-sm space-y-6">
+              <section className="lg:col-span-8 lg:sticky lg:top-20 rounded-3xl bg-white p-6 shadow-sm space-y-6">
                 {!selectedUnit ? (
                   <div className="py-12 text-center text-xs text-[#584141]">
                     Pilih atau buat Unit di sebelah kiri untuk mengelola Bagian (Node Peta), Pembahasan, dan Materi.
@@ -1275,8 +1499,8 @@ export default function AdminCurriculumTab({
                           <>
                             <button
                               type="button"
-                              disabled={selectedUnitIdx <= 0}
-                              onClick={() => moveUnitOrder(selectedUnitIdx, -1)}
+                              disabled={loadingUnitsPage || selectedUnitPos <= 1}
+                              onClick={() => void moveUnitOrder(selectedUnit.id, -1)}
                               title="Geser unit ke atas"
                               className="p-2 rounded-full bg-white/15 hover:bg-white/25 disabled:opacity-35 cursor-pointer"
                             >
@@ -1284,8 +1508,8 @@ export default function AdminCurriculumTab({
                             </button>
                             <button
                               type="button"
-                              disabled={selectedUnitIdx === -1 || selectedUnitIdx >= units.length - 1}
-                              onClick={() => moveUnitOrder(selectedUnitIdx, 1)}
+                              disabled={loadingUnitsPage || selectedUnitPos <= 0 || selectedUnitPos >= levelUnitsCount}
+                              onClick={() => void moveUnitOrder(selectedUnit.id, 1)}
                               title="Geser unit ke bawah"
                               className="p-2 rounded-full bg-white/15 hover:bg-white/25 disabled:opacity-35 cursor-pointer"
                             >
@@ -1370,9 +1594,71 @@ export default function AdminCurriculumTab({
                             </button>
                           )}
                         </div>
-                      ) : (
+                      ) : (() => {
+                        const nq = nodeSearch.trim().toLowerCase()
+                        const filteredSections = !nq
+                          ? unitSections
+                          : unitSections.filter((sec, i) => {
+                              const idxLabel = `bagian ${i + 1}`
+                              const topicMatch = (sec.topics ?? []).some((t) =>
+                                t.title.toLowerCase().includes(nq),
+                              )
+                              return (
+                                idxLabel.includes(nq) ||
+                                sec.title.toLowerCase().includes(nq) ||
+                                (sec.description ?? '').toLowerCase().includes(nq) ||
+                                topicMatch
+                              )
+                            })
+
+                        return (
+                        <div className="space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="relative flex-1 min-w-[200px]">
+                              <Search className="w-3.5 h-3.5 text-[#8c7170] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                              <input
+                                type="text"
+                                value={nodeSearch}
+                                onChange={(e) => setNodeSearch(e.target.value)}
+                                placeholder="Cari node / bagian / pembahasan..."
+                                aria-label="Cari node atau bagian"
+                                className="w-full rounded-full bg-[#faf3f4] border border-[#dfbfbe]/80 pl-8 pr-8 py-2 text-xs text-[#251818] placeholder:text-[#8c7170] outline-none transition focus:bg-white focus:border-[#7d061d]/40 focus:ring-2 focus:ring-[#7d061d]/15"
+                              />
+                              {nodeSearch && (
+                                <button
+                                  type="button"
+                                  onClick={() => setNodeSearch('')}
+                                  aria-label="Hapus pencarian node"
+                                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8c7170] hover:text-[#7d061d] cursor-pointer"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                            {nq && (
+                              <span className="text-[11px] font-semibold text-[#584141] tabular-nums">
+                                {filteredSections.length}/{unitSections.length} Node
+                              </span>
+                            )}
+                          </div>
+
+                          {filteredSections.length === 0 ? (
+                            <div className="rounded-2xl bg-[#faf3f4] px-5 py-6 text-center space-y-2">
+                              <p className="text-xs font-semibold text-[#251818]">
+                                Tidak ada node/bagian yang cocok dengan &ldquo;{nodeSearch.trim()}&rdquo;.
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => setNodeSearch('')}
+                                className={btnSoft}
+                              >
+                                Reset Pencarian Node
+                              </button>
+                            </div>
+                          ) : (
                         <div className="space-y-2">
-                          {unitSections.map((sec, idx) => {
+                          {filteredSections.map((sec) => {
+                            const idx = unitSections.findIndex((item) => item.id === sec.id)
                             const topicCnt = sec.topics?.length ?? sec._count?.topics ?? 0
                             const matCnt = (sec.topics ?? []).reduce(
                               (acc, t) => acc + (t._count?.materials ?? t.materials?.length ?? 0),
@@ -1434,23 +1720,21 @@ export default function AdminCurriculumTab({
                                 </div>
 
                                 <div className="flex items-center gap-1 shrink-0">
-                                  {onOpenMaterials && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        onOpenMaterials({
-                                          levelId: selectedLevelId,
-                                          unitId: selectedUnit.id,
-                                          sectionId: sec.id,
-                                        })
-                                      }
-                                      className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-[#7d061d] hover:bg-[#fff0ef] transition cursor-pointer mr-1"
-                                    >
-                                      <BookOpen className="w-3 h-3" />
-                                      {canEditSelectedUnit ? 'Isi Materi' : 'Lihat Materi'}
-                                      <ArrowRight className="w-3 h-3" />
-                                    </button>
-                                  )}
+                                  <Link
+                                    href={`/admin/materials/${encodeURIComponent(selectedUnit.id)}?sectionId=${encodeURIComponent(sec.id)}`}
+                                    onClick={() =>
+                                      onOpenMaterials?.({
+                                        levelId: selectedLevelId,
+                                        unitId: selectedUnit.id,
+                                        sectionId: sec.id,
+                                      })
+                                    }
+                                    className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-[#7d061d] hover:bg-[#fff0ef] transition cursor-pointer mr-1"
+                                  >
+                                    <BookOpen className="w-3 h-3" />
+                                    {canEditSelectedUnit ? 'Isi Materi' : 'Lihat Materi'}
+                                    <ArrowRight className="w-3 h-3" />
+                                  </Link>
                                   {!canEditSelectedUnit && (
                                     <span
                                       title="Akses hanya lihat (Read Only)"
@@ -1515,7 +1799,10 @@ export default function AdminCurriculumTab({
                             )
                           })}
                         </div>
-                      )}
+                          )}
+                        </div>
+                        )
+                      })()}
                     </div>
 
                     {/* Stage Arena Game di Unit Ini */}
@@ -2400,6 +2687,46 @@ export default function AdminCurriculumTab({
             <button type="submit" disabled={savingSection} className={btnPrimary}>
               <CheckCircle2 className="w-3.5 h-3.5" />
               {savingSection ? 'Menyimpan...' : 'Simpan Bagian'}
+            </button>
+          </div>
+        </form>
+      </AdminModal>
+
+      {/* Modal Pindah Posisi Urutan Unit */}
+      <AdminModal
+        open={Boolean(jumpUnitState)}
+        title={jumpUnitState ? `Pindah Urutan • ${jumpUnitState.title}` : 'Pindah Urutan Unit'}
+        subtitle={
+          jumpUnitState
+            ? `Posisi saat ini: Unit ${jumpUnitState.currentPos}. Ketik nomor posisi baru (1–${Math.max(levelStats.totalUnits, units.length)}) untuk memindahkan langsung.`
+            : undefined
+        }
+        onClose={() => setJumpUnitState(null)}
+      >
+        <form onSubmit={moveUnitToPosition} className="space-y-4">
+          <div>
+            <label className="text-[11px] font-semibold text-[#584141]">
+              Pindah ke Urutan Nomor (1 – {Math.max(levelStats.totalUnits, units.length)}) *
+            </label>
+            <input
+              type="number"
+              required
+              autoFocus
+              min={1}
+              max={Math.max(levelStats.totalUnits, units.length)}
+              value={jumpUnitState?.targetPos ?? ''}
+              onChange={(e) =>
+                setJumpUnitState((prev) => (prev ? { ...prev, targetPos: e.target.value } : null))
+              }
+              className={inputCls}
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setJumpUnitState(null)} className={btnSoft}>
+              Batal
+            </button>
+            <button type="submit" className={btnPrimary}>
+              Pindahkan Sekarang
             </button>
           </div>
         </form>

@@ -122,11 +122,23 @@ export async function GET(request: Request) {
 
     const katakanaChars = chars
       .filter((c) => c.script === 'katakana')
-      .map((c) => ({ char: c.char, romaji: c.romaji, group: c.group, script: c.script }))
+      .map((c) => ({
+        char: c.char,
+        romaji: c.romaji,
+        group: c.group,
+        script: c.script,
+        isDakuten: c.isDakuten,
+      }))
 
     const kanjiChars = chars
       .filter((c) => c.script === 'kanji')
-      .map((c) => ({ char: c.char, romaji: c.romaji, group: c.group, script: c.script }))
+      .map((c) => ({
+        char: c.char,
+        romaji: c.romaji,
+        group: c.group,
+        script: c.script,
+        isDakuten: c.isDakuten,
+      }))
 
     const mnemonics: Record<string, string> = {}
     const strokes: Record<string, number[][][]> = {}

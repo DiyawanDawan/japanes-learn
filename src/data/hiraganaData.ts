@@ -8,6 +8,8 @@ export interface HiraganaCharItem {
   char: string
   romaji: string
   group: string
+  script?: string
+  isDakuten?: boolean
 }
 
 export interface HiraganaWordItem {
