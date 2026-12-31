@@ -145,22 +145,49 @@ export default function AdminChallengeTab({
   const challengeItems = getChallengeItems(isJa, langName, enableWritingCanvas)
 
   const [words, setWords] = useState<Array<{ id: string; word: string; romaji: string; phonetic?: string | null; meaningId: string }>>([])
+  const [wordPage, setWordPage] = useState(1)
+  const [wordTotal, setWordTotal] = useState(0)
+  const [wordTotalPages, setWordTotalPages] = useState(1)
+  const [loadingWords, setLoadingWords] = useState(false)
+
   const [sentences, setSentences] = useState<Array<{ id: string; sentence: string; romaji: string; meaningId: string }>>([])
+  const [sentencePage, setSentencePage] = useState(1)
+  const [sentenceTotal, setSentenceTotal] = useState(0)
+  const [sentenceTotalPages, setSentenceTotalPages] = useState(1)
+  const [loadingSentences, setLoadingSentences] = useState(false)
+
   const [langPermissions, setLangPermissions] = useState<LanguagePermissions | null>(null)
   const [requestAccessOpen, setRequestAccessOpen] = useState(false)
   const [wordSearch, setWordSearch] = useState('')
+  const [debouncedWordSearch, setDebouncedWordSearch] = useState('')
   const [sentenceSearch, setSentenceSearch] = useState('')
+  const [debouncedSentenceSearch, setDebouncedSentenceSearch] = useState('')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
+    const id = setTimeout(() => {
+      setDebouncedWordSearch(wordSearch.trim())
+      setWordPage(1)
+    }, 220)
+    return () => clearTimeout(id)
+  }, [wordSearch])
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      setDebouncedSentenceSearch(sentenceSearch.trim())
+      setSentencePage(1)
+    }, 220)
+    return () => clearTimeout(id)
+  }, [sentenceSearch])
+
+  useEffect(() => {
     setLoading(true)
-    Promise.all([
-      fetch(`/api/admin/challenge-config?lang=${encodeURIComponent(selectedLang)}`).then((r) => r.json()),
-      fetch(`/api/admin/hiragana-words?lang=${encodeURIComponent(selectedLang)}&limit=100`).then((r) => r.json()),
-      fetch(`/api/admin/sentences?lang=${encodeURIComponent(selectedLang)}&limit=100`).then((r) => r.json()),
-    ])
-      .then(([cfgJson, wordsJson, sentJson]) => {
+    setWordPage(1)
+    setSentencePage(1)
+    fetch(`/api/admin/challenge-config?lang=${encodeURIComponent(selectedLang)}`)
+      .then((r) => r.json())
+      .then((cfgJson) => {
         if (cfgJson.ok && cfgJson.data) {
           if (cfgJson.permissions) setLangPermissions(cfgJson.permissions)
           setForm({
@@ -181,12 +208,58 @@ export default function AdminChallengeTab({
         } else {
           onNotify(cfgJson.message || 'Gagal memuat pengaturan challenge.', true)
         }
-        setWords(Array.isArray(wordsJson?.data) ? wordsJson.data : [])
-        setSentences(Array.isArray(sentJson?.data) ? sentJson.data : [])
       })
       .catch(() => onNotify('Gagal terhubung ke server.', true))
       .finally(() => setLoading(false))
   }, [onNotify, selectedLang])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const params = new URLSearchParams({
+      lang: selectedLang,
+      page: String(wordPage),
+      limit: '20',
+    })
+    if (debouncedWordSearch) params.set('q', debouncedWordSearch)
+    setLoadingWords(true)
+    fetch(`/api/admin/hiragana-words?${params.toString()}`, { signal: controller.signal })
+      .then((r) => r.json())
+      .then((json) => {
+        if (!json?.ok) return
+        setWords(Array.isArray(json.data) ? json.data : [])
+        setWordTotal(Number(json.total ?? 0))
+        setWordTotalPages(Number(json.totalPages ?? 1))
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingWords(false)
+      })
+    return () => controller.abort()
+  }, [selectedLang, wordPage, debouncedWordSearch])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const params = new URLSearchParams({
+      lang: selectedLang,
+      page: String(sentencePage),
+      limit: '20',
+    })
+    if (debouncedSentenceSearch) params.set('q', debouncedSentenceSearch)
+    setLoadingSentences(true)
+    fetch(`/api/admin/sentences?${params.toString()}`, { signal: controller.signal })
+      .then((r) => r.json())
+      .then((json) => {
+        if (!json?.ok) return
+        setSentences(Array.isArray(json.data) ? json.data : [])
+        setSentenceTotal(Number(json.total ?? 0))
+        setSentenceTotalPages(Number(json.totalPages ?? 1))
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingSentences(false)
+      })
+    return () => controller.abort()
+  }, [selectedLang, sentencePage, debouncedSentenceSearch])
 
   const handleSave = async () => {
     const activeCount = challengeItems.filter((i) => form[i.key]).length
@@ -423,57 +496,71 @@ export default function AdminChallengeTab({
               placeholder="Cari kata atau arti..."
               className="w-full rounded-xl border border-[#e5cfd3] bg-white px-3 py-1.5 text-xs text-[#2b171b] outline-none focus:border-[#9e2431]"
             />
-            <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1">
-              {words
-                .filter((w) => {
-                  const q = wordSearch.trim().toLowerCase()
-                  if (!q) return true
-                  return (
-                    w.word.toLowerCase().includes(q) ||
-                    w.romaji.toLowerCase().includes(q) ||
-                    w.meaningId.toLowerCase().includes(q)
-                  )
-                })
-                .map((w) => {
-                  const active = form.selectedWordIds.includes(w.id)
-                  return (
-                    <label
-                      key={w.id}
-                      className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs ${
-                        canEdit ? 'cursor-pointer' : 'cursor-default opacity-80'
-                      } ${
-                        active ? 'border-[#9e2431] bg-[#fff0f2]' : 'border-[#efe0e3] bg-white'
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        disabled={!canEdit}
-                        checked={active}
-                        onChange={() => {
-                          if (!canEdit) return
-                          setForm((prev) => ({
-                            ...prev,
-                            selectedWordIds: active
-                              ? prev.selectedWordIds.filter((id) => id !== w.id)
-                              : [...prev.selectedWordIds, w.id],
-                          }))
-                        }}
-                        className="accent-[#9e2431]"
-                      />
-                      <span className="font-bold text-[#2b171b]">{w.word}</span>
-                      <span className="text-[#6f4e56] truncate">
-                        {isJa
-                          ? `(${w.romaji}) — ${w.meaningId}`
-                          : w.phonetic
-                            ? `(${w.phonetic}) — ${w.meaningId}`
-                            : `— ${w.meaningId}`}
-                      </span>
-                    </label>
-                  )
-                })}
-              {words.length === 0 && (
-                <p className="text-xs text-[#6f4e56] py-2">Belum ada kosakata untuk bahasa ini.</p>
+            <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1">
+              {words.map((w) => {
+                const active = form.selectedWordIds.includes(w.id)
+                return (
+                  <label
+                    key={w.id}
+                    className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs ${
+                      canEdit ? 'cursor-pointer' : 'cursor-default opacity-80'
+                    } ${
+                      active ? 'border-[#9e2431] bg-[#fff0f2]' : 'border-[#efe0e3] bg-white'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      disabled={!canEdit}
+                      checked={active}
+                      onChange={() => {
+                        if (!canEdit) return
+                        setForm((prev) => ({
+                          ...prev,
+                          selectedWordIds: active
+                            ? prev.selectedWordIds.filter((id) => id !== w.id)
+                            : [...prev.selectedWordIds, w.id],
+                        }))
+                      }}
+                      className="accent-[#9e2431]"
+                    />
+                    <span className="font-bold text-[#2b171b]">{w.word}</span>
+                    <span className="text-[#6f4e56] truncate">
+                      {isJa
+                        ? `(${w.romaji}) — ${w.meaningId}`
+                        : w.phonetic
+                          ? `(${w.phonetic}) — ${w.meaningId}`
+                          : `— ${w.meaningId}`}
+                    </span>
+                  </label>
+                )
+              })}
+              {!loadingWords && words.length === 0 && (
+                <p className="text-xs text-[#6f4e56] py-2">Tidak ada kosakata yang cocok.</p>
               )}
+            </div>
+            <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-[#6f4e56] tabular-nums">
+              <span>{wordTotal.toLocaleString('id-ID')} data</span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={loadingWords || wordPage <= 1}
+                  onClick={() => setWordPage((p) => Math.max(1, p - 1))}
+                  className="rounded-lg border border-[#e5cfd3] bg-white px-2 py-0.5 font-semibold text-[#2b171b] disabled:opacity-40 cursor-pointer"
+                >
+                  &lt; Prev
+                </button>
+                <span className="font-bold">
+                  {wordPage} / {Math.max(1, wordTotalPages)}
+                </span>
+                <button
+                  type="button"
+                  disabled={loadingWords || wordPage >= wordTotalPages}
+                  onClick={() => setWordPage((p) => Math.min(wordTotalPages, p + 1))}
+                  className="rounded-lg border border-[#e5cfd3] bg-white px-2 py-0.5 font-semibold text-[#2b171b] disabled:opacity-40 cursor-pointer"
+                >
+                  Next &gt;
+                </button>
+              </div>
             </div>
           </div>
 
@@ -499,51 +586,65 @@ export default function AdminChallengeTab({
               placeholder="Cari kalimat atau arti..."
               className="w-full rounded-xl border border-[#e5cfd3] bg-white px-3 py-1.5 text-xs text-[#2b171b] outline-none focus:border-[#9e2431]"
             />
-            <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1">
-              {sentences
-                .filter((s) => {
-                  const q = sentenceSearch.trim().toLowerCase()
-                  if (!q) return true
-                  return (
-                    s.sentence.toLowerCase().includes(q) ||
-                    s.romaji.toLowerCase().includes(q) ||
-                    s.meaningId.toLowerCase().includes(q)
-                  )
-                })
-                .map((s) => {
-                  const active = form.selectedSentenceIds.includes(s.id)
-                  return (
-                    <label
-                      key={s.id}
-                      className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs ${
-                        canEdit ? 'cursor-pointer' : 'cursor-default opacity-80'
-                      } ${
-                        active ? 'border-[#9e2431] bg-[#fff0f2]' : 'border-[#efe0e3] bg-white'
-                      }`}
-                    >
-                      <input
-                        type="checkbox"
-                        disabled={!canEdit}
-                        checked={active}
-                        onChange={() => {
-                          if (!canEdit) return
-                          setForm((prev) => ({
-                            ...prev,
-                            selectedSentenceIds: active
-                              ? prev.selectedSentenceIds.filter((id) => id !== s.id)
-                              : [...prev.selectedSentenceIds, s.id],
-                          }))
-                        }}
-                        className="accent-[#9e2431]"
-                      />
-                      <span className="font-bold text-[#2b171b] truncate">{s.sentence}</span>
-                      <span className="text-[#6f4e56] truncate">— {s.meaningId}</span>
-                    </label>
-                  )
-                })}
-              {sentences.length === 0 && (
-                <p className="text-xs text-[#6f4e56] py-2">Belum ada kalimat baca untuk bahasa ini.</p>
+            <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1">
+              {sentences.map((s) => {
+                const active = form.selectedSentenceIds.includes(s.id)
+                return (
+                  <label
+                    key={s.id}
+                    className={`flex items-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs ${
+                      canEdit ? 'cursor-pointer' : 'cursor-default opacity-80'
+                    } ${
+                      active ? 'border-[#9e2431] bg-[#fff0f2]' : 'border-[#efe0e3] bg-white'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      disabled={!canEdit}
+                      checked={active}
+                      onChange={() => {
+                        if (!canEdit) return
+                        setForm((prev) => ({
+                          ...prev,
+                          selectedSentenceIds: active
+                            ? prev.selectedSentenceIds.filter((id) => id !== s.id)
+                            : [...prev.selectedSentenceIds, s.id],
+                        }))
+                      }}
+                      className="accent-[#9e2431]"
+                    />
+                    <span className="font-bold text-[#2b171b] truncate">{s.sentence}</span>
+                    <span className="text-[#6f4e56] truncate">— {s.meaningId}</span>
+                  </label>
+                )
+              })}
+              {!loadingSentences && sentences.length === 0 && (
+                <p className="text-xs text-[#6f4e56] py-2">Tidak ada kalimat baca yang cocok.</p>
               )}
+            </div>
+            <div className="flex items-center justify-between gap-2 pt-1 text-[11px] text-[#6f4e56] tabular-nums">
+              <span>{sentenceTotal.toLocaleString('id-ID')} data</span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={loadingSentences || sentencePage <= 1}
+                  onClick={() => setSentencePage((p) => Math.max(1, p - 1))}
+                  className="rounded-lg border border-[#e5cfd3] bg-white px-2 py-0.5 font-semibold text-[#2b171b] disabled:opacity-40 cursor-pointer"
+                >
+                  &lt; Prev
+                </button>
+                <span className="font-bold">
+                  {sentencePage} / {Math.max(1, sentenceTotalPages)}
+                </span>
+                <button
+                  type="button"
+                  disabled={loadingSentences || sentencePage >= sentenceTotalPages}
+                  onClick={() => setSentencePage((p) => Math.min(sentenceTotalPages, p + 1))}
+                  className="rounded-lg border border-[#e5cfd3] bg-white px-2 py-0.5 font-semibold text-[#2b171b] disabled:opacity-40 cursor-pointer"
+                >
+                  Next &gt;
+                </button>
+              </div>
             </div>
           </div>
         </div>

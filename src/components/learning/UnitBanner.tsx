@@ -51,80 +51,82 @@ export default function UnitBanner({
   return (
     <>
       <div
-        className="rounded-2xl p-4 sm:p-5 shadow-[0_12px_28px_-14px_rgba(125,6,29,0.28)] space-y-3"
+        className="overflow-hidden rounded-2xl shadow-[0_4px_0_0_rgba(0,0,0,0.22),0_12px_28px_-14px_rgba(125,6,29,0.28)]"
         style={{ backgroundColor: bgColor, color: fgColor }}
       >
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 space-y-0.5">
-            <p
-              className="text-[11px] font-bold uppercase tracking-widest opacity-85"
-              style={{ color: fgColor }}
-            >
-              {levelCode}, UNIT {unit.unitNumber} • {statusLabel}
-            </p>
-            <h3 className="text-base sm:text-lg font-extrabold leading-snug truncate sm:whitespace-normal">
-              {cleanTitle}
-            </h3>
-            {unit.description && (
-              <p className="text-xs opacity-85 line-clamp-2">{unit.description}</p>
+        <div className="flex items-stretch">
+          <div className="flex-1 min-w-0 p-4 sm:p-5 space-y-2.5">
+            <div className="space-y-1">
+              <p
+                className="inline-flex flex-wrap items-center gap-1 text-[11px] font-extrabold uppercase tracking-wider opacity-85"
+                style={{ color: fgColor }}
+              >
+                {status === 'locked' && <Lock className="h-3 w-3 shrink-0" />}
+                <span>
+                  {levelCode}, UNIT {unit.unitNumber} • {statusLabel}
+                </span>
+              </p>
+              <h3 className="text-base sm:text-lg font-extrabold leading-snug break-words">
+                {cleanTitle}
+              </h3>
+              {unit.description && (
+                <p className="text-xs opacity-85 leading-relaxed">{unit.description}</p>
+              )}
+            </div>
+
+            {/* Unit Progress Bar + Compact Progress Counter */}
+            <div className="flex items-center gap-2.5 pt-0.5">
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-black/20">
+                <div
+                  className="h-full rounded-full bg-white transition-all duration-500"
+                  style={{ width: `${percent}%` }}
+                />
+              </div>
+              <span className="shrink-0 text-[11px] font-extrabold tabular-nums opacity-90">
+                {doneCount}/{totalCount} • {percent}%
+              </span>
+            </div>
+
+            {/* Teacher/Super Admin Contextual Controls (hidden for students/guests) */}
+            {canShowTeacherActions && languageId && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => setTeacherAction('comment')}
+                  className="inline-flex items-center gap-1 rounded-lg bg-white/18 hover:bg-white/28 px-2.5 py-1 text-[10px] font-bold transition cursor-pointer"
+                >
+                  <MessageSquarePlus className="h-3 w-3" />
+                  <span>Beri Saran</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTeacherAction('request-access')}
+                  className="inline-flex items-center gap-1 rounded-lg bg-white/18 hover:bg-white/28 px-2.5 py-1 text-[10px] font-bold transition cursor-pointer"
+                >
+                  <KeyRound className="h-3 w-3" />
+                  <span>Minta Akses Edit</span>
+                </button>
+                <Link
+                  href={`/admin/materials/${encodeURIComponent(unit.id)}`}
+                  className="inline-flex items-center gap-1 rounded-lg bg-white/18 hover:bg-white/28 px-2.5 py-1 text-[10px] font-bold transition"
+                >
+                  <ShieldCheck className="h-3 w-3" />
+                  <span>Kelola di Portal Guru</span>
+                </Link>
+              </div>
             )}
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="inline-flex items-center gap-1 rounded-full bg-white/18 px-2.5 py-1 text-[11px] font-extrabold backdrop-blur-xs">
-              {status === 'locked' && <Lock className="h-3 w-3" />}
-              <span>
-                {doneCount}/{totalCount} • {percent}%
-              </span>
-            </span>
-            <button
-              type="button"
-              onClick={() => setShowGuidebook(true)}
-              aria-label={`Buka Panduan Unit ${unit.unitNumber}`}
-              title="Panduan Unit (Guidebook)"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-white/18 hover:bg-white/28 transition cursor-pointer"
-            >
-              <BookOpen className="h-4 w-4" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setShowGuidebook(true)}
+            aria-label={`Buka Panduan Unit ${unit.unitNumber}`}
+            title="Panduan Unit (Guidebook)"
+            className="flex w-14 sm:w-16 shrink-0 items-center justify-center border-l border-white/20 hover:bg-black/10 active:bg-black/15 transition cursor-pointer"
+          >
+            <BookOpen className="h-5 w-5 sm:h-6 sm:w-6" />
+          </button>
         </div>
-
-        {/* Unit Progress Bar */}
-        <div className="h-2 w-full overflow-hidden rounded-full bg-black/20">
-          <div
-            className="h-full rounded-full bg-white transition-all duration-500"
-            style={{ width: `${percent}%` }}
-          />
-        </div>
-
-        {/* Teacher/Super Admin Contextual Controls (hidden for students/guests) */}
-        {canShowTeacherActions && languageId && (
-          <div className="flex flex-wrap items-center gap-1.5 pt-1">
-            <button
-              type="button"
-              onClick={() => setTeacherAction('comment')}
-              className="inline-flex items-center gap-1 rounded-lg bg-white/18 hover:bg-white/28 px-2.5 py-1 text-[10px] font-bold transition cursor-pointer"
-            >
-              <MessageSquarePlus className="h-3 w-3" />
-              <span>Beri Saran</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setTeacherAction('request-access')}
-              className="inline-flex items-center gap-1 rounded-lg bg-white/18 hover:bg-white/28 px-2.5 py-1 text-[10px] font-bold transition cursor-pointer"
-            >
-              <KeyRound className="h-3 w-3" />
-              <span>Minta Akses Edit</span>
-            </button>
-            <Link
-              href={`/admin/materials/${encodeURIComponent(unit.id)}`}
-              className="inline-flex items-center gap-1 rounded-lg bg-white/18 hover:bg-white/28 px-2.5 py-1 text-[10px] font-bold transition"
-            >
-              <ShieldCheck className="h-3 w-3" />
-              <span>Kelola di Portal Guru</span>
-            </Link>
-          </div>
-        )}
       </div>
 
       {teacherAction && languageId && (
@@ -226,7 +228,7 @@ export default function UnitBanner({
                                     ) : (
                                       <Circle className="h-4 w-4 shrink-0 text-[#6f4e56]" />
                                     )}
-                                    <p className="text-xs sm:text-sm font-bold text-[#2b171b] truncate">
+                                    <p className="text-xs sm:text-sm font-bold text-[#2b171b] break-words">
                                       {topic.title}
                                     </p>
                                   </div>

@@ -20,7 +20,7 @@ import {
   X,
 } from 'lucide-react'
 import Link from 'next/link'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { CommentQuickModal } from './AdminCommentsPanel'
 import { RequestAccessModal } from './AdminCollaboratorsTab'
 import { useAdminConfirm } from './AdminConfirmDialog'
@@ -205,9 +205,62 @@ export default function AdminMaterialsTab({
     )
   const activeLanguageObj = languages.find((l) => l.code === selectedLang) ?? null
 
+  const reorderInFlightRef = useRef(false)
+  const pendingReorderRef = useRef<{
+    orderedIds: string[]
+    reordered: CurriculumUnitDetail[]
+  } | null>(null)
+  const reorderRollbackRef = useRef<CurriculumUnitDetail[] | null>(null)
+
+  const flushUnitReorderQueue = async () => {
+    if (reorderInFlightRef.current) return
+    reorderInFlightRef.current = true
+    try {
+      let lastSaved: CurriculumUnitDetail[] | null = null
+      while (pendingReorderRef.current) {
+        const currentBatch = pendingReorderRef.current
+        pendingReorderRef.current = null
+        const res = await fetch('/api/admin/curriculum-units', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: currentBatch.orderedIds[0],
+            action: 'reorderUnits',
+            orderedIds: currentBatch.orderedIds,
+          }),
+        })
+        const json = await res.json().catch(() => null)
+        if (!res.ok || !json?.ok) {
+          pendingReorderRef.current = null
+          if (reorderRollbackRef.current) {
+            setUnits(reorderRollbackRef.current)
+          }
+          onNotify(json?.message || 'Gagal memperbarui urutan unit.', true)
+          return
+        }
+        lastSaved = currentBatch.reordered
+      }
+      if (lastSaved) {
+        const nextCache = materialsTabCache.get(selectedLang)
+        if (nextCache && selectedLevelId) {
+          nextCache.unitsByLevel[selectedLevelId] = lastSaved
+        }
+        onNotify('Urutan unit diperbarui.')
+      }
+    } catch {
+      pendingReorderRef.current = null
+      if (reorderRollbackRef.current) {
+        setUnits(reorderRollbackRef.current)
+      }
+      onNotify('Gagal terhubung ke server.', true)
+    } finally {
+      reorderInFlightRef.current = false
+      reorderRollbackRef.current = null
+    }
+  }
+
   const reorderUnitsByIds = async (orderedIds: string[]) => {
     if (orderedIds.length === 0) return
-    const previous = units
     const byId = new Map(units.map((u) => [u.id, u] as const))
     const reordered = orderedIds
       .map((id, idx) => {
@@ -225,32 +278,12 @@ export default function AdminMaterialsTab({
       .filter((u): u is CurriculumUnitDetail => u !== null)
     if (reordered.length !== units.length) return
 
-    setUnits(reordered)
-    try {
-      const res = await fetch('/api/admin/curriculum-units', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: orderedIds[0],
-          action: 'reorderUnits',
-          orderedIds,
-        }),
-      })
-      const json = await res.json().catch(() => null)
-      if (!res.ok || !json?.ok) {
-        setUnits(previous)
-        onNotify(json?.message || 'Gagal memperbarui urutan unit.', true)
-        return
-      }
-      const nextCache = materialsTabCache.get(selectedLang)
-      if (nextCache && selectedLevelId) {
-        nextCache.unitsByLevel[selectedLevelId] = reordered
-      }
-      onNotify('Urutan unit diperbarui.')
-    } catch {
-      setUnits(previous)
-      onNotify('Gagal terhubung ke server.', true)
+    if (!reorderInFlightRef.current) {
+      reorderRollbackRef.current = units
     }
+    setUnits(reordered)
+    pendingReorderRef.current = { orderedIds, reordered }
+    await flushUnitReorderQueue()
   }
 
   const moveUnitOrder = async (idx: number, dir: -1 | 1) => {

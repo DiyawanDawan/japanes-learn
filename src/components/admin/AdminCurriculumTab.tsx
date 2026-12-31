@@ -27,7 +27,7 @@ import {
   Unlink,
   UserPlus,
 } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { RequestAccessModal } from './AdminCollaboratorsTab'
 import { CommentQuickModal } from './AdminCommentsPanel'
 import { useAdminConfirm } from './AdminConfirmDialog'
@@ -488,9 +488,56 @@ export default function AdminCurriculumTab({
     }
   }
 
+  const reorderInFlightRef = useRef(false)
+  const pendingReorderRef = useRef<string[] | null>(null)
+  const reorderRollbackRef = useRef<CurriculumUnitDetail[] | null>(null)
+
+  const flushUnitReorderQueue = async () => {
+    if (reorderInFlightRef.current) return
+    reorderInFlightRef.current = true
+    try {
+      let succeeded = false
+      while (pendingReorderRef.current) {
+        const nextIds = pendingReorderRef.current
+        pendingReorderRef.current = null
+        const res = await fetch('/api/admin/curriculum-units', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: nextIds[0],
+            action: 'reorderUnits',
+            orderedIds: nextIds,
+          }),
+        })
+        const json = await res.json().catch(() => null)
+        if (!res.ok || !json?.ok) {
+          pendingReorderRef.current = null
+          if (reorderRollbackRef.current) {
+            setUnits(reorderRollbackRef.current)
+          }
+          onNotify(json?.message || 'Gagal memperbarui urutan unit.', true)
+          return
+        }
+        succeeded = true
+      }
+      if (succeeded) {
+        onNotify('Urutan unit diperbarui.')
+        loadLevelsAndPool()
+      }
+    } catch {
+      pendingReorderRef.current = null
+      if (reorderRollbackRef.current) {
+        setUnits(reorderRollbackRef.current)
+      }
+      onNotify('Gagal terhubung ke server.', true)
+    } finally {
+      reorderInFlightRef.current = false
+      reorderRollbackRef.current = null
+    }
+  }
+
   const reorderUnitsByIds = async (orderedIds: string[]) => {
     if (orderedIds.length === 0) return
-    const previous = units
     const byId = new Map(units.map((u) => [u.id, u] as const))
     const reordered = orderedIds
       .map((id, idx) => {
@@ -508,29 +555,12 @@ export default function AdminCurriculumTab({
       .filter((u): u is CurriculumUnitDetail => u !== null)
     if (reordered.length !== units.length) return
 
-    setUnits(reordered)
-    try {
-      const res = await fetch('/api/admin/curriculum-units', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: orderedIds[0],
-          action: 'reorderUnits',
-          orderedIds,
-        }),
-      })
-      const json = await res.json().catch(() => null)
-      if (!res.ok || !json?.ok) {
-        setUnits(previous)
-        onNotify(json?.message || 'Gagal memperbarui urutan unit.', true)
-        return
-      }
-      onNotify('Urutan unit diperbarui.')
-      loadLevelsAndPool()
-    } catch {
-      setUnits(previous)
-      onNotify('Gagal terhubung ke server.', true)
+    if (!reorderInFlightRef.current) {
+      reorderRollbackRef.current = units
     }
+    setUnits(reordered)
+    pendingReorderRef.current = orderedIds
+    await flushUnitReorderQueue()
   }
 
   const moveUnitOrder = async (idx: number, dir: -1 | 1) => {

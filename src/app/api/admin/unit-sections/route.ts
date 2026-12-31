@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { requirePortalAccess, verifySameOrigin } from '@/lib/auth'
 import { extractLanguageParam, resolveLanguageStrict } from '@/lib/language'
 import { canEditSection, canEditUnit, forbiddenResponse } from '@/lib/rbac'
+import { runWithDeadlockRetry } from '@/lib/prismaRetry'
 import prisma from '@/lib/prisma'
 
 const ALLOWED_NODE_TYPES = new Set(['star', 'book', 'headphone'])
@@ -158,7 +159,7 @@ export async function PATCH(request: Request) {
       const siblings = await prisma.unitSection.findMany({
         where: { unitId: current.unitId },
         orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
-        select: { id: true },
+        select: { id: true, sortOrder: true },
       })
       const idx = siblings.findIndex((s) => s.id === current.id)
       const targetIdx = body.direction === 'up' ? idx - 1 : idx + 1
@@ -169,14 +170,24 @@ export async function PATCH(request: Request) {
       const [moved] = nextOrder.splice(idx, 1)
       nextOrder.splice(targetIdx, 0, moved)
 
-      await prisma.$transaction(
-        nextOrder.map((secId, position) =>
-          prisma.unitSection.update({
-            where: { id: secId },
-            data: { sortOrder: position + 1 },
-          }),
-        ),
-      )
+      const curOrderMap = new Map(siblings.map((s) => [s.id, s.sortOrder]))
+      const updates = nextOrder
+        .map((secId, position) => ({ id: secId, sortOrder: position + 1 }))
+        .filter((u) => curOrderMap.get(u.id) !== u.sortOrder)
+        .sort((a, b) => a.id.localeCompare(b.id))
+
+      if (updates.length > 0) {
+        await runWithDeadlockRetry(() =>
+          prisma.$transaction(
+            updates.map((u) =>
+              prisma.unitSection.update({
+                where: { id: u.id },
+                data: { sortOrder: u.sortOrder },
+              }),
+            ),
+          ),
+        )
+      }
       return NextResponse.json({ ok: true })
     }
 

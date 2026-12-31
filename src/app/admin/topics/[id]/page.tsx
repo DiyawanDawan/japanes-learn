@@ -6,6 +6,8 @@ import {
   Check,
   CheckCircle2,
   CheckSquare,
+  ChevronLeft,
+  ChevronRight,
   ListChecks,
   Lock,
   MessageSquarePlus,
@@ -124,6 +126,79 @@ function toggleNum(list: number[], val: number): number[] {
   return list.includes(val) ? list.filter((x) => x !== val) : [...list, val]
 }
 
+function BankPaginationBar({
+  page,
+  totalPages,
+  total,
+  limit,
+  limitOptions,
+  loading,
+  borderCls,
+  textCls,
+  onPageChange,
+  onLimitChange,
+}: {
+  page: number
+  totalPages: number
+  total: number
+  limit: number
+  limitOptions: number[]
+  loading?: boolean
+  borderCls: string
+  textCls: string
+  onPageChange: (nextPage: number) => void
+  onLimitChange: (nextLimit: number) => void
+}) {
+  const start = total === 0 ? 0 : (page - 1) * limit + 1
+  const end = Math.min(total, page * limit)
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-black/5">
+      <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#584141] tabular-nums">
+        <span>
+          {loading
+            ? 'Memuat data...'
+            : `Menampilkan ${start}–${end} dari ${total.toLocaleString('id-ID')} data`}
+        </span>
+        <select
+          value={limit}
+          onChange={(e) => onLimitChange(Number(e.target.value) || limitOptions[0])}
+          aria-label="Jumlah data per halaman"
+          className={`rounded-lg bg-white border ${borderCls} px-2 py-0.5 text-[11px] font-semibold text-[#251818] outline-none cursor-pointer`}
+        >
+          {limitOptions.map((n) => (
+            <option key={n} value={n}>
+              {n} / hal
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          disabled={loading || page <= 1}
+          onClick={() => onPageChange(Math.max(1, page - 1))}
+          className={`inline-flex items-center gap-0.5 rounded-full bg-white border ${borderCls} px-2.5 py-1 text-[11px] font-semibold ${textCls} disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed`}
+        >
+          <ChevronLeft className="w-3.5 h-3.5" />
+          Sebelumnya
+        </button>
+        <span className="px-1.5 text-[11px] font-bold text-[#251818] tabular-nums">
+          {page} / {Math.max(1, totalPages)}
+        </span>
+        <button
+          type="button"
+          disabled={loading || page >= totalPages}
+          onClick={() => onPageChange(Math.min(totalPages, page + 1))}
+          className={`inline-flex items-center gap-0.5 rounded-full bg-white border ${borderCls} px-2.5 py-1 text-[11px] font-semibold ${textCls} disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed`}
+        >
+          Berikutnya
+          <ChevronRight className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export default function AdminTopicMaterialsBuilderPage() {
   const params = useParams<{ id: string }>()
   const router = useRouter()
@@ -140,10 +215,45 @@ export default function AdminTopicMaterialsBuilderPage() {
   const [languages, setLanguages] = useState<LanguageRow[]>([])
   const [languageLevels, setLanguageLevels] = useState<LanguageLevelOption[]>([])
 
-  // Bank data
-  const [allChars, setAllChars] = useState<CharBankRow[]>([])
-  const [allWords, setAllWords] = useState<WordBankRow[]>([])
-  const [allSentences, setAllSentences] = useState<SentenceBankRow[]>([])
+  // Bank data metadata & server-paginated lists
+  const [charsBankTotal, setCharsBankTotal] = useState(0)
+  const [wordsBankTotal, setWordsBankTotal] = useState(0)
+  const [sentencesBankTotal, setSentencesBankTotal] = useState(0)
+  const [availableScripts, setAvailableScripts] = useState<string[]>([])
+  const [availableGroups, setAvailableGroups] = useState<string[]>([])
+  const [availableCategories, setAvailableCategories] = useState<string[]>([])
+  const [bankWordLevels, setBankWordLevels] = useState<number[]>([])
+  const [bankSentenceLevels, setBankSentenceLevels] = useState<number[]>([])
+
+  // Paginated picker rows
+  const [charPageItems, setCharPageItems] = useState<CharBankRow[]>([])
+  const [charPage, setCharPage] = useState(1)
+  const [charLimit, setCharLimit] = useState(24)
+  const [charFilteredTotal, setCharFilteredTotal] = useState(0)
+  const [charTotalPages, setCharTotalPages] = useState(1)
+  const [loadingCharsPage, setLoadingCharsPage] = useState(false)
+  const [charSearch, setCharSearch] = useState('')
+  const [debouncedCharSearch, setDebouncedCharSearch] = useState('')
+
+  const [wordPageItems, setWordPageItems] = useState<WordBankRow[]>([])
+  const [wordPage, setWordPage] = useState(1)
+  const [wordLimit, setWordLimit] = useState(24)
+  const [wordFilteredTotal, setWordFilteredTotal] = useState(0)
+  const [wordTotalPages, setWordTotalPages] = useState(1)
+  const [loadingWordsPage, setLoadingWordsPage] = useState(false)
+
+  const [sentencePageItems, setSentencePageItems] = useState<SentenceBankRow[]>([])
+  const [sentencePage, setSentencePage] = useState(1)
+  const [sentenceLimit, setSentenceLimit] = useState(20)
+  const [sentenceFilteredTotal, setSentenceFilteredTotal] = useState(0)
+  const [sentenceTotalPages, setSentenceTotalPages] = useState(1)
+  const [loadingSentencesPage, setLoadingSentencesPage] = useState(false)
+
+  // Bulk scope rows loaded on demand when user picks group/category/level pills
+  const [scopeChars, setScopeChars] = useState<CharBankRow[]>([])
+  const [scopeWords, setScopeWords] = useState<WordBankRow[]>([])
+  const [scopeSentences, setScopeSentences] = useState<SentenceBankRow[]>([])
+  const [loadingBulkPick, setLoadingBulkPick] = useState(false)
 
   // Selection sources & filters
   const [useChars, setUseChars] = useState(false)
@@ -152,13 +262,14 @@ export default function AdminTopicMaterialsBuilderPage() {
 
   const [selectedScripts, setSelectedScripts] = useState<string[]>([])
   const [selectedGroups, setSelectedGroups] = useState<string[]>([])
-  const [selectedCharIds, setSelectedCharIds] = useState<string[]>([])
+  const [selectedCharsMap, setSelectedCharsMap] = useState<Record<string, CharBankRow>>({})
 
   const [selectedCategories, setSelectedCategories] = useState<string[]>([])
   const [selectedWordLevels, setSelectedWordLevels] = useState<number[]>([])
-  const [selectedWordIds, setSelectedWordIds] = useState<string[]>([])
-  const [extraWordIds, setExtraWordIds] = useState<string[]>([])
+  const [selectedWordsMap, setSelectedWordsMap] = useState<Record<string, WordBankRow>>({})
+  const [extraWordsMap, setExtraWordsMap] = useState<Record<string, WordBankRow>>({})
   const [wordSearch, setWordSearch] = useState('')
+  const [debouncedWordSearch, setDebouncedWordSearch] = useState('')
   const [customWordOpen, setCustomWordOpen] = useState(false)
   const [savingCustomWord, setSavingCustomWord] = useState(false)
   const [customWordForm, setCustomWordForm] = useState({
@@ -170,9 +281,12 @@ export default function AdminTopicMaterialsBuilderPage() {
   })
 
   const [selectedSentenceLevels, setSelectedSentenceLevels] = useState<number[]>([])
-  const [selectedSentenceIds, setSelectedSentenceIds] = useState<string[]>([])
-  const [extraSentenceIds, setExtraSentenceIds] = useState<string[]>([])
+  const [selectedSentencesMap, setSelectedSentencesMap] = useState<Record<string, SentenceBankRow>>(
+    {},
+  )
+  const [extraSentencesMap, setExtraSentencesMap] = useState<Record<string, SentenceBankRow>>({})
   const [sentenceSearch, setSentenceSearch] = useState('')
+  const [debouncedSentenceSearch, setDebouncedSentenceSearch] = useState('')
   const [customSentenceOpen, setCustomSentenceOpen] = useState(false)
   const [savingCustomSentence, setSavingCustomSentence] = useState(false)
   const [customSentenceForm, setCustomSentenceForm] = useState({
@@ -242,28 +356,57 @@ export default function AdminTopicMaterialsBuilderPage() {
       if (typeof topicRes.canEditTopic === 'boolean') {
         setCanEditTopic(topicRes.canEditTopic)
       }
-      const langCode = encodeURIComponent((loadedTopic.language?.code || 'ja').toLowerCase())
+      const rawLangCode = (loadedTopic.language?.code || 'ja').toLowerCase()
+      const langCodeParam = encodeURIComponent(rawLangCode)
+      const topicRank = resolveTopicLevelRank(loadedTopic.section?.unit?.level, rawLangCode)
+      const maxLevelQs = topicRank < 99 ? `&maxLevel=${topicRank}` : ''
 
       const [charsRes, wordsRes, sentRes, levelsRes] = await Promise.all([
-        fetch(`/api/admin/hiragana-chars?lang=${langCode}&limit=100`).then((r) => r.json()),
-        fetch(`/api/admin/hiragana-words?lang=${langCode}&limit=100`).then((r) => r.json()),
-        fetch(`/api/admin/sentences?lang=${langCode}&limit=100`).then((r) => r.json()),
-        fetch(`/api/admin/language-levels?lang=${langCode}`).then((r) => r.json()),
+        fetch(`/api/admin/hiragana-chars?lang=${langCodeParam}&page=1&limit=24${maxLevelQs}`).then(
+          (r) => r.json(),
+        ),
+        fetch(`/api/admin/hiragana-words?lang=${langCodeParam}&page=1&limit=24${maxLevelQs}`).then(
+          (r) => r.json(),
+        ),
+        fetch(`/api/admin/sentences?lang=${langCodeParam}&page=1&limit=20${maxLevelQs}`).then(
+          (r) => r.json(),
+        ),
+        fetch(`/api/admin/language-levels?lang=${langCodeParam}`).then((r) => r.json()),
       ])
 
-      const chars: CharBankRow[] = charsRes?.data ?? []
-      const words: WordBankRow[] = wordsRes?.data ?? []
-      const sents: SentenceBankRow[] = sentRes?.data ?? []
-      setAllChars(chars)
-      setAllWords(words)
-      setAllSentences(sents)
+      const charsTotal = Number(charsRes?.total ?? 0)
+      const wordsTotal = Number(wordsRes?.total ?? 0)
+      const sentsTotal = Number(sentRes?.total ?? 0)
+
+      setCharsBankTotal(charsTotal)
+      setWordsBankTotal(wordsTotal)
+      setSentencesBankTotal(sentsTotal)
+
+      setAvailableScripts(Array.isArray(charsRes?.scripts) ? charsRes.scripts : [])
+      setAvailableGroups(Array.isArray(charsRes?.groups) ? charsRes.groups : [])
+      setAvailableCategories(Array.isArray(wordsRes?.categories) ? wordsRes.categories : [])
+      setBankWordLevels(Array.isArray(wordsRes?.levels) ? wordsRes.levels : [])
+      setBankSentenceLevels(Array.isArray(sentRes?.levels) ? sentRes.levels : [])
+
+      setCharPageItems(Array.isArray(charsRes?.data) ? charsRes.data : [])
+      setCharFilteredTotal(charsTotal)
+      setCharTotalPages(Number(charsRes?.totalPages ?? 1))
+
+      setWordPageItems(Array.isArray(wordsRes?.data) ? wordsRes.data : [])
+      setWordFilteredTotal(wordsTotal)
+      setWordTotalPages(Number(wordsRes?.totalPages ?? 1))
+
+      setSentencePageItems(Array.isArray(sentRes?.data) ? sentRes.data : [])
+      setSentenceFilteredTotal(sentsTotal)
+      setSentenceTotalPages(Number(sentRes?.totalPages ?? 1))
+
       setLanguageLevels(levelsRes?.data ?? [])
 
       // Smart initial source defaults matching what actually exists for this language
-      const isJa = (loadedTopic.language?.code || 'ja').toLowerCase() === 'ja'
-      setUseChars(isJa && chars.length > 0 && words.length === 0 && sents.length === 0)
-      setUseWords(words.length > 0)
-      setUseSentences(sents.length > 0)
+      const isJa = rawLangCode === 'ja'
+      setUseChars(isJa && charsTotal > 0 && wordsTotal === 0 && sentsTotal === 0)
+      setUseWords(wordsTotal > 0)
+      setUseSentences(sentsTotal > 0)
     } catch {
       notify('Gagal memuat data pembahasan dan bank materi.', true)
     } finally {
@@ -317,93 +460,315 @@ export default function AdminTopicMaterialsBuilderPage() {
     [langCode, languageLevels],
   )
 
-  const availableScripts = useMemo(() => {
-    const set = new Set<string>()
-    for (const c of allChars) if (c.script) set.add(c.script)
-    return Array.from(set)
-  }, [allChars])
-
-  const availableGroups = useMemo(() => {
-    const set = new Set<string>()
-    for (const c of allChars) {
-      if ((c.level ?? 1) > currentLevelRank) continue
-      if (selectedScripts.length > 0 && c.script && !selectedScripts.includes(c.script)) continue
-      if (c.group) set.add(c.group)
-    }
-    return Array.from(set)
-  }, [allChars, currentLevelRank, selectedScripts])
-
-  const availableCategories = useMemo(() => {
-    const set = new Set<string>()
-    for (const w of allWords) {
-      if ((w.level ?? 1) > currentLevelRank) continue
-      if (w.category) set.add(w.category)
-    }
-    return Array.from(set).sort()
-  }, [allWords, currentLevelRank])
-
   const availableWordLevels = useMemo(() => {
-    const set = new Set<number>()
-    for (const w of allWords) set.add(Math.max(1, w.level ?? 1))
+    const set = new Set<number>(bankWordLevels.map((lv) => Math.max(1, lv)))
     if (set.size === 0 && allowedLevelOptions.length > 0) {
       set.add(allowedLevelOptions[0].sortOrder)
     }
     return Array.from(set).sort((a, b) => a - b)
-  }, [allWords, allowedLevelOptions])
+  }, [bankWordLevels, allowedLevelOptions])
 
   const availableSentenceLevels = useMemo(() => {
-    const set = new Set<number>()
-    for (const s of allSentences) {
-      set.add(Math.max(1, s.level ?? 1))
-    }
+    const set = new Set<number>(bankSentenceLevels.map((lv) => Math.max(1, lv)))
     if (set.size === 0 && allowedLevelOptions.length > 0) {
       set.add(allowedLevelOptions[0].sortOrder)
     }
     return Array.from(set).sort((a, b) => a - b)
-  }, [allSentences, allowedLevelOptions])
+  }, [bankSentenceLevels, allowedLevelOptions])
 
-  const scriptChars = useMemo(
-    () =>
-      allChars.filter(
-        (c) => selectedScripts.length === 0 || !c.script || selectedScripts.includes(c.script),
-      ),
-    [allChars, selectedScripts],
+  // Debounce live search inputs before querying server
+  useEffect(() => {
+    const id = setTimeout(() => {
+      setDebouncedCharSearch(charSearch.trim())
+      setCharPage(1)
+    }, 220)
+    return () => clearTimeout(id)
+  }, [charSearch])
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      setDebouncedWordSearch(wordSearch.trim())
+      setWordPage(1)
+    }, 220)
+    return () => clearTimeout(id)
+  }, [wordSearch])
+
+  useEffect(() => {
+    const id = setTimeout(() => {
+      setDebouncedSentenceSearch(sentenceSearch.trim())
+      setSentencePage(1)
+    }, 220)
+    return () => clearTimeout(id)
+  }, [sentenceSearch])
+
+  // Server-paginated fetch for Huruf picker
+  useEffect(() => {
+    if (!topic || !useChars) return
+    const controller = new AbortController()
+    const params = new URLSearchParams({
+      lang: langCode,
+      page: String(charPage),
+      limit: String(charLimit),
+    })
+    if (currentLevelRank < 99) params.set('maxLevel', String(currentLevelRank))
+    if (selectedScripts.length > 0) params.set('scripts', selectedScripts.join(','))
+    if (selectedGroups.length > 0) params.set('groups', selectedGroups.join(','))
+    if (debouncedCharSearch) params.set('q', debouncedCharSearch)
+
+    setLoadingCharsPage(true)
+    fetch(`/api/admin/hiragana-chars?${params.toString()}`, { signal: controller.signal })
+      .then((r) => r.json())
+      .then((json) => {
+        if (!json?.ok) return
+        setCharPageItems(Array.isArray(json.data) ? json.data : [])
+        setCharFilteredTotal(Number(json.total ?? 0))
+        setCharTotalPages(Number(json.totalPages ?? 1))
+        if (Array.isArray(json.groups)) setAvailableGroups(json.groups)
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingCharsPage(false)
+      })
+    return () => controller.abort()
+  }, [
+    topic,
+    useChars,
+    langCode,
+    charPage,
+    charLimit,
+    currentLevelRank,
+    selectedScripts,
+    selectedGroups,
+    debouncedCharSearch,
+  ])
+
+  // Server-paginated fetch for Kosakata picker
+  useEffect(() => {
+    if (!topic || !useWords) return
+    const controller = new AbortController()
+    const params = new URLSearchParams({
+      lang: langCode,
+      page: String(wordPage),
+      limit: String(wordLimit),
+    })
+    if (selectedCategories.length > 0) params.set('categories', selectedCategories.join(','))
+    if (selectedWordLevels.length > 0) params.set('levels', selectedWordLevels.join(','))
+    else if (currentLevelRank < 99) params.set('maxLevel', String(currentLevelRank))
+    if (debouncedWordSearch) params.set('q', debouncedWordSearch)
+
+    setLoadingWordsPage(true)
+    fetch(`/api/admin/hiragana-words?${params.toString()}`, { signal: controller.signal })
+      .then((r) => r.json())
+      .then((json) => {
+        if (!json?.ok) return
+        setWordPageItems(Array.isArray(json.data) ? json.data : [])
+        setWordFilteredTotal(Number(json.total ?? 0))
+        setWordTotalPages(Number(json.totalPages ?? 1))
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingWordsPage(false)
+      })
+    return () => controller.abort()
+  }, [
+    topic,
+    useWords,
+    langCode,
+    wordPage,
+    wordLimit,
+    currentLevelRank,
+    selectedCategories,
+    selectedWordLevels,
+    debouncedWordSearch,
+  ])
+
+  // Server-paginated fetch for Kalimat Baca picker
+  useEffect(() => {
+    if (!topic || !useSentences) return
+    const controller = new AbortController()
+    const params = new URLSearchParams({
+      lang: langCode,
+      page: String(sentencePage),
+      limit: String(sentenceLimit),
+    })
+    if (selectedSentenceLevels.length > 0) params.set('levels', selectedSentenceLevels.join(','))
+    else if (currentLevelRank < 99) params.set('maxLevel', String(currentLevelRank))
+    if (debouncedSentenceSearch) params.set('q', debouncedSentenceSearch)
+
+    setLoadingSentencesPage(true)
+    fetch(`/api/admin/sentences?${params.toString()}`, { signal: controller.signal })
+      .then((r) => r.json())
+      .then((json) => {
+        if (!json?.ok) return
+        setSentencePageItems(Array.isArray(json.data) ? json.data : [])
+        setSentenceFilteredTotal(Number(json.total ?? 0))
+        setSentenceTotalPages(Number(json.totalPages ?? 1))
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingSentencesPage(false)
+      })
+    return () => controller.abort()
+  }, [
+    topic,
+    useSentences,
+    langCode,
+    sentencePage,
+    sentenceLimit,
+    currentLevelRank,
+    selectedSentenceLevels,
+    debouncedSentenceSearch,
+  ])
+
+  const selectedCharIds = useMemo(() => Object.keys(selectedCharsMap), [selectedCharsMap])
+  const selectedWordIds = useMemo(() => Object.keys(selectedWordsMap), [selectedWordsMap])
+  const selectedSentenceIds = useMemo(
+    () => Object.keys(selectedSentencesMap),
+    [selectedSentencesMap],
   )
+  const extraWordIds = useMemo(() => Object.keys(extraWordsMap), [extraWordsMap])
+  const extraSentenceIds = useMemo(() => Object.keys(extraSentencesMap), [extraSentencesMap])
 
-  const pickerWords = useMemo(() => {
-    const q = wordSearch.trim().toLowerCase()
-    const byCat =
-      selectedCategories.length === 0
-        ? allWords
-        : allWords.filter((w) => selectedCategories.includes(w.category))
-    const byLevel =
-      selectedWordLevels.length === 0
-        ? byCat
-        : byCat.filter((w) => selectedWordLevels.includes(w.level ?? 1))
-    if (!q) return byLevel
-    return byLevel.filter(
-      (w) =>
-        w.word.toLowerCase().includes(q) ||
-        (w.romaji || '').toLowerCase().includes(q) ||
-        w.meaningId.toLowerCase().includes(q) ||
-        w.category.toLowerCase().includes(q),
-    )
-  }, [allWords, selectedCategories, selectedWordLevels, wordSearch])
+  // Fetch full scope rows when group/category/level pills are selected (no 100-item ceiling)
+  useEffect(() => {
+    if (!topic || !useChars || selectedCharIds.length > 0 || selectedGroups.length === 0) {
+      setScopeChars([])
+      return
+    }
+    const controller = new AbortController()
+    const params = new URLSearchParams({
+      lang: langCode,
+      all: '1',
+      groups: selectedGroups.join(','),
+    })
+    if (currentLevelRank < 99) params.set('maxLevel', String(currentLevelRank))
+    if (selectedScripts.length > 0) params.set('scripts', selectedScripts.join(','))
 
-  const pickerSentences = useMemo(() => {
-    const q = sentenceSearch.trim().toLowerCase()
-    const base =
+    fetch(`/api/admin/hiragana-chars?${params.toString()}`, { signal: controller.signal })
+      .then((r) => r.json())
+      .then((json) => {
+        if (json?.ok && Array.isArray(json.data)) setScopeChars(json.data)
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [topic, useChars, langCode, currentLevelRank, selectedScripts, selectedGroups, selectedCharIds.length])
+
+  useEffect(() => {
+    if (
+      !topic ||
+      !useWords ||
+      selectedWordIds.length > 0 ||
+      (selectedCategories.length === 0 && selectedWordLevels.length === 0)
+    ) {
+      setScopeWords([])
+      return
+    }
+    const controller = new AbortController()
+    const params = new URLSearchParams({ lang: langCode, all: '1' })
+    if (currentLevelRank < 99) params.set('maxLevel', String(currentLevelRank))
+    if (selectedCategories.length > 0) params.set('categories', selectedCategories.join(','))
+    if (selectedWordLevels.length > 0) params.set('levels', selectedWordLevels.join(','))
+
+    fetch(`/api/admin/hiragana-words?${params.toString()}`, { signal: controller.signal })
+      .then((r) => r.json())
+      .then((json) => {
+        if (json?.ok && Array.isArray(json.data)) setScopeWords(json.data)
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [
+    topic,
+    useWords,
+    langCode,
+    currentLevelRank,
+    selectedCategories,
+    selectedWordLevels,
+    selectedWordIds.length,
+  ])
+
+  useEffect(() => {
+    if (
+      !topic ||
+      !useSentences ||
+      selectedSentenceIds.length > 0 ||
       selectedSentenceLevels.length === 0
-        ? allSentences
-        : allSentences.filter((s) => selectedSentenceLevels.includes(s.level))
-    if (!q) return base
-    return base.filter(
-      (s) =>
-        s.sentence.toLowerCase().includes(q) ||
-        (s.romaji || '').toLowerCase().includes(q) ||
-        s.meaningId.toLowerCase().includes(q),
-    )
-  }, [allSentences, selectedSentenceLevels, sentenceSearch])
+    ) {
+      setScopeSentences([])
+      return
+    }
+    const controller = new AbortController()
+    const params = new URLSearchParams({
+      lang: langCode,
+      all: '1',
+      levels: selectedSentenceLevels.join(','),
+    })
+    if (currentLevelRank < 99) params.set('maxLevel', String(currentLevelRank))
+
+    fetch(`/api/admin/sentences?${params.toString()}`, { signal: controller.signal })
+      .then((r) => r.json())
+      .then((json) => {
+        if (json?.ok && Array.isArray(json.data)) setScopeSentences(json.data)
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [topic, useSentences, langCode, currentLevelRank, selectedSentenceLevels, selectedSentenceIds.length])
+
+  const selectAllFilteredWords = async () => {
+    if (!topic || loadingBulkPick) return
+    setLoadingBulkPick(true)
+    try {
+      const params = new URLSearchParams({ lang: langCode, all: '1' })
+      if (currentLevelRank < 99) params.set('maxLevel', String(currentLevelRank))
+      if (selectedCategories.length > 0) params.set('categories', selectedCategories.join(','))
+      if (selectedWordLevels.length > 0) params.set('levels', selectedWordLevels.join(','))
+      if (debouncedWordSearch) params.set('q', debouncedWordSearch)
+
+      const json = await fetch(`/api/admin/hiragana-words?${params.toString()}`).then((r) =>
+        r.json(),
+      )
+      if (json?.ok && Array.isArray(json.data)) {
+        setSelectedWordsMap((prev) => {
+          const next = { ...prev }
+          for (const w of json.data as WordBankRow[]) {
+            if ((w.level ?? 1) <= currentLevelRank) next[w.id] = w
+          }
+          return next
+        })
+        setPreviewTab('pending')
+      }
+    } catch {
+      notify('Gagal memilih semua kosakata tersaring.', true)
+    } finally {
+      setLoadingBulkPick(false)
+    }
+  }
+
+  const selectAllFilteredSentences = async () => {
+    if (!topic || loadingBulkPick) return
+    setLoadingBulkPick(true)
+    try {
+      const params = new URLSearchParams({ lang: langCode, all: '1' })
+      if (currentLevelRank < 99) params.set('maxLevel', String(currentLevelRank))
+      if (selectedSentenceLevels.length > 0) params.set('levels', selectedSentenceLevels.join(','))
+      if (debouncedSentenceSearch) params.set('q', debouncedSentenceSearch)
+
+      const json = await fetch(`/api/admin/sentences?${params.toString()}`).then((r) => r.json())
+      if (json?.ok && Array.isArray(json.data)) {
+        setSelectedSentencesMap((prev) => {
+          const next = { ...prev }
+          for (const s of json.data as SentenceBankRow[]) {
+            if (s.level <= currentLevelRank) next[s.id] = s
+          }
+          return next
+        })
+        setPreviewTab('pending')
+      }
+    } catch {
+      notify('Gagal memilih semua kalimat tersaring.', true)
+    } finally {
+      setLoadingBulkPick(false)
+    }
+  }
 
   const installedExprs = useMemo(
     () => new Set((topic?.materials ?? []).map((m) => m.expression.trim().toLowerCase())),
@@ -414,73 +779,52 @@ export default function AdminTopicMaterialsBuilderPage() {
   const matchedChars = useMemo(() => {
     if (!useChars) return []
     if (selectedCharIds.length > 0) {
-      return scriptChars.filter(
-        (c) => selectedCharIds.includes(c.id) && (c.level ?? 1) <= currentLevelRank,
-      )
+      return Object.values(selectedCharsMap).filter((c) => (c.level ?? 1) <= currentLevelRank)
     }
-    if (selectedGroups.length === 0) return []
-    return scriptChars.filter(
-      (c) => selectedGroups.includes(c.group) && (c.level ?? 1) <= currentLevelRank,
-    )
-  }, [useChars, scriptChars, selectedGroups, selectedCharIds, currentLevelRank])
+    return scopeChars.filter((c) => (c.level ?? 1) <= currentLevelRank)
+  }, [useChars, selectedCharIds.length, selectedCharsMap, scopeChars, currentLevelRank])
 
   const matchedWords = useMemo(() => {
     if (!useWords) return []
-    let base: WordBankRow[] = []
-    if (selectedWordIds.length > 0) {
-      base = allWords.filter(
-        (w) => selectedWordIds.includes(w.id) && (w.level ?? 1) <= currentLevelRank,
-      )
-    } else if (selectedCategories.length > 0 || selectedWordLevels.length > 0) {
-      base = allWords.filter((w) => {
-        if ((w.level ?? 1) > currentLevelRank) return false
-        const catOk =
-          selectedCategories.length === 0 || selectedCategories.includes(w.category)
-        const lvlOk =
-          selectedWordLevels.length === 0 || selectedWordLevels.includes(w.level ?? 1)
-        return catOk && lvlOk
-      })
-    }
+    const base =
+      selectedWordIds.length > 0
+        ? Object.values(selectedWordsMap).filter((w) => (w.level ?? 1) <= currentLevelRank)
+        : scopeWords.filter((w) => (w.level ?? 1) <= currentLevelRank)
     if (extraWordIds.length === 0) return base
     const seen = new Set(base.map((w) => w.id))
-    const extras = allWords.filter(
-      (w) => extraWordIds.includes(w.id) && !seen.has(w.id) && (w.level ?? 1) <= currentLevelRank,
+    const extras = Object.values(extraWordsMap).filter(
+      (w) => !seen.has(w.id) && (w.level ?? 1) <= currentLevelRank,
     )
     return [...base, ...extras]
   }, [
     useWords,
-    allWords,
-    selectedCategories,
-    selectedWordLevels,
-    selectedWordIds,
-    extraWordIds,
+    selectedWordIds.length,
+    selectedWordsMap,
+    scopeWords,
+    extraWordIds.length,
+    extraWordsMap,
     currentLevelRank,
   ])
 
   const matchedSentences = useMemo(() => {
     if (!useSentences) return []
-    let base: SentenceBankRow[] = []
-    if (selectedSentenceIds.length > 0) {
-      base = allSentences.filter(
-        (s) => selectedSentenceIds.includes(s.id) && s.level <= currentLevelRank,
-      )
-    } else if (selectedSentenceLevels.length > 0) {
-      base = allSentences.filter(
-        (s) => selectedSentenceLevels.includes(s.level) && s.level <= currentLevelRank,
-      )
-    }
+    const base =
+      selectedSentenceIds.length > 0
+        ? Object.values(selectedSentencesMap).filter((s) => s.level <= currentLevelRank)
+        : scopeSentences.filter((s) => s.level <= currentLevelRank)
     if (extraSentenceIds.length === 0) return base
     const seen = new Set(base.map((s) => s.id))
-    const extras = allSentences.filter(
-      (s) => extraSentenceIds.includes(s.id) && !seen.has(s.id) && s.level <= currentLevelRank,
+    const extras = Object.values(extraSentencesMap).filter(
+      (s) => !seen.has(s.id) && s.level <= currentLevelRank,
     )
     return [...base, ...extras]
   }, [
     useSentences,
-    allSentences,
-    selectedSentenceLevels,
-    selectedSentenceIds,
-    extraSentenceIds,
+    selectedSentenceIds.length,
+    selectedSentencesMap,
+    scopeSentences,
+    extraSentenceIds.length,
+    extraSentencesMap,
     currentLevelRank,
   ])
 
@@ -623,14 +967,14 @@ export default function AdminTopicMaterialsBuilderPage() {
           }`,
         )
         setSelectedGroups([])
-        setSelectedCharIds([])
+        setSelectedCharsMap({})
         setSelectedCategories([])
         setSelectedWordLevels([])
-        setSelectedWordIds([])
-        setExtraWordIds([])
+        setSelectedWordsMap({})
+        setExtraWordsMap({})
         setSelectedSentenceLevels([])
-        setSelectedSentenceIds([])
-        setExtraSentenceIds([])
+        setSelectedSentencesMap({})
+        setExtraSentencesMap({})
         setCustomManualDrafts([])
         setExcludedKeys(new Set())
         setPreviewTab('installed')
@@ -664,16 +1008,22 @@ export default function AdminTopicMaterialsBuilderPage() {
           meaningId,
           category: customWordForm.category.trim() || selectedCategories[0] || 'Umum',
           level: targetLevel,
-          order: allWords.length + 1,
+          order: wordsBankTotal + 1,
         }),
       })
       const json = await res.json()
       if (res.ok && json.ok && json.data) {
         const created: WordBankRow = json.data
-        setAllWords((prev) => [...prev, created])
+        setWordsBankTotal((prev) => prev + 1)
+        setWordPageItems((prev) => [created, ...prev])
+        if (created.category && !availableCategories.includes(created.category)) {
+          setAvailableCategories((prev) => [...prev, created.category].sort())
+        }
         setUseWords(true)
-        setSelectedWordIds((prev) => (prev.length > 0 ? [...prev, created.id] : prev))
-        setExtraWordIds((prev) => [...prev, created.id])
+        setSelectedWordsMap((prev) =>
+          Object.keys(prev).length > 0 ? { ...prev, [created.id]: created } : prev,
+        )
+        setExtraWordsMap((prev) => ({ ...prev, [created.id]: created }))
         setCustomWordForm((prev) => ({ ...prev, word: '', romaji: '', meaningId: '' }))
         setPreviewTab('pending')
         notify(`Kata "${created.word}" dibuat & ditambahkan ke pilihan (pilihan lama tetap aman).`)
@@ -705,16 +1055,19 @@ export default function AdminTopicMaterialsBuilderPage() {
           romaji: customSentenceForm.romaji.trim() || sentence,
           meaningId,
           level: targetLevel,
-          order: allSentences.length + 1,
+          order: sentencesBankTotal + 1,
         }),
       })
       const json = await res.json()
       if (res.ok && json.ok && json.data) {
         const created: SentenceBankRow = json.data
-        setAllSentences((prev) => [...prev, created])
+        setSentencesBankTotal((prev) => prev + 1)
+        setSentencePageItems((prev) => [created, ...prev])
         setUseSentences(true)
-        setSelectedSentenceIds((prev) => (prev.length > 0 ? [...prev, created.id] : prev))
-        setExtraSentenceIds((prev) => [...prev, created.id])
+        setSelectedSentencesMap((prev) =>
+          Object.keys(prev).length > 0 ? { ...prev, [created.id]: created } : prev,
+        )
+        setExtraSentencesMap((prev) => ({ ...prev, [created.id]: created }))
         setCustomSentenceForm((prev) => ({ ...prev, sentence: '', romaji: '', meaningId: '' }))
         setPreviewTab('pending')
         notify(`Kalimat "${created.sentence}" dibuat & ditambahkan ke pilihan.`)
@@ -1241,9 +1594,9 @@ export default function AdminTopicMaterialsBuilderPage() {
                 <button
                   type="button"
                   onClick={() => {
-                    const hasChars = allChars.some((c) => (c.level ?? 1) <= currentLevelRank)
-                    const hasWords = allWords.some((w) => (w.level ?? 1) <= currentLevelRank)
-                    const hasSents = allSentences.some((s) => s.level <= currentLevelRank)
+                    const hasChars = charsBankTotal > 0
+                    const hasWords = wordsBankTotal > 0
+                    const hasSents = sentencesBankTotal > 0
                     const allowedLevels = availableSentenceLevels.filter(
                       (lv) => lv <= currentLevelRank,
                     )
@@ -1255,9 +1608,12 @@ export default function AdminTopicMaterialsBuilderPage() {
                     setSelectedCategories(hasWords ? availableCategories : [])
                     setSelectedWordLevels(hasWords ? allowedWordLv : [])
                     setSelectedSentenceLevels(hasSents ? allowedLevels : [])
-                    setSelectedCharIds([])
-                    setSelectedWordIds([])
-                    setSelectedSentenceIds([])
+                    setSelectedCharsMap({})
+                    setSelectedWordsMap({})
+                    setSelectedSentencesMap({})
+                    setCharPage(1)
+                    setWordPage(1)
+                    setSentencePage(1)
                     setExcludedKeys(new Set())
                     setPreviewTab('pending')
                   }}
@@ -1270,48 +1626,48 @@ export default function AdminTopicMaterialsBuilderPage() {
 
               {/* Toggle sumber */}
               <div className="flex flex-wrap gap-2">
-                {allChars.length > 0 && (
+                {charsBankTotal > 0 && (
                   <button
                     type="button"
                     onClick={() => setUseChars((v) => !v)}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition cursor-pointer tabular-nums ${
                       useChars
                         ? 'bg-[#7d061d] text-white'
                         : 'bg-[#faf3f4] text-[#584141] hover:bg-[#fff0ef]'
                     }`}
                   >
                     {useChars && <Check className="w-3.5 h-3.5" />}
-                    Huruf ({allChars.length})
+                    Huruf ({charsBankTotal.toLocaleString('id-ID')})
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => setUseWords((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition cursor-pointer tabular-nums ${
                     useWords
                       ? 'bg-[#004441] text-white'
                       : 'bg-[#faf3f4] text-[#584141] hover:bg-[#fff0ef]'
                   }`}
                 >
                   {useWords && <Check className="w-3.5 h-3.5" />}
-                  Kosakata ({allWords.length})
+                  Kosakata ({wordsBankTotal.toLocaleString('id-ID')})
                 </button>
                 <button
                   type="button"
                   onClick={() => setUseSentences((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold transition cursor-pointer tabular-nums ${
                     useSentences
                       ? 'bg-[#6d28d9] text-white'
                       : 'bg-[#faf3f4] text-[#584141] hover:bg-[#fff0ef]'
                   }`}
                 >
                   {useSentences && <Check className="w-3.5 h-3.5" />}
-                  Kalimat Baca ({allSentences.length})
+                  Kalimat Baca ({sentencesBankTotal.toLocaleString('id-ID')})
                 </button>
               </div>
 
               {/* Cakupan Huruf */}
-              {useChars && allChars.length > 0 && (
+              {useChars && charsBankTotal > 0 && (
                 <div className="rounded-2xl bg-[#fff8f8] border border-[#dfbfbe]/60 p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-bold text-[#251818]">
@@ -1322,7 +1678,8 @@ export default function AdminTopicMaterialsBuilderPage() {
                         type="button"
                         onClick={() => {
                           setSelectedGroups(availableGroups)
-                          setSelectedCharIds([])
+                          setSelectedCharsMap({})
+                          setCharPage(1)
                           setExcludedKeys(new Set())
                         }}
                         className="text-[11px] font-semibold text-[#7d061d] hover:underline cursor-pointer"
@@ -1334,7 +1691,8 @@ export default function AdminTopicMaterialsBuilderPage() {
                           type="button"
                           onClick={() => {
                             setSelectedGroups([])
-                            setSelectedCharIds([])
+                            setSelectedCharsMap({})
+                            setCharPage(1)
                           }}
                           className="text-[11px] font-semibold text-[#584141] hover:underline cursor-pointer"
                         >
@@ -1355,7 +1713,10 @@ export default function AdminTopicMaterialsBuilderPage() {
                           <button
                             key={sc}
                             type="button"
-                            onClick={() => setSelectedScripts(toggleStr(selectedScripts, sc))}
+                            onClick={() => {
+                              setSelectedScripts(toggleStr(selectedScripts, sc))
+                              setCharPage(1)
+                            }}
                             className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition cursor-pointer ${
                               active
                                 ? 'bg-[#7d061d] text-white'
@@ -1376,8 +1737,9 @@ export default function AdminTopicMaterialsBuilderPage() {
                           key={g}
                           type="button"
                           onClick={() => {
-                            setSelectedCharIds([])
+                            setSelectedCharsMap({})
                             setSelectedGroups(toggleStr(selectedGroups, g))
+                            setCharPage(1)
                             setPreviewTab('pending')
                           }}
                           className={`rounded-xl px-3 py-1.5 text-xs font-semibold border transition cursor-pointer ${
@@ -1394,32 +1756,86 @@ export default function AdminTopicMaterialsBuilderPage() {
 
                   <details className="pt-1">
                     <summary className="text-xs font-semibold text-[#7d061d] cursor-pointer select-none">
-                      Pilih huruf spesifik ({selectedCharIds.length} dipilih)
+                      Pilih huruf spesifik ({selectedCharIds.length} dipilih • {charFilteredTotal.toLocaleString('id-ID')} tersedia)
                     </summary>
-                    <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5 max-h-52 overflow-y-auto pt-2.5 pr-1">
-                      {scriptChars.map((c) => {
-                        const active = selectedCharIds.includes(c.id)
-                        return (
-                          <button
-                            key={c.id}
-                            type="button"
-                            onClick={() => {
-                              setSelectedCharIds(toggleStr(selectedCharIds, c.id))
-                              setPreviewTab('pending')
-                            }}
-                            className={`rounded-xl px-2 py-1.5 text-center border text-xs cursor-pointer ${
-                              active
-                                ? 'bg-[#7d061d] text-white border-[#7d061d]'
-                                : 'bg-white text-[#251818] border-[#dfbfbe]/70'
-                            }`}
-                          >
-                            <p className="font-bold font-jp-serif text-sm">{c.char}</p>
-                            <p className={`text-[10px] ${active ? 'text-white/85' : 'text-[#584141]'}`}>
-                              {c.romaji}
-                            </p>
-                          </button>
-                        )
-                      })}
+                    <div className="pt-2.5 space-y-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div className="relative flex-1 min-w-[180px]">
+                          <Search className="w-3.5 h-3.5 text-[#8f7477] absolute left-3 top-1/2 -translate-y-1/2" />
+                          <input
+                            value={charSearch}
+                            onChange={(e) => setCharSearch(e.target.value)}
+                            placeholder="Cari huruf, romaji, grup..."
+                            className="w-full rounded-xl bg-white pl-8 pr-3 py-1.5 text-xs outline-none border border-[#dfbfbe]"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedCharsMap((prev) => {
+                              const next = { ...prev }
+                              for (const c of charPageItems) {
+                                if ((c.level ?? 1) <= currentLevelRank) next[c.id] = c
+                              }
+                              return next
+                            })
+                            setPreviewTab('pending')
+                          }}
+                          className="rounded-full bg-white border border-[#dfbfbe] px-3 py-1.5 text-[11px] font-semibold text-[#7d061d] cursor-pointer"
+                        >
+                          Pilih Halaman Ini ({charPageItems.length})
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5">
+                        {charPageItems.map((c) => {
+                          const active = Boolean(selectedCharsMap[c.id])
+                          return (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={() => {
+                                setSelectedCharsMap((prev) => {
+                                  const next = { ...prev }
+                                  if (next[c.id]) delete next[c.id]
+                                  else next[c.id] = c
+                                  return next
+                                })
+                                setPreviewTab('pending')
+                              }}
+                              className={`rounded-xl px-2 py-1.5 text-center border text-xs cursor-pointer ${
+                                active
+                                  ? 'bg-[#7d061d] text-white border-[#7d061d]'
+                                  : 'bg-white text-[#251818] border-[#dfbfbe]/70'
+                              }`}
+                            >
+                              <p className="font-bold font-jp-serif text-sm">{c.char}</p>
+                              <p className={`text-[10px] ${active ? 'text-white/85' : 'text-[#584141]'}`}>
+                                {c.romaji}
+                              </p>
+                            </button>
+                          )
+                        })}
+                        {!loadingCharsPage && charPageItems.length === 0 && (
+                          <p className="col-span-full text-center text-xs text-[#584141] py-3">
+                            Tidak ada huruf yang cocok dengan filter ini.
+                          </p>
+                        )}
+                      </div>
+                      <BankPaginationBar
+                        page={charPage}
+                        totalPages={charTotalPages}
+                        total={charFilteredTotal}
+                        limit={charLimit}
+                        limitOptions={[12, 24, 48]}
+                        loading={loadingCharsPage}
+                        borderCls="border-[#dfbfbe]"
+                        textCls="text-[#7d061d]"
+                        onPageChange={setCharPage}
+                        onLimitChange={(next) => {
+                          setCharLimit(next)
+                          setCharPage(1)
+                        }}
+                      />
                     </div>
                   </details>
                 </div>
@@ -1440,7 +1856,8 @@ export default function AdminTopicMaterialsBuilderPage() {
                           setSelectedWordLevels(
                             availableWordLevels.filter((lv) => lv <= currentLevelRank),
                           )
-                          setSelectedWordIds([])
+                          setSelectedWordsMap({})
+                          setWordPage(1)
                           setExcludedKeys(new Set())
                           setPreviewTab('pending')
                         }}
@@ -1457,8 +1874,9 @@ export default function AdminTopicMaterialsBuilderPage() {
                           onClick={() => {
                             setSelectedCategories([])
                             setSelectedWordLevels([])
-                            setSelectedWordIds([])
-                            setExtraWordIds([])
+                            setSelectedWordsMap({})
+                            setExtraWordsMap({})
+                            setWordPage(1)
                           }}
                           className="text-[11px] font-semibold text-[#584141] hover:underline cursor-pointer"
                         >
@@ -1504,8 +1922,9 @@ export default function AdminTopicMaterialsBuilderPage() {
                           }
                           onClick={() => {
                             if (locked) return
-                            setSelectedWordIds([])
+                            setSelectedWordsMap({})
                             setSelectedWordLevels(toggleNum(selectedWordLevels, lv))
+                            setWordPage(1)
                             setPreviewTab('pending')
                           }}
                           className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold border transition ${
@@ -1616,8 +2035,9 @@ export default function AdminTopicMaterialsBuilderPage() {
                           key={cat}
                           type="button"
                           onClick={() => {
-                            setSelectedWordIds([])
+                            setSelectedWordsMap({})
                             setSelectedCategories(toggleStr(selectedCategories, cat))
+                            setWordPage(1)
                             setPreviewTab('pending')
                           }}
                           className={`rounded-full px-3 py-1.5 text-xs font-semibold border transition cursor-pointer ${
@@ -1634,41 +2054,52 @@ export default function AdminTopicMaterialsBuilderPage() {
 
                   <details className="pt-1">
                     <summary className="text-xs font-semibold text-[#004441] cursor-pointer select-none">
-                      Pilih kata spesifik ({selectedWordIds.length} dipilih)
+                      Pilih kata spesifik ({selectedWordIds.length} dipilih • {wordFilteredTotal.toLocaleString('id-ID')} tersedia)
                     </summary>
-                    <div className="pt-2.5 space-y-2">
+                    <div className="pt-2.5 space-y-2.5">
                       <div className="flex flex-wrap items-center gap-2">
                         <div className="relative flex-1 min-w-[180px]">
                           <Search className="w-3.5 h-3.5 text-[#8f7477] absolute left-3 top-1/2 -translate-y-1/2" />
                           <input
                             value={wordSearch}
                             onChange={(e) => setWordSearch(e.target.value)}
-                            placeholder="Cari kata, romaji, arti..."
+                            placeholder="Cari kata, romaji, arti (seluruh bank)..."
                             className="w-full rounded-xl bg-white pl-8 pr-3 py-1.5 text-xs outline-none border border-[#cde0df]"
                           />
                         </div>
                         <button
                           type="button"
                           onClick={() => {
-                            const allowedIds = pickerWords
-                              .filter((w) => (w.level ?? 1) <= currentLevelRank)
-                              .map((w) => w.id)
-                            setSelectedWordIds((prev) =>
-                              Array.from(new Set([...prev, ...allowedIds])),
-                            )
+                            setSelectedWordsMap((prev) => {
+                              const next = { ...prev }
+                              for (const w of wordPageItems) {
+                                if ((w.level ?? 1) <= currentLevelRank) next[w.id] = w
+                              }
+                              return next
+                            })
                             setPreviewTab('pending')
                           }}
-                          className="rounded-full bg-white border border-[#cde0df] px-3 py-1.5 text-[11px] font-semibold text-[#004441] cursor-pointer"
+                          className="rounded-full bg-white border border-[#cde0df] px-3 py-1.5 text-[11px] font-semibold text-[#004441] hover:bg-[#eef7f6] cursor-pointer"
                         >
-                          Pilih Semua Kata Tersaring (
-                          {pickerWords.filter((w) => (w.level ?? 1) <= currentLevelRank).length})
+                          Pilih Halaman Ini (
+                          {wordPageItems.filter((w) => (w.level ?? 1) <= currentLevelRank).length})
+                        </button>
+                        <button
+                          type="button"
+                          disabled={loadingBulkPick || wordFilteredTotal === 0}
+                          onClick={() => void selectAllFilteredWords()}
+                          className="rounded-full bg-[#004441]/10 border border-[#004441]/25 px-3 py-1.5 text-[11px] font-semibold text-[#004441] hover:bg-[#004441]/20 disabled:opacity-45 cursor-pointer"
+                        >
+                          {loadingBulkPick
+                            ? 'Memuat...'
+                            : `Pilih Semua Tersaring (${wordFilteredTotal.toLocaleString('id-ID')})`}
                         </button>
                       </div>
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-56 overflow-y-auto pr-1">
-                        {pickerWords.map((w) => {
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                        {wordPageItems.map((w) => {
                           const wRank = w.level ?? 1
                           const locked = wRank > currentLevelRank
-                          const active = !locked && selectedWordIds.includes(w.id)
+                          const active = !locked && Boolean(selectedWordsMap[w.id])
                           const wLabel = levelBadge(wRank)
                           return (
                             <button
@@ -1682,7 +2113,12 @@ export default function AdminTopicMaterialsBuilderPage() {
                               }
                               onClick={() => {
                                 if (locked) return
-                                setSelectedWordIds(toggleStr(selectedWordIds, w.id))
+                                setSelectedWordsMap((prev) => {
+                                  const next = { ...prev }
+                                  if (next[w.id]) delete next[w.id]
+                                  else next[w.id] = w
+                                  return next
+                                })
                                 setPreviewTab('pending')
                               }}
                               className={`rounded-xl px-2.5 py-1.5 text-left text-xs border ${
@@ -1719,7 +2155,27 @@ export default function AdminTopicMaterialsBuilderPage() {
                             </button>
                           )
                         })}
+                        {!loadingWordsPage && wordPageItems.length === 0 && (
+                          <p className="col-span-full text-center text-xs text-[#584141] py-3">
+                            Tidak ada kosakata yang cocok dengan pencarian/filter ini.
+                          </p>
+                        )}
                       </div>
+                      <BankPaginationBar
+                        page={wordPage}
+                        totalPages={wordTotalPages}
+                        total={wordFilteredTotal}
+                        limit={wordLimit}
+                        limitOptions={[12, 24, 48]}
+                        loading={loadingWordsPage}
+                        borderCls="border-[#cde0df]"
+                        textCls="text-[#004441]"
+                        onPageChange={setWordPage}
+                        onLimitChange={(next) => {
+                          setWordLimit(next)
+                          setWordPage(1)
+                        }}
+                      />
                     </div>
                   </details>
                 </div>
@@ -1739,7 +2195,8 @@ export default function AdminTopicMaterialsBuilderPage() {
                           setSelectedSentenceLevels(
                             availableSentenceLevels.filter((lv) => lv <= currentLevelRank),
                           )
-                          setSelectedSentenceIds([])
+                          setSelectedSentencesMap({})
+                          setSentencePage(1)
                           setExcludedKeys(new Set())
                           setPreviewTab('pending')
                         }}
@@ -1752,8 +2209,9 @@ export default function AdminTopicMaterialsBuilderPage() {
                           type="button"
                           onClick={() => {
                             setSelectedSentenceLevels([])
-                            setSelectedSentenceIds([])
-                            setExtraSentenceIds([])
+                            setSelectedSentencesMap({})
+                            setExtraSentencesMap({})
+                            setSentencePage(1)
                           }}
                           className="text-[11px] font-semibold text-[#584141] hover:underline cursor-pointer"
                         >
@@ -1876,8 +2334,9 @@ export default function AdminTopicMaterialsBuilderPage() {
                           }
                           onClick={() => {
                             if (locked) return
-                            setSelectedSentenceIds([])
+                            setSelectedSentencesMap({})
                             setSelectedSentenceLevels(toggleNum(selectedSentenceLevels, lv))
+                            setSentencePage(1)
                             setPreviewTab('pending')
                           }}
                           className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold border transition ${
@@ -1897,40 +2356,51 @@ export default function AdminTopicMaterialsBuilderPage() {
 
                   <details className="pt-1">
                     <summary className="text-xs font-semibold text-[#6d28d9] cursor-pointer select-none">
-                      Pilih kalimat spesifik ({selectedSentenceIds.length} dipilih)
+                      Pilih kalimat spesifik ({selectedSentenceIds.length} dipilih • {sentenceFilteredTotal.toLocaleString('id-ID')} tersedia)
                     </summary>
-                    <div className="pt-2.5 space-y-2">
+                    <div className="pt-2.5 space-y-2.5">
                       <div className="flex flex-wrap items-center gap-2">
                         <div className="relative flex-1 min-w-[180px]">
                           <Search className="w-3.5 h-3.5 text-[#8f7477] absolute left-3 top-1/2 -translate-y-1/2" />
                           <input
                             value={sentenceSearch}
                             onChange={(e) => setSentenceSearch(e.target.value)}
-                            placeholder="Cari kalimat, romaji, arti..."
+                            placeholder="Cari kalimat, romaji, arti (seluruh bank)..."
                             className="w-full rounded-xl bg-white pl-8 pr-3 py-1.5 text-xs outline-none border border-[#ddd6fe]"
                           />
                         </div>
                         <button
                           type="button"
                           onClick={() => {
-                            const allowedIds = pickerSentences
-                              .filter((s) => s.level <= currentLevelRank)
-                              .map((s) => s.id)
-                            setSelectedSentenceIds((prev) =>
-                              Array.from(new Set([...prev, ...allowedIds])),
-                            )
+                            setSelectedSentencesMap((prev) => {
+                              const next = { ...prev }
+                              for (const s of sentencePageItems) {
+                                if (s.level <= currentLevelRank) next[s.id] = s
+                              }
+                              return next
+                            })
                             setPreviewTab('pending')
                           }}
-                          className="rounded-full bg-white border border-[#ddd6fe] px-3 py-1.5 text-[11px] font-semibold text-[#6d28d9] cursor-pointer"
+                          className="rounded-full bg-white border border-[#ddd6fe] px-3 py-1.5 text-[11px] font-semibold text-[#6d28d9] hover:bg-[#f5f3ff] cursor-pointer"
                         >
-                          Pilih Semua Kalimat Tersaring (
-                          {pickerSentences.filter((s) => s.level <= currentLevelRank).length})
+                          Pilih Halaman Ini (
+                          {sentencePageItems.filter((s) => s.level <= currentLevelRank).length})
+                        </button>
+                        <button
+                          type="button"
+                          disabled={loadingBulkPick || sentenceFilteredTotal === 0}
+                          onClick={() => void selectAllFilteredSentences()}
+                          className="rounded-full bg-[#6d28d9]/10 border border-[#6d28d9]/25 px-3 py-1.5 text-[11px] font-semibold text-[#6d28d9] hover:bg-[#6d28d9]/20 disabled:opacity-45 cursor-pointer"
+                        >
+                          {loadingBulkPick
+                            ? 'Memuat...'
+                            : `Pilih Semua Tersaring (${sentenceFilteredTotal.toLocaleString('id-ID')})`}
                         </button>
                       </div>
-                      <div className="space-y-1.5 max-h-56 overflow-y-auto pr-1">
-                        {pickerSentences.map((s) => {
+                      <div className="space-y-1.5">
+                        {sentencePageItems.map((s) => {
                           const locked = s.level > currentLevelRank
-                          const active = !locked && selectedSentenceIds.includes(s.id)
+                          const active = !locked && Boolean(selectedSentencesMap[s.id])
                           const sCode = levelBadge(s.level)
                           return (
                             <button
@@ -1944,7 +2414,12 @@ export default function AdminTopicMaterialsBuilderPage() {
                               }
                               onClick={() => {
                                 if (locked) return
-                                setSelectedSentenceIds(toggleStr(selectedSentenceIds, s.id))
+                                setSelectedSentencesMap((prev) => {
+                                  const next = { ...prev }
+                                  if (next[s.id]) delete next[s.id]
+                                  else next[s.id] = s
+                                  return next
+                                })
                                 setPreviewTab('pending')
                               }}
                               className={`w-full rounded-xl px-3 py-2 text-left text-xs border ${
@@ -1981,7 +2456,27 @@ export default function AdminTopicMaterialsBuilderPage() {
                             </button>
                           )
                         })}
+                        {!loadingSentencesPage && sentencePageItems.length === 0 && (
+                          <p className="text-center text-xs text-[#584141] py-3">
+                            Tidak ada kalimat baca yang cocok dengan pencarian/filter ini.
+                          </p>
+                        )}
                       </div>
+                      <BankPaginationBar
+                        page={sentencePage}
+                        totalPages={sentenceTotalPages}
+                        total={sentenceFilteredTotal}
+                        limit={sentenceLimit}
+                        limitOptions={[10, 20, 40]}
+                        loading={loadingSentencesPage}
+                        borderCls="border-[#ddd6fe]"
+                        textCls="text-[#6d28d9]"
+                        onPageChange={setSentencePage}
+                        onLimitChange={(next) => {
+                          setSentenceLimit(next)
+                          setSentencePage(1)
+                        }}
+                      />
                     </div>
                   </details>
                 </div>

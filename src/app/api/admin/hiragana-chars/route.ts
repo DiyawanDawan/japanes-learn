@@ -14,22 +14,62 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url)
     const q = searchParams.get('q')?.trim() || ''
     const group = searchParams.get('group')?.trim() || ''
+    const groupsParam = searchParams.get('groups')?.trim() || ''
+    const groupsList = groupsParam
+      ? groupsParam
+          .split(',')
+          .map((g) => g.trim())
+          .filter(Boolean)
+      : []
     const script = searchParams.get('script')?.trim().toLowerCase() || ''
+    const scriptsParam = searchParams.get('scripts')?.trim().toLowerCase() || ''
+    const scriptsList = scriptsParam
+      ? scriptsParam
+          .split(',')
+          .map((s) => s.trim())
+          .filter(isJapaneseScript)
+      : []
     const kind = searchParams.get('kind')?.trim() || '' // all | basic | dakuten
     const levelParam = searchParams.get('level')?.trim() || ''
+    const levelsParam = searchParams.get('levels')?.trim() || ''
     const maxLevelParam = searchParams.get('maxLevel')?.trim() || ''
     const levelNum = levelParam ? Number(levelParam) : 0
+    const levelsList = levelsParam
+      ? levelsParam
+          .split(',')
+          .map((n) => Math.round(Number(n)))
+          .filter((n) => Number.isFinite(n) && n >= 1)
+      : []
     const maxLevelNum = maxLevelParam ? Number(maxLevelParam) : 0
-    const limit = Math.min(100, Math.max(5, Math.round(Number(searchParams.get('limit')) || 20)))
-    const page = Math.max(1, Math.round(Number(searchParams.get('page')) || 1))
+    const fetchAll = searchParams.get('all') === '1' || searchParams.get('all') === 'true'
+    const limit = fetchAll
+      ? 2500
+      : Math.min(100, Math.max(5, Math.round(Number(searchParams.get('limit')) || 20)))
+    const page = fetchAll ? 1 : Math.max(1, Math.round(Number(searchParams.get('page')) || 1))
     const skip = (page - 1) * limit
+
+    const levelFilter =
+      levelsList.length > 0
+        ? {
+            level: {
+              in: maxLevelNum >= 1 ? levelsList.filter((lv) => lv <= maxLevelNum) : levelsList,
+            },
+          }
+        : levelNum >= 1
+          ? { level: levelNum }
+          : maxLevelNum >= 1
+            ? { level: { lte: maxLevelNum } }
+            : {}
 
     const where = {
       languageId: language.id,
-      ...(group ? { group } : {}),
-      ...(isJapaneseScript(script) ? { script } : {}),
-      ...(levelNum >= 1 ? { level: levelNum } : {}),
-      ...(maxLevelNum >= 1 && levelNum < 1 ? { level: { lte: maxLevelNum } } : {}),
+      ...(groupsList.length > 0 ? { group: { in: groupsList } } : group ? { group } : {}),
+      ...(scriptsList.length > 0
+        ? { script: { in: scriptsList } }
+        : isJapaneseScript(script)
+          ? { script }
+          : {}),
+      ...levelFilter,
       ...(kind === 'basic'
         ? { isDakuten: false }
         : kind === 'dakuten'
@@ -38,16 +78,26 @@ export async function GET(request: Request) {
       ...(q
         ? {
             OR: [
-              { char: { contains: q } },
-              { romaji: { contains: q } },
-              { group: { contains: q } },
-              { mnemonic: { contains: q } },
+              { char: { contains: q, mode: 'insensitive' as const } },
+              { romaji: { contains: q, mode: 'insensitive' as const } },
+              { group: { contains: q, mode: 'insensitive' as const } },
+              { mnemonic: { contains: q, mode: 'insensitive' as const } },
             ],
           }
         : {}),
     }
 
-    const [total, data, groupRows, permissions] = await Promise.all([
+    const metaWhere = {
+      languageId: language.id,
+      ...(maxLevelNum >= 1 ? { level: { lte: maxLevelNum } } : {}),
+      ...(scriptsList.length > 0
+        ? { script: { in: scriptsList } }
+        : isJapaneseScript(script)
+          ? { script }
+          : {}),
+    }
+
+    const [total, data, groupRows, scriptRows, levelRows, permissions] = await Promise.all([
       prisma.hiraganaChar.count({ where }),
       prisma.hiraganaChar.findMany({
         where,
@@ -56,10 +106,21 @@ export async function GET(request: Request) {
         take: limit,
       }),
       prisma.hiraganaChar.findMany({
-        where: { languageId: language.id },
+        where: metaWhere,
         distinct: ['group'],
         select: { group: true },
         orderBy: { order: 'asc' },
+      }),
+      prisma.hiraganaChar.findMany({
+        where: { languageId: language.id },
+        distinct: ['script'],
+        select: { script: true },
+      }),
+      prisma.hiraganaChar.findMany({
+        where: { languageId: language.id },
+        distinct: ['level'],
+        select: { level: true },
+        orderBy: { level: 'asc' },
       }),
       getLanguagePermissions(auth.user!, language.id),
     ])
@@ -68,6 +129,8 @@ export async function GET(request: Request) {
       language,
       permissions,
       groups: groupRows.map((g) => g.group),
+      scripts: scriptRows.map((s) => s.script).filter(Boolean),
+      levels: levelRows.map((l) => l.level),
       page,
       limit,
       total,

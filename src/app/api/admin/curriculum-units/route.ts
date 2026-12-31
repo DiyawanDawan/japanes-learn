@@ -7,6 +7,7 @@ import {
   forbiddenResponse,
   getLanguagePermissions,
 } from '@/lib/rbac'
+import { runWithDeadlockRetry } from '@/lib/prismaRetry'
 import prisma from '@/lib/prisma'
 
 export async function GET(request: Request) {
@@ -391,24 +392,26 @@ export async function PATCH(request: Request) {
             ? undefined
             : (agg._max.sortOrder ?? 0) + 1
 
-      const [updated] = await prisma.$transaction([
-        prisma.curriculumUnit.update({
-          where: { id },
-          data: {
-            levelId: destLevel.id,
-            ...buildUnitUpdateFields(body),
-            ...(nextSortOrder !== undefined ? { sortOrder: nextSortOrder } : {}),
-          },
-        }),
-        prisma.learningUnitItem.updateMany({
-          where: { curriculumUnitId: id },
-          data: { levelId: destLevel.id },
-        }),
-        prisma.gameStage.updateMany({
-          where: { curriculumUnitId: id },
-          data: { levelId: destLevel.id },
-        }),
-      ])
+      const [updated] = await runWithDeadlockRetry(() =>
+        prisma.$transaction([
+          prisma.curriculumUnit.update({
+            where: { id },
+            data: {
+              levelId: destLevel.id,
+              ...buildUnitUpdateFields(body),
+              ...(nextSortOrder !== undefined ? { sortOrder: nextSortOrder } : {}),
+            },
+          }),
+          prisma.learningUnitItem.updateMany({
+            where: { curriculumUnitId: id },
+            data: { levelId: destLevel.id },
+          }),
+          prisma.gameStage.updateMany({
+            where: { curriculumUnitId: id },
+            data: { levelId: destLevel.id },
+          }),
+        ]),
+      )
       return NextResponse.json({ ok: true, data: updated, movedToLevel: destLevel })
     }
 
@@ -425,7 +428,7 @@ export async function PATCH(request: Request) {
       }
       const existing = await prisma.curriculumUnit.findMany({
         where: { id: { in: orderedIds } },
-        select: { id: true, title: true, languageId: true, levelId: true },
+        select: { id: true, title: true, sortOrder: true, unitNumber: true, languageId: true, levelId: true },
       })
       if (existing.length !== orderedIds.length) {
         return NextResponse.json({ ok: false, message: 'Sebagian unit tidak ditemukan.' }, { status: 404 })
@@ -440,24 +443,41 @@ export async function PATCH(request: Request) {
       const byId = new Map<string, (typeof existing)[number]>(
         existing.map((u) => [u.id, u]),
       )
-      await prisma.$transaction(
-        orderedIds.map((uid, idx) => {
+      // Compute only actually-changed rows and sort deterministically by PK `id` ASC
+      // so concurrent transactions acquire row locks in identical order (prevents PG 40P01 deadlock).
+      const pendingUpdates = orderedIds
+        .map((uid, idx) => {
           const row = byId.get(uid)
+          if (!row) return null
           const nextNum = idx + 1
-          const nextTitle =
-            row && /^Unit\s*\d+\s*:\s*/i.test(row.title.trim())
-              ? `Unit ${nextNum}: ${row.title.trim().replace(/^Unit\s*\d+\s*:\s*/i, '')}`
-              : row?.title
-          return prisma.curriculumUnit.update({
-            where: { id: uid },
-            data: {
-              sortOrder: nextNum,
-              unitNumber: nextNum,
-              ...(nextTitle ? { title: nextTitle } : {}),
-            },
-          })
-        }),
-      )
+          const nextTitle = /^Unit\s*\d+\s*:\s*/i.test(row.title.trim())
+            ? `Unit ${nextNum}: ${row.title.trim().replace(/^Unit\s*\d+\s*:\s*/i, '')}`
+            : row.title
+          const changed =
+            row.sortOrder !== nextNum ||
+            row.unitNumber !== nextNum ||
+            row.title !== nextTitle
+          return changed ? { id: uid, sortOrder: nextNum, unitNumber: nextNum, title: nextTitle } : null
+        })
+        .filter((u): u is { id: string; sortOrder: number; unitNumber: number; title: string } => u !== null)
+        .sort((a, b) => a.id.localeCompare(b.id))
+
+      if (pendingUpdates.length > 0) {
+        await runWithDeadlockRetry(() =>
+          prisma.$transaction(
+            pendingUpdates.map((u) =>
+              prisma.curriculumUnit.update({
+                where: { id: u.id },
+                data: {
+                  sortOrder: u.sortOrder,
+                  unitNumber: u.unitNumber,
+                  title: u.title,
+                },
+              }),
+            ),
+          ),
+        )
+      }
       return NextResponse.json({ ok: true })
     }
 
