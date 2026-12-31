@@ -256,8 +256,14 @@ function AuthModal({ onClose, onSuccess }: AuthModalProps) {
           <X className="w-4 h-4" />
         </button>
 
-        <div className="text-center space-y-1">
-          <span className="text-xs font-bold uppercase tracking-widest text-[#c83e37]">
+        <div className="text-center space-y-1.5">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/images/logo_awannippon.jpeg"
+            alt="Logo AwanNippon"
+            className="mx-auto w-12 h-12 rounded-2xl object-cover border border-[#f0dce0] bg-white shadow-sm mb-1"
+          />
+          <span className="block text-xs font-bold uppercase tracking-widest text-[#c83e37]">
             道場アカウント • Akun Dojo
           </span>
           <h2 className="text-2xl font-bold text-[#2b171b]">{titleMap[mode]}</h2>

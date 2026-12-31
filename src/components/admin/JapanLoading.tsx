@@ -36,7 +36,12 @@ export default function JapanLoading({
               strokeLinecap="round"
             />
           </svg>
-          <span className="font-jp-serif text-lg font-bold text-[#9e2431]">あ</span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/images/logo_awannippon.jpeg"
+            alt="Logo AwanNippon"
+            className="h-7 w-7 rounded-full object-cover border border-[#f0dce0] bg-white shadow-xs"
+          />
         </div>
         <div className="text-center space-y-0.5">
           <p className="text-xs font-bold text-[#2b171b]">{message}</p>
@@ -104,8 +109,13 @@ export default function JapanLoading({
             <circle cx="14" cy="64" r="3" fill="#005e5a" />
           </svg>
 
-          <div className="animate-float-slow h-12 w-12 rounded-xl bg-[#9e2431] text-white shadow-[0_8px_18px_-6px_rgba(158,36,49,0.55)] flex items-center justify-center border border-[#7d1924]">
-            <span className="font-jp-serif text-2xl font-bold leading-none">あ</span>
+          <div className="animate-float-slow h-12 w-12 rounded-xl bg-white shadow-[0_8px_18px_-6px_rgba(158,36,49,0.45)] flex items-center justify-center border border-[#f0dce0] overflow-hidden">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/images/logo_awannippon.jpeg"
+              alt="Logo AwanNippon"
+              className="h-full w-full object-cover"
+            />
           </div>
         </div>
 

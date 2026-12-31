@@ -11,7 +11,6 @@ import {
   Lock,
   Play,
   Route,
-  Sparkles,
   Star,
   X,
 } from 'lucide-react'
@@ -317,7 +316,7 @@ export default function LearningPathView({
                                 className="mb-1.5 inline-flex items-center gap-1 rounded-full bg-[#fffafb] px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider shadow-sm ring-1 ring-[#e8cdd3]"
                                 style={{ color: unitColor }}
                               >
-                                <Sparkles className="h-3 w-3" />
+                                <Play className="h-3 w-3 fill-current" />
                                 {ring.done > 0 ? 'LANJUT' : 'MULAI'}
                               </span>
                             )}

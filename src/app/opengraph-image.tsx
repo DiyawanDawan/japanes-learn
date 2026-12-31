@@ -1,6 +1,8 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { ImageResponse } from 'next/og'
 
-export const runtime = 'edge'
+export const runtime = 'nodejs'
 export const alt = 'AwanNippon — Platform Belajar Bahasa & Game Interaktif'
 export const size = {
   width: 1200,
@@ -8,7 +10,19 @@ export const size = {
 }
 export const contentType = 'image/png'
 
+function getLogoDataUrl(): string | null {
+  try {
+    const filePath = path.join(process.cwd(), 'src', 'app', 'icon.png')
+    const buf = fs.readFileSync(filePath)
+    return `data:image/png;base64,${buf.toString('base64')}`
+  } catch {
+    return null
+  }
+}
+
 export default function OpenGraphImage() {
+  const logoSrc = getLogoDataUrl()
+
   return new ImageResponse(
     (
       <div
@@ -25,22 +39,40 @@ export default function OpenGraphImage() {
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
-          <div
-            style={{
-              width: '72px',
-              height: '72px',
-              borderRadius: '20px',
-              background: '#9e2431',
-              color: '#ffffff',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              fontSize: '40px',
-              fontWeight: 800,
-            }}
-          >
-            あ
-          </div>
+          {logoSrc ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={logoSrc}
+              alt="Logo AwanNippon"
+              width={72}
+              height={72}
+              style={{
+                width: '72px',
+                height: '72px',
+                borderRadius: '20px',
+                objectFit: 'cover',
+                border: '2px solid #f0dce0',
+                background: '#ffffff',
+              }}
+            />
+          ) : (
+            <div
+              style={{
+                width: '72px',
+                height: '72px',
+                borderRadius: '20px',
+                background: '#9e2431',
+                color: '#ffffff',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '40px',
+                fontWeight: 800,
+              }}
+            >
+              A
+            </div>
+          )}
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             <span style={{ fontSize: '20px', fontWeight: 700, color: '#9e2431' }}>
               ひらがな道場 • MULTI-LANGUAGE PLATFORM

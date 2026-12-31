@@ -56,9 +56,12 @@ function AboutPage({ onBackHome, onStartPath }) {
         <div className="rounded-2xl bg-[#f9eaed] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
           <div className="space-y-2">
             <div className="flex items-center gap-2.5">
-              <span className="w-10 h-10 rounded-2xl bg-[#9e2431] text-white font-jp-serif font-bold text-lg flex items-center justify-center shrink-0">
-                雲
-              </span>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/images/logo_awannippon.jpeg"
+                alt="Logo AwanNippon"
+                className="w-10 h-10 rounded-2xl object-cover border border-[#f0dce0] bg-white shadow-xs shrink-0"
+              />
               <div>
                 <h3 className="text-base sm:text-lg font-bold text-[#2b171b]">
                   Awan (Diyawan)

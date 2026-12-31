@@ -7,7 +7,6 @@ import {
   Grid,
   RotateCcw,
   Snail,
-  Sparkles,
   Trophy,
   Volume2,
   X,
@@ -758,7 +757,7 @@ export default function TopicPracticeView({
           {/* Exercise Label Badge */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#f9eaed] px-3 py-1 text-[10px] font-extrabold uppercase tracking-wider text-[#7d061d]">
-              <Sparkles className="h-3 w-3" />
+              <BookOpen className="h-3 w-3" />
               {currentStep.customLabel ||
                 (currentStep.kind === 'audio_card'
                   ? 'Kartu Audio'

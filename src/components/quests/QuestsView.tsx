@@ -6,7 +6,6 @@ import {
   Lock,
   RefreshCw,
   Snowflake,
-  Sparkles,
   Trophy,
   Zap,
   CheckCircle2,
@@ -209,7 +208,7 @@ export default function QuestsView({
               )}
               <div className="flex flex-wrap items-center gap-1.5 pt-1">
                 <span className="inline-flex items-center gap-1 rounded-full bg-[#f9eaed] px-2 py-0.5 text-[10px] font-bold text-[#7d061d]">
-                  <Sparkles className="h-3 w-3" />+{quest.rewardXp} XP
+                  <Zap className="h-3 w-3" />+{quest.rewardXp} XP
                 </span>
                 {quest.rewardFreeze > 0 && enableStreakFreeze && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-[#eef4f8] px-2 py-0.5 text-[10px] font-bold text-[#2f5d7c]">

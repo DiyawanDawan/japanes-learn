@@ -384,6 +384,10 @@ export interface DonationConfigRow {
   supportUrl: string
   message: string | null
   isActive: boolean
+  appDownloadUrl: string | null
+  appDownloadLabel: string | null
+  appDownloadNote: string | null
+  appDownloadActive: boolean
   updatedAt?: string
 }
 

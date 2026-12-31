@@ -44,7 +44,7 @@ import {
 import ReadingPractice from './components/ReadingPractice'
 import RemedialPage from './components/RemedialPage'
 import ShooterGame from './components/ShooterGame'
-import SiteFooter from './components/SiteFooter'
+import SiteFooter, { type PublicAppDownloadInfo } from './components/SiteFooter'
 import KotoBladeGame from './components/KotoBladeGame'
 import LanguagePickerModal, { type PublicLanguageOption } from './components/LanguagePickerModal'
 import StudyStatsPage from './components/StudyStatsPage'
@@ -124,6 +124,7 @@ function App() {
     'level-complete',
   )
   const [donationInfo, setDonationInfo] = useState<PublicDonationInfo | null>(null)
+  const [appDownload, setAppDownload] = useState<PublicAppDownloadInfo | null>(null)
   const [cloudStatus, setCloudStatus] = useState('idle') // 'idle' | 'syncing' | 'synced' | 'unconfigured' | 'error'
   const [gameDataState, setGameDataState] = useState<'loading' | 'ready' | 'error'>('loading')
   const [gameDataError, setGameDataError] = useState('')
@@ -224,6 +225,9 @@ function App() {
     }
     if (data.donationInfo && typeof data.donationInfo === 'object') {
       setDonationInfo(data.donationInfo as PublicDonationInfo)
+    }
+    if (data.appDownload && typeof data.appDownload === 'object') {
+      setAppDownload(data.appDownload as PublicAppDownloadInfo)
     }
     setGameDataState('ready')
   }, [])
@@ -1193,6 +1197,7 @@ function App() {
             setSupportModalSource('navbar')
             setShowSupportModal(true)
           }}
+          appDownload={appDownload}
         />
       )}
     </div>

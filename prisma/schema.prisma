@@ -309,13 +309,17 @@ model ReadingSentence {
 }
 
 model DonationConfig {
-  id         String   @id @default("default")
-  recipient  String
-  channel    String
-  supportUrl String
-  message    String?
-  isActive   Boolean  @default(true)
-  updatedAt  DateTime @updatedAt
+  id                String   @id @default("default")
+  recipient         String
+  channel           String
+  supportUrl        String
+  message           String?
+  isActive          Boolean  @default(true)
+  appDownloadUrl    String?  @map("app_download_url")
+  appDownloadLabel  String?  @map("app_download_label")
+  appDownloadNote   String?  @map("app_download_note")
+  appDownloadActive Boolean  @default(true) @map("app_download_active")
+  updatedAt         DateTime @updatedAt
 }
 
 model LearningSection {

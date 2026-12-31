@@ -32,6 +32,20 @@ export async function PUT(request: Request) {
         ? body.message.trim().slice(0, 400)
         : null
     const isActive = typeof body.isActive === 'boolean' ? body.isActive : true
+    const appDownloadUrl =
+      typeof body.appDownloadUrl === 'string' && body.appDownloadUrl.trim()
+        ? body.appDownloadUrl.trim().slice(0, 500)
+        : null
+    const appDownloadLabel =
+      typeof body.appDownloadLabel === 'string' && body.appDownloadLabel.trim()
+        ? body.appDownloadLabel.trim().slice(0, 80)
+        : 'Download Aplikasi Android'
+    const appDownloadNote =
+      typeof body.appDownloadNote === 'string' && body.appDownloadNote.trim()
+        ? body.appDownloadNote.trim().slice(0, 200)
+        : null
+    const appDownloadActive =
+      typeof body.appDownloadActive === 'boolean' ? body.appDownloadActive : true
 
     if (!recipient || !channel || !supportUrl) {
       return NextResponse.json(
@@ -52,10 +66,45 @@ export async function PUT(request: Request) {
       )
     }
 
+    if (appDownloadUrl) {
+      try {
+        const parsedApk = new URL(appDownloadUrl)
+        if (parsedApk.protocol !== 'https:' && parsedApk.protocol !== 'http:') {
+          throw new Error('invalid')
+        }
+      } catch {
+        return NextResponse.json(
+          { ok: false, message: 'URL download aplikasi harus diawali http:// atau https://.' },
+          { status: 400 },
+        )
+      }
+    }
+
     const saved = await prisma.donationConfig.upsert({
       where: { id: 'default' },
-      update: { recipient, channel, supportUrl, message, isActive },
-      create: { id: 'default', recipient, channel, supportUrl, message, isActive },
+      update: {
+        recipient,
+        channel,
+        supportUrl,
+        message,
+        isActive,
+        appDownloadUrl,
+        appDownloadLabel,
+        appDownloadNote,
+        appDownloadActive,
+      },
+      create: {
+        id: 'default',
+        recipient,
+        channel,
+        supportUrl,
+        message,
+        isActive,
+        appDownloadUrl,
+        appDownloadLabel,
+        appDownloadNote,
+        appDownloadActive,
+      },
     })
 
     return NextResponse.json({ ok: true, data: saved })

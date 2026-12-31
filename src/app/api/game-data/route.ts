@@ -289,6 +289,17 @@ export async function GET(request: Request) {
         }
       : null
 
+    const appDownload = {
+      url:
+        donationConfig?.appDownloadUrl?.trim() ||
+        'https://drive.google.com/drive/folders/1azofdcqBQP00qiNWNwPfdUK_4wGHSH-Z?usp=sharing',
+      label: donationConfig?.appDownloadLabel?.trim() || 'Download Aplikasi Android',
+      note:
+        donationConfig?.appDownloadNote?.trim() ||
+        'Tersedia pilihan file APK sesuai perangkat (arm64-v8a / armeabi-v7a)',
+      isActive: donationConfig ? donationConfig.appDownloadActive : true,
+    }
+
     const learningSections = sections.map((s) => ({
       id: s.id,
       sectionNumber: s.sectionNumber,
@@ -418,6 +429,7 @@ export async function GET(request: Request) {
         hiraganaWords,
         readingSentences,
         donationInfo,
+        appDownload,
         challengeConfig,
         learningSections,
         learningUnits,

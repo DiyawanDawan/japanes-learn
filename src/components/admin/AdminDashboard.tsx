@@ -5,9 +5,12 @@ import {
   ArrowLeft,
   CheckCircle2,
   Clock,
-  Lock,
+  Download,
+  ExternalLink,
+  Heart,
   LogOut,
   RefreshCw,
+  Smartphone,
   Trash2,
   X,
 } from 'lucide-react'
@@ -108,6 +111,12 @@ function WeeklyActivityChart({
   )
 }
 
+const DEFAULT_APK_URL =
+  'https://drive.google.com/drive/folders/1azofdcqBQP00qiNWNwPfdUK_4wGHSH-Z?usp=sharing'
+const DEFAULT_APK_LABEL = 'Download Aplikasi Android'
+const DEFAULT_APK_NOTE =
+  'Tersedia pilihan file APK sesuai perangkat (arm64-v8a / armeabi-v7a)'
+
 function DonationTab({ onNotify }: { onNotify: (msg: string, isError?: boolean) => void }) {
   const [form, setForm] = useState<DonationConfigRow>({
     id: 'default',
@@ -116,6 +125,10 @@ function DonationTab({ onNotify }: { onNotify: (msg: string, isError?: boolean) 
     supportUrl: '',
     message: '',
     isActive: true,
+    appDownloadUrl: DEFAULT_APK_URL,
+    appDownloadLabel: DEFAULT_APK_LABEL,
+    appDownloadNote: DEFAULT_APK_NOTE,
+    appDownloadActive: true,
   })
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -128,7 +141,7 @@ function DonationTab({ onNotify }: { onNotify: (msg: string, isError?: boolean) 
       const r = await fetch('/api/admin/donation-config')
       const json = await r.json()
       if (!r.ok || !json.ok) {
-        setLoadError(json.message || 'Gagal memuat konfigurasi donasi.')
+        setLoadError(json.message || 'Gagal memuat konfigurasi donasi & aplikasi.')
         return
       }
       if (json.data) {
@@ -139,10 +152,17 @@ function DonationTab({ onNotify }: { onNotify: (msg: string, isError?: boolean) 
           supportUrl: json.data.supportUrl ?? '',
           message: json.data.message ?? '',
           isActive: Boolean(json.data.isActive),
+          appDownloadUrl: json.data.appDownloadUrl ?? DEFAULT_APK_URL,
+          appDownloadLabel: json.data.appDownloadLabel ?? DEFAULT_APK_LABEL,
+          appDownloadNote: json.data.appDownloadNote ?? DEFAULT_APK_NOTE,
+          appDownloadActive:
+            typeof json.data.appDownloadActive === 'boolean'
+              ? json.data.appDownloadActive
+              : true,
         })
       }
     } catch {
-      setLoadError('Gagal terhubung ke server saat memuat donasi.')
+      setLoadError('Gagal terhubung ke server saat memuat pengaturan.')
     } finally {
       setLoading(false)
     }
@@ -162,8 +182,8 @@ function DonationTab({ onNotify }: { onNotify: (msg: string, isError?: boolean) 
         body: JSON.stringify(form),
       })
       const json = await res.json()
-      if (res.ok && json.ok) onNotify('Pengaturan donasi tersimpan.')
-      else onNotify(json.message || 'Gagal menyimpan pengaturan donasi.', true)
+      if (res.ok && json.ok) onNotify('Pengaturan donasi & link download aplikasi tersimpan.')
+      else onNotify(json.message || 'Gagal menyimpan pengaturan.', true)
     } catch {
       onNotify('Gagal terhubung ke server.', true)
     } finally {
@@ -174,7 +194,7 @@ function DonationTab({ onNotify }: { onNotify: (msg: string, isError?: boolean) 
   if (loading) {
     return (
       <div className="rounded-3xl border border-[#f0dce0] bg-white p-6">
-        <JapanLoading message="Memuat pengaturan donasi..." />
+        <JapanLoading message="Memuat pengaturan donasi & aplikasi..." />
       </div>
     )
   }
@@ -193,63 +213,174 @@ function DonationTab({ onNotify }: { onNotify: (msg: string, isError?: boolean) 
     )
   }
 
+  const previewApkUrl = form.appDownloadUrl?.trim() || ''
+  const canPreviewApk = /^https?:\/\//i.test(previewApkUrl)
+
   return (
-    <form
-      onSubmit={handleSave}
-      className="max-w-xl rounded-2xl border border-[#f0dce0] bg-white p-6 space-y-4"
-    >
-      <div>
-        <label className="text-xs font-bold text-[#6f4e56]">Nama Penerima</label>
-        <input
-          required
-          value={form.recipient}
-          onChange={(e) => setForm({ ...form, recipient: e.target.value })}
-          className="mt-1 w-full rounded-xl border border-[#e7cdd2] px-3 py-2 text-sm"
-        />
+    <form onSubmit={handleSave} className="space-y-6 max-w-4xl">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Card 1: Pengaturan Donasi */}
+        <div className="rounded-2xl border border-[#f0dce0] bg-white p-6 space-y-4">
+          <div className="flex items-center gap-2.5 pb-2 border-b border-[#f0dce0]">
+            <span className="h-9 w-9 rounded-xl bg-[#ffe9e8] text-[#7d061d] flex items-center justify-center shrink-0">
+              <Heart className="h-4 w-4" />
+            </span>
+            <div>
+              <h3 className="text-sm font-extrabold text-[#2b171b]">Donasi &amp; Dukungan</h3>
+              <p className="text-[11px] text-[#6f4e56]">
+                Konfigurasi tombol dan tautan dukungan resmi di website &amp; aplikasi.
+              </p>
+            </div>
+          </div>
+          <div>
+            <label className="text-xs font-bold text-[#6f4e56]">Nama Penerima</label>
+            <input
+              required
+              value={form.recipient}
+              onChange={(e) => setForm({ ...form, recipient: e.target.value })}
+              className="mt-1 w-full rounded-xl border border-[#e7cdd2] px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="text-xs font-bold text-[#6f4e56]">Kanal Pembayaran</label>
+            <input
+              required
+              value={form.channel}
+              onChange={(e) => setForm({ ...form, channel: e.target.value })}
+              className="mt-1 w-full rounded-xl border border-[#e7cdd2] px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="text-xs font-bold text-[#6f4e56]">URL Dukungan Resmi</label>
+            <input
+              required
+              type="url"
+              value={form.supportUrl}
+              onChange={(e) => setForm({ ...form, supportUrl: e.target.value })}
+              className="mt-1 w-full rounded-xl border border-[#e7cdd2] px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="text-xs font-bold text-[#6f4e56]">Pesan Pendukung</label>
+            <textarea
+              rows={3}
+              value={form.message ?? ''}
+              onChange={(e) => setForm({ ...form, message: e.target.value })}
+              className="mt-1 w-full rounded-xl border border-[#e7cdd2] px-3 py-2 text-sm"
+            />
+          </div>
+          <label className="flex items-center gap-2 text-xs font-semibold text-[#2b171b] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={form.isActive}
+              onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
+            />
+            Tampilkan dukungan aktif di aplikasi
+          </label>
+        </div>
+
+        {/* Card 2: Pengaturan Link Download Aplikasi Android */}
+        <div className="rounded-2xl border border-[#f0dce0] bg-white p-6 space-y-4">
+          <div className="flex items-center gap-2.5 pb-2 border-b border-[#f0dce0]">
+            <span className="h-9 w-9 rounded-xl bg-[#7d061d] text-white flex items-center justify-center shrink-0">
+              <Smartphone className="h-4 w-4" />
+            </span>
+            <div>
+              <h3 className="text-sm font-extrabold text-[#2b171b]">
+                Link Download Aplikasi (Android)
+              </h3>
+              <p className="text-[11px] text-[#6f4e56]">
+                Atur tautan folder/file rilis APK yang tampil di footer website AwanNippon.
+              </p>
+            </div>
+          </div>
+          <div>
+            <label className="text-xs font-bold text-[#6f4e56]">
+              URL Download APK / Folder Rilis
+            </label>
+            <input
+              type="url"
+              placeholder="https://drive.google.com/drive/folders/..."
+              value={form.appDownloadUrl ?? ''}
+              onChange={(e) => setForm({ ...form, appDownloadUrl: e.target.value })}
+              className="mt-1 w-full rounded-xl border border-[#e7cdd2] px-3 py-2 text-sm"
+            />
+            {canPreviewApk && (
+              <a
+                href={previewApkUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#7d061d] hover:underline"
+              >
+                <ExternalLink className="h-3 w-3" />
+                Uji buka link download
+              </a>
+            )}
+          </div>
+          <div>
+            <label className="text-xs font-bold text-[#6f4e56]">Teks Tombol Download</label>
+            <input
+              value={form.appDownloadLabel ?? ''}
+              placeholder="Download Aplikasi Android"
+              onChange={(e) => setForm({ ...form, appDownloadLabel: e.target.value })}
+              className="mt-1 w-full rounded-xl border border-[#e7cdd2] px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="text-xs font-bold text-[#6f4e56]">
+              Keterangan File / Arsitektur
+            </label>
+            <textarea
+              rows={2}
+              value={form.appDownloadNote ?? ''}
+              placeholder="Tersedia pilihan file APK sesuai perangkat (arm64-v8a / armeabi-v7a)"
+              onChange={(e) => setForm({ ...form, appDownloadNote: e.target.value })}
+              className="mt-1 w-full rounded-xl border border-[#e7cdd2] px-3 py-2 text-sm"
+            />
+          </div>
+          <label className="flex items-center gap-2 text-xs font-semibold text-[#2b171b] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={form.appDownloadActive}
+              onChange={(e) => setForm({ ...form, appDownloadActive: e.target.checked })}
+            />
+            Tampilkan tombol download APK di footer website
+          </label>
+
+          {/* Pratinjau tombol langsung */}
+          <div className="rounded-xl bg-[#fffafb] border border-[#f0dce0] p-3.5 space-y-1.5">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-[#8c7170]">
+              Pratinjau Tombol Website
+            </p>
+            {form.appDownloadActive ? (
+              <>
+                <span className="inline-flex items-center gap-2 rounded-xl bg-[#7d061d] px-4 py-2 text-xs font-bold text-white shadow-sm">
+                  <Smartphone className="h-4 w-4 shrink-0" />
+                  <span>{form.appDownloadLabel?.trim() || DEFAULT_APK_LABEL}</span>
+                  <Download className="h-3.5 w-3.5 shrink-0 opacity-90" />
+                </span>
+                {form.appDownloadNote?.trim() && (
+                  <p className="text-[11px] text-[#8c7170]">{form.appDownloadNote.trim()}</p>
+                )}
+              </>
+            ) : (
+              <p className="text-xs text-[#8c7170] italic">
+                Tombol download disembunyikan dari website.
+              </p>
+            )}
+          </div>
+        </div>
       </div>
+
       <div>
-        <label className="text-xs font-bold text-[#6f4e56]">Kanal Pembayaran</label>
-        <input
-          required
-          value={form.channel}
-          onChange={(e) => setForm({ ...form, channel: e.target.value })}
-          className="mt-1 w-full rounded-xl border border-[#e7cdd2] px-3 py-2 text-sm"
-        />
+        <button
+          type="submit"
+          disabled={saving}
+          className="rounded-xl bg-[#7d061d] px-6 py-2.5 text-xs font-bold text-white hover:bg-[#9e2431] disabled:opacity-50 cursor-pointer shadow-sm"
+        >
+          {saving ? 'Menyimpan...' : 'Simpan Pengaturan Donasi & Aplikasi'}
+        </button>
       </div>
-      <div>
-        <label className="text-xs font-bold text-[#6f4e56]">URL Dukungan Resmi</label>
-        <input
-          required
-          type="url"
-          value={form.supportUrl}
-          onChange={(e) => setForm({ ...form, supportUrl: e.target.value })}
-          className="mt-1 w-full rounded-xl border border-[#e7cdd2] px-3 py-2 text-sm"
-        />
-      </div>
-      <div>
-        <label className="text-xs font-bold text-[#6f4e56]">Pesan Pendukung</label>
-        <textarea
-          rows={3}
-          value={form.message ?? ''}
-          onChange={(e) => setForm({ ...form, message: e.target.value })}
-          className="mt-1 w-full rounded-xl border border-[#e7cdd2] px-3 py-2 text-sm"
-        />
-      </div>
-      <label className="flex items-center gap-2 text-xs font-semibold text-[#2b171b] cursor-pointer">
-        <input
-          type="checkbox"
-          checked={form.isActive}
-          onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
-        />
-        Tampilkan dukungan aktif di aplikasi
-      </label>
-      <button
-        type="submit"
-        disabled={saving}
-        className="rounded-xl bg-[#9e2431] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#821c27] disabled:opacity-50 cursor-pointer"
-      >
-        {saving ? 'Menyimpan...' : 'Simpan Konfigurasi'}
-      </button>
     </form>
   )
 }
@@ -921,9 +1052,12 @@ export default function AdminDashboard() {
       <div className="min-h-screen bg-washi flex items-center justify-center p-4">
         <div className="w-full max-w-md rounded-3xl bg-[#fffafb] p-7 shadow-[0_24px_60px_-20px_rgba(74,18,25,0.28)] border border-[#f0dce0] space-y-5">
           <div className="flex items-center gap-3">
-            <span className="w-11 h-11 rounded-2xl bg-[#9e2431] text-white flex items-center justify-center">
-              <Lock className="w-5 h-5" />
-            </span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/images/logo_awannippon.jpeg"
+              alt="Logo AwanNippon"
+              className="w-11 h-11 rounded-2xl object-cover border border-[#f0dce0] bg-white shadow-sm shrink-0"
+            />
             <div>
               <p className="text-[11px] font-bold uppercase tracking-widest text-[#9e2431]">
                 ひらがな道場 • Panel Kontrol

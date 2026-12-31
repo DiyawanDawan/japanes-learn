@@ -15,21 +15,51 @@ import {
   Trophy,
 } from 'lucide-react'
 
-const ANDROID_APK_URL =
+const DEFAULT_ANDROID_APK_URL =
   'https://drive.google.com/drive/folders/1azofdcqBQP00qiNWNwPfdUK_4wGHSH-Z?usp=sharing'
+const DEFAULT_ANDROID_APK_LABEL = 'Download Aplikasi Android'
+const DEFAULT_ANDROID_APK_NOTE =
+  'Tersedia pilihan file APK sesuai perangkat (arm64-v8a / armeabi-v7a)'
+
+export interface PublicAppDownloadInfo {
+  url: string
+  label?: string | null
+  note?: string | null
+  isActive?: boolean
+}
+
+function getSafeDownloadUrl(raw?: string | null): string {
+  const candidate = raw?.trim()
+  if (!candidate) return DEFAULT_ANDROID_APK_URL
+  try {
+    const parsed = new URL(candidate)
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString()
+    }
+  } catch {
+    // fallback to default URL
+  }
+  return DEFAULT_ANDROID_APK_URL
+}
 
 interface SiteFooterProps {
   onNavigate: (level: string | number | null) => void
   onOpenLeaderboard: () => void
   onOpenSupport: () => void
+  appDownload?: PublicAppDownloadInfo | null
 }
 
 export default function SiteFooter({
   onNavigate,
   onOpenLeaderboard,
   onOpenSupport,
+  appDownload,
 }: SiteFooterProps) {
   const year = new Date().getFullYear()
+  const showAppDownload = appDownload ? appDownload.isActive !== false : true
+  const apkUrl = getSafeDownloadUrl(appDownload?.url)
+  const apkLabel = appDownload?.label?.trim() || DEFAULT_ANDROID_APK_LABEL
+  const apkNote = appDownload?.note?.trim() || DEFAULT_ANDROID_APK_NOTE
 
   return (
     <footer className="mt-10 border-t border-[#f0dce0] bg-[#fffafb]">
@@ -61,23 +91,25 @@ export default function SiteFooter({
               Belajar membaca, menulis, dan menghafal huruf serta kosakata secara terarah melalui Flashcard, Kanvas Menulis, dan Arena Game interaktif gratis.
             </p>
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              <a
-                href={ANDROID_APK_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 rounded-xl bg-[#7d061d] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#9e2431]"
-              >
-                <Smartphone className="h-4 w-4 shrink-0" />
-                <span>Download Aplikasi Android</span>
-                <Download className="h-3.5 w-3.5 shrink-0 opacity-90" />
-              </a>
+              {showAppDownload && (
+                <a
+                  href={apkUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#7d061d] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#9e2431]"
+                >
+                  <Smartphone className="h-4 w-4 shrink-0" />
+                  <span>{apkLabel}</span>
+                  <Download className="h-3.5 w-3.5 shrink-0 opacity-90" />
+                </a>
+              )}
               <div className="inline-flex items-center gap-1.5 rounded-full bg-[#ffe9e8] px-3 py-1.5 text-[11px] font-semibold text-[#7d061d]">
                 <span>Gratis untuk semua pelajar</span>
               </div>
             </div>
-            <p className="text-[11px] text-[#8c7170]">
-              Tersedia pilihan file APK sesuai perangkat (<span className="font-mono font-medium">arm64-v8a</span> / <span className="font-mono font-medium">armeabi-v7a</span>)
-            </p>
+            {showAppDownload && apkNote && (
+              <p className="text-[11px] text-[#8c7170]">{apkNote}</p>
+            )}
           </div>
 
           {/* Belajar & Game */}

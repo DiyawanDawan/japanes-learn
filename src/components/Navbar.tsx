@@ -278,9 +278,12 @@ function Navbar({
           onClick={() => handleNavigate(null)}
           className="flex items-center gap-2 text-left cursor-pointer group shrink-0"
         >
-          <span className="w-10 h-10 rounded-[13px] bg-[#c83e37] text-white font-jp-serif font-bold text-xl flex items-center justify-center shadow-sm group-hover:bg-[#b0342e] transition">
-            あ
-          </span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/images/logo_awannippon.jpeg"
+            alt="Logo AwanNippon"
+            className="w-10 h-10 rounded-[13px] object-cover border border-[#f0dce0] bg-white shadow-sm group-hover:opacity-95 transition"
+          />
           <div>
             <p className="font-jp-serif text-sm font-bold text-[#7d061d] leading-tight">
               ひらがな道場

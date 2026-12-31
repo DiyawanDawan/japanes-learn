@@ -130,8 +130,8 @@ export const TAB_ITEMS: TabItemDef[] = [
   },
   {
     id: 'donation',
-    label: 'Donasi',
-    hint: 'Atur nama penerima, tautan dukungan resmi, dan pesan donasi.',
+    label: 'Donasi & Aplikasi',
+    hint: 'Atur nama penerima, tautan dukungan resmi, serta link download aplikasi Android (APK).',
     icon: Heart,
     group: 'Pengguna & Sistem',
     allowedRoles: ['super_admin'],
