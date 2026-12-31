@@ -6,6 +6,7 @@ import {
   Check,
   CheckCircle2,
   CheckSquare,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ListChecks,
@@ -124,6 +125,64 @@ function toggleStr(list: string[], val: string): string[] {
 
 function toggleNum(list: number[], val: number): number[] {
   return list.includes(val) ? list.filter((x) => x !== val) : [...list, val]
+}
+
+interface CategorySectionGroup {
+  key: string
+  label: string
+  items: string[]
+}
+
+function groupWordCategories(categories: string[]): CategorySectionGroup[] {
+  const buckets = new Map<string, { label: string; order: number; items: string[] }>()
+  const put = (key: string, label: string, order: number, item: string) => {
+    const existing = buckets.get(key)
+    if (existing) {
+      existing.items.push(item)
+    } else {
+      buckets.set(key, { label, order, items: [item] })
+    }
+  }
+
+  for (const cat of categories) {
+    const trimmed = cat.trim()
+    if (!trimmed) continue
+    const babMatch = trimmed.match(/^MNN(\d+)\s+Bab\s+(\d+)/i)
+    if (babMatch) {
+      const book = babMatch[1]
+      const babNum = Number(babMatch[2])
+      const rangeStart = Math.floor((babNum - 1) / 5) * 5 + 1
+      const rangeEnd = rangeStart + 4
+      const pad = (n: number) => String(n).padStart(2, '0')
+      const key = `mnn${book}-bab-${pad(rangeStart)}-${pad(rangeEnd)}`
+      const label =
+        book === '1' && rangeStart === 1
+          ? 'MNN1 Introduksi & Bab 01–05'
+          : `MNN${book} Bab ${pad(rangeStart)}–${pad(rangeEnd)}`
+      put(key, label, Number(book) * 100 + rangeStart, trimmed)
+      continue
+    }
+    if (/^MNN1\s+Introduksi/i.test(trimmed)) {
+      put('mnn1-bab-01-05', 'MNN1 Introduksi & Bab 01–05', 101, trimmed)
+      continue
+    }
+    const mnnOther = trimmed.match(/^MNN(\d+)\s+/i)
+    if (mnnOther) {
+      const book = mnnOther[1]
+      put(
+        `mnn${book}-lampiran`,
+        `MNN${book} Lampiran & Kolom`,
+        Number(book) * 100 + 90,
+        trimmed,
+      )
+      continue
+    }
+    put('tematik', 'Tematik & Dasar', 1, trimmed)
+  }
+
+  return Array.from(buckets.entries())
+    .sort((a, b) => a[1].order - b[1].order)
+    .map(([key, val]) => ({ key, label: val.label, items: val.items }))
 }
 
 function BankPaginationBar({
@@ -265,6 +324,9 @@ export default function AdminTopicMaterialsBuilderPage() {
   const [selectedCharsMap, setSelectedCharsMap] = useState<Record<string, CharBankRow>>({})
 
   const [selectedCategories, setSelectedCategories] = useState<string[]>([])
+  const [categorySearch, setCategorySearch] = useState('')
+  const [openCategorySections, setOpenCategorySections] = useState<string[]>(['tematik'])
+  const [showAllCharGroups, setShowAllCharGroups] = useState(false)
   const [selectedWordLevels, setSelectedWordLevels] = useState<number[]>([])
   const [selectedWordsMap, setSelectedWordsMap] = useState<Record<string, WordBankRow>>({})
   const [extraWordsMap, setExtraWordsMap] = useState<Record<string, WordBankRow>>({})
@@ -467,6 +529,24 @@ export default function AdminTopicMaterialsBuilderPage() {
     }
     return Array.from(set).sort((a, b) => a - b)
   }, [bankWordLevels, allowedLevelOptions])
+
+  const groupedCategories = useMemo(
+    () => groupWordCategories(availableCategories),
+    [availableCategories],
+  )
+
+  const filteredCategoryGroups = useMemo(() => {
+    const q = categorySearch.trim().toLowerCase()
+    if (!q) return groupedCategories
+    return groupedCategories
+      .map((grp) => ({
+        ...grp,
+        items: grp.items.filter(
+          (cat) => cat.toLowerCase().includes(q) || grp.label.toLowerCase().includes(q),
+        ),
+      }))
+      .filter((grp) => grp.items.length > 0)
+  }, [groupedCategories, categorySearch])
 
   const availableSentenceLevels = useMemo(() => {
     const set = new Set<number>(bankSentenceLevels.map((lv) => Math.max(1, lv)))
@@ -1729,29 +1809,44 @@ export default function AdminTopicMaterialsBuilderPage() {
                       })}
                     </div>
                   )}
-                  <div className="flex flex-wrap gap-1.5">
-                    {availableGroups.map((g) => {
-                      const active = selectedGroups.includes(g)
-                      return (
-                        <button
-                          key={g}
-                          type="button"
-                          onClick={() => {
-                            setSelectedCharsMap({})
-                            setSelectedGroups(toggleStr(selectedGroups, g))
-                            setCharPage(1)
-                            setPreviewTab('pending')
-                          }}
-                          className={`rounded-xl px-3 py-1.5 text-xs font-semibold border transition cursor-pointer ${
-                            active
-                              ? 'bg-[#7d061d] text-white border-[#7d061d]'
-                              : 'bg-white text-[#251818] border-[#dfbfbe]/70 hover:bg-[#fff0ef]'
-                          }`}
-                        >
-                          {g}
-                        </button>
-                      )
-                    })}
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap gap-1.5">
+                      {(showAllCharGroups ? availableGroups : availableGroups.slice(0, 10)).map(
+                        (g) => {
+                          const active = selectedGroups.includes(g)
+                          return (
+                            <button
+                              key={g}
+                              type="button"
+                              onClick={() => {
+                                setSelectedCharsMap({})
+                                setSelectedGroups(toggleStr(selectedGroups, g))
+                                setCharPage(1)
+                                setPreviewTab('pending')
+                              }}
+                              className={`rounded-xl px-3 py-1.5 text-xs font-semibold border transition cursor-pointer ${
+                                active
+                                  ? 'bg-[#7d061d] text-white border-[#7d061d]'
+                                  : 'bg-white text-[#251818] border-[#dfbfbe]/70 hover:bg-[#fff0ef]'
+                              }`}
+                            >
+                              {g}
+                            </button>
+                          )
+                        },
+                      )}
+                    </div>
+                    {availableGroups.length > 10 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllCharGroups((v) => !v)}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#7d061d] hover:underline cursor-pointer"
+                      >
+                        {showAllCharGroups
+                          ? 'Tampilkan lebih ringkas'
+                          : `Lihat semua grup (${availableGroups.length})`}
+                      </button>
+                    )}
                   </div>
 
                   <details className="pt-1">
@@ -2027,29 +2122,166 @@ export default function AdminTopicMaterialsBuilderPage() {
                     </div>
                   )}
 
-                  <div className="flex flex-wrap gap-1.5">
-                    {availableCategories.map((cat) => {
-                      const active = selectedCategories.includes(cat)
-                      return (
+                  {/* Kategori dikelompokkan per bagian (collapsible accordion) */}
+                  <div className="space-y-2.5">
+                    {groupedCategories.length > 1 && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div className="relative flex-1 min-w-[180px]">
+                          <Search className="w-3.5 h-3.5 text-[#8f7477] absolute left-3 top-1/2 -translate-y-1/2" />
+                          <input
+                            value={categorySearch}
+                            onChange={(e) => setCategorySearch(e.target.value)}
+                            placeholder="Cari bagian / kategori (mis. Bab 12, Lampiran, Makanan)..."
+                            className="w-full rounded-xl bg-white pl-8 pr-7 py-1.5 text-xs outline-none border border-[#cde0df]"
+                          />
+                          {categorySearch && (
+                            <button
+                              type="button"
+                              aria-label="Hapus pencarian kategori"
+                              onClick={() => setCategorySearch('')}
+                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8f7477] hover:text-[#251818] cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
                         <button
-                          key={cat}
                           type="button"
                           onClick={() => {
-                            setSelectedWordsMap({})
-                            setSelectedCategories(toggleStr(selectedCategories, cat))
-                            setWordPage(1)
-                            setPreviewTab('pending')
+                            const allKeys = groupedCategories.map((g) => g.key)
+                            const allOpen = allKeys.every((k) => openCategorySections.includes(k))
+                            setOpenCategorySections(allOpen ? [] : allKeys)
                           }}
-                          className={`rounded-full px-3 py-1.5 text-xs font-semibold border transition cursor-pointer ${
-                            active
-                              ? 'bg-[#004441] text-white border-[#004441]'
-                              : 'bg-white text-[#004441] border-[#cde0df] hover:bg-[#eef7f6]'
-                          }`}
+                          className="rounded-full bg-white border border-[#cde0df] px-3 py-1.5 text-[11px] font-semibold text-[#004441] hover:bg-[#eef7f6] cursor-pointer shrink-0"
                         >
-                          {cat}
+                          {groupedCategories.every((g) => openCategorySections.includes(g.key))
+                            ? 'Tutup Semua Bagian'
+                            : 'Buka Semua Bagian'}
                         </button>
-                      )
-                    })}
+                      </div>
+                    )}
+
+                    {selectedCategories.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 rounded-xl bg-white/80 border border-[#cde0df] px-2.5 py-2">
+                        <span className="text-[10px] font-bold uppercase tracking-wide text-[#004441] mr-0.5">
+                          Dipilih ({selectedCategories.length}):
+                        </span>
+                        {selectedCategories.slice(0, 8).map((cat) => (
+                          <button
+                            key={cat}
+                            type="button"
+                            onClick={() => {
+                              setSelectedWordsMap({})
+                              setSelectedCategories(toggleStr(selectedCategories, cat))
+                              setWordPage(1)
+                            }}
+                            className="inline-flex items-center gap-1 rounded-full bg-[#004441] px-2.5 py-0.5 text-[11px] font-semibold text-white hover:bg-[#005e5a] cursor-pointer"
+                          >
+                            <span>{cat}</span>
+                            <X className="w-3 h-3 opacity-80" />
+                          </button>
+                        ))}
+                        {selectedCategories.length > 8 && (
+                          <span className="text-[11px] font-semibold text-[#004441] px-1">
+                            +{selectedCategories.length - 8} lainnya
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {filteredCategoryGroups.length === 0 ? (
+                      <p className="text-xs text-[#584141] py-2 text-center">
+                        Tidak ada bagian/kategori yang cocok dengan &quot;{categorySearch}&quot;.
+                      </p>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {filteredCategoryGroups.map((grp) => {
+                          const isSearching = categorySearch.trim().length > 0
+                          const isOpen = isSearching || openCategorySections.includes(grp.key)
+                          const selectedInGroup = grp.items.filter((c) =>
+                            selectedCategories.includes(c),
+                          ).length
+                          const allSelectedInGroup =
+                            grp.items.length > 0 && selectedInGroup === grp.items.length
+                          return (
+                            <div
+                              key={grp.key}
+                              className="rounded-xl bg-white/90 border border-[#cde0df]/90 overflow-hidden"
+                            >
+                              <div className="flex items-center justify-between gap-2 px-3 py-2">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setOpenCategorySections((prev) => toggleStr(prev, grp.key))
+                                  }
+                                  className="flex flex-1 min-w-0 items-center gap-2 text-left cursor-pointer"
+                                >
+                                  {isOpen ? (
+                                    <ChevronDown className="w-4 h-4 text-[#004441] shrink-0" />
+                                  ) : (
+                                    <ChevronRight className="w-4 h-4 text-[#004441] shrink-0" />
+                                  )}
+                                  <span className="text-xs font-bold text-[#251818] truncate">
+                                    {grp.label}
+                                  </span>
+                                  <span className="shrink-0 rounded-full bg-[#eef7f6] px-2 py-0.5 text-[10px] font-semibold text-[#004441] tabular-nums">
+                                    {grp.items.length} kategori
+                                  </span>
+                                  {selectedInGroup > 0 && (
+                                    <span className="shrink-0 rounded-full bg-[#004441] px-2 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                                      {selectedInGroup} dipilih
+                                    </span>
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedWordsMap({})
+                                    setSelectedCategories((prev) => {
+                                      if (allSelectedInGroup) {
+                                        return prev.filter((c) => !grp.items.includes(c))
+                                      }
+                                      return Array.from(new Set([...prev, ...grp.items]))
+                                    })
+                                    setWordPage(1)
+                                    setPreviewTab('pending')
+                                  }}
+                                  className="shrink-0 text-[11px] font-semibold text-[#004441] hover:underline cursor-pointer"
+                                >
+                                  {allSelectedInGroup ? 'Batal Bagian' : 'Pilih Bagian'}
+                                </button>
+                              </div>
+                              {isOpen && (
+                                <div className="flex flex-wrap gap-1.5 px-3 pb-3 pt-1 border-t border-[#cde0df]/40">
+                                  {grp.items.map((cat) => {
+                                    const active = selectedCategories.includes(cat)
+                                    return (
+                                      <button
+                                        key={cat}
+                                        type="button"
+                                        onClick={() => {
+                                          setSelectedWordsMap({})
+                                          setSelectedCategories(toggleStr(selectedCategories, cat))
+                                          setWordPage(1)
+                                          setPreviewTab('pending')
+                                        }}
+                                        className={`rounded-full px-3 py-1 text-xs font-semibold border transition cursor-pointer ${
+                                          active
+                                            ? 'bg-[#004441] text-white border-[#004441]'
+                                            : 'bg-white text-[#004441] border-[#cde0df] hover:bg-[#eef7f6]'
+                                        }`}
+                                      >
+                                        {cat}
+                                      </button>
+                                    )
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )}
                   </div>
 
                   <details className="pt-1">
