@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { parseExerciseToken } from '@/lib/exerciseTypes'
+import { evaluateHandwriting, type StrokeData } from '@/utils/handwriting'
 import { convertRomajiLive, getWebImeSuggestions } from '@/utils/japaneseIme'
 import { enqueueOfflineMutation } from '@/utils/offlineQueue'
 import type {
@@ -33,6 +34,7 @@ import {
   WordBankBoard,
 } from './exerciseBoards'
 import MaterialDetailView from './MaterialDetailView'
+import TopicWritingBoard from './TopicWritingBoard'
 
 type ExerciseKind =
   | 'audio_card'
@@ -40,12 +42,14 @@ type ExerciseKind =
   | 'word_bank'
   | 'fill_blank'
   | 'type_answer'
+  | 'writing_canvas'
   | 'listening'
   | 'match_pairs'
 
 interface ExerciseStep {
   kind: ExerciseKind
   material: TopicMaterialConfig
+  drawTarget?: string
   options?: string[]
   pairMaterials?: TopicMaterialConfig[]
   bankTokens?: string[]
@@ -100,11 +104,18 @@ function buildSteps(
   let hasWordBank = activeModes.has('word_bank') || isReviewQuiz
   const hasFillBlank = activeModes.has('fill_blank')
   const hasTypeAnswer = activeModes.has('type_answer')
+  const hasWritingCanvas = activeModes.has('writing_canvas')
   const hasListening = activeModes.has('listening') || isReviewQuiz
   let hasMatchPairs = activeModes.has('match_pairs') || isReviewQuiz
 
   const hasInteractive =
-    hasChoice || hasWordBank || hasFillBlank || hasTypeAnswer || hasListening || hasMatchPairs
+    hasChoice ||
+    hasWordBank ||
+    hasFillBlank ||
+    hasTypeAnswer ||
+    hasWritingCanvas ||
+    hasListening ||
+    hasMatchPairs
 
   // Ensure every lesson has interactive practice even if only audio_card/gojuon_chart is configured
   if (!hasInteractive) {
@@ -255,6 +266,28 @@ function buildSteps(
     }
   }
 
+  // 8. Writing canvas (draw character / short word)
+  if (hasWritingCanvas) {
+    for (const mat of sampleMaterials.slice(0, 5)) {
+      const compact = mat.expression.trim().replace(/\s+/g, '')
+      const chars = Array.from(compact)
+      if (chars.length === 0) continue
+      const drawTarget =
+        chars.length <= 4
+          ? compact
+          : Array.from(tokenizeExpressionForWordBank(mat.expression)[0] || compact)
+              .slice(0, 4)
+              .join('')
+      if (!drawTarget) continue
+      steps.push({
+        kind: 'writing_canvas',
+        material: mat,
+        drawTarget,
+        customLabel: customLabels.get('writing_canvas'),
+      })
+    }
+  }
+
   return steps
 }
 
@@ -341,6 +374,7 @@ export default function TopicPracticeView({
   const [selectedOption, setSelectedOption] = useState<string | null>(null)
   const [pickedBankIndexes, setPickedBankIndexes] = useState<number[]>([])
   const [typedAnswer, setTypedAnswer] = useState('')
+  const [canvasStrokes, setCanvasStrokes] = useState<StrokeData[]>([])
   const [kanaImeEnabled, setKanaImeEnabled] = useState(true)
   const isJapanese = !languageCode || languageCode.toLowerCase().startsWith('ja')
 
@@ -363,6 +397,7 @@ export default function TopicPracticeView({
     setSelectedOption(null)
     setPickedBankIndexes([])
     setTypedAnswer('')
+    setCanvasStrokes([])
     setPairLeftId(null)
     setPairRightId(null)
     setMatchedPairIds(new Set())
@@ -490,6 +525,12 @@ export default function TopicPracticeView({
       detail = currentStep.material.reading
         ? `Jawaban: ${currentStep.material.expression} (${currentStep.material.reading}) • ${currentStep.material.meaning}`
         : `Jawaban: ${currentStep.material.expression} • ${currentStep.material.meaning}`
+    } else if (currentStep.kind === 'writing_canvas') {
+      if (canvasStrokes.length === 0) return
+      const target = currentStep.drawTarget || currentStep.material.expression.trim()
+      const evalRes = evaluateHandwriting(target, canvasStrokes, 360)
+      isCorrect = evalRes.isCorrect
+      detail = evalRes.reason
     } else if (currentStep.kind === 'match_pairs') {
       isCorrect = matchedPairIds.size >= (currentStep.pairMaterials?.length || 0)
       detail = pairMistakes === 0 ? 'Semua pasangan cocok tanpa salah!' : 'Semua pasangan berhasil dicocokkan!'
@@ -584,6 +625,8 @@ export default function TopicPracticeView({
         return pickedBankIndexes.length > 0
       case 'type_answer':
         return typedAnswer.trim().length > 0
+      case 'writing_canvas':
+        return canvasStrokes.length > 0
       case 'match_pairs':
         return false // Auto-checks when all matched
       default:
@@ -771,7 +814,9 @@ export default function TopicPracticeView({
                           ? 'Lengkapi Kalimat'
                           : currentStep.kind === 'type_answer'
                             ? 'Ketik Jawaban'
-                            : 'Cocokkan Pasangan')}
+                            : currentStep.kind === 'writing_canvas'
+                              ? 'Kanvas Menulis'
+                              : 'Cocokkan Pasangan')}
             </span>
 
             {currentStep.isRetry && (
@@ -1089,7 +1134,25 @@ export default function TopicPracticeView({
             </div>
           )}
 
-          {/* 7. Match Pairs */}
+          {/* 7. Writing Canvas */}
+          {currentStep.kind === 'writing_canvas' && (
+            <TopicWritingBoard
+              targetText={currentStep.drawTarget || currentStep.material.expression.trim()}
+              reading={currentStep.material.reading}
+              meaning={currentStep.material.meaning}
+              strokes={canvasStrokes}
+              disabled={checked}
+              onStrokesChange={setCanvasStrokes}
+              onSpeak={() =>
+                speakJapanese(
+                  currentStep.drawTarget || currentStep.material.expression,
+                  0.9,
+                )
+              }
+            />
+          )}
+
+          {/* 8. Match Pairs */}
           {currentStep.kind === 'match_pairs' && (
             <MatchPairsBoard
               leftItems={currentStep.pairMaterials || []}
