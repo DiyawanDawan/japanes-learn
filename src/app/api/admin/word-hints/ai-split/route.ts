@@ -146,8 +146,14 @@ export async function POST(request: Request) {
       'ので',
       'だから',
     ])
-    const isGenericParticleNote = (note: string | null | undefined) =>
-      !note || /^(?:partikel|penanda|penyambung|penghubung|akhir kalimat)\b/i.test(note.trim())
+    const isGenericParticleNote = (note: string | null | undefined) => {
+      const value = note?.trim()
+      if (!value) return true
+      if (/^(?:penyambung|penghubung|akhir kalimat)\b/i.test(value)) {
+        return !/:\s*\S/.test(value)
+      }
+      return /^(?:partikel|penanda)\b/i.test(value) && !/:\s*\S/.test(value)
+    }
     const shorten = (value: string, maxLength = 24) =>
       value.length > maxLength ? `${value.slice(0, maxLength - 1).trimEnd()}…` : value
     const asksAboutPredicate = result.hints.some(
@@ -157,9 +163,16 @@ export async function POST(request: Request) {
     )
     const hints = result.hints.map((hint, index) => {
       const token = hint.token.trim()
-      const needsParticleNote = hint.note
-        ? isGenericParticleNote(hint.note)
-        : grammarTokens.has(token)
+      const needsTopicQuestionContext =
+        token === 'は' &&
+        asksAboutPredicate &&
+        !/ditanya soal/i.test(hint.note ?? '')
+      const needsQuestionContext =
+        token === 'か' && asksAboutPredicate && !/[?？]/u.test(hint.note ?? '')
+      const needsParticleNote =
+        needsTopicQuestionContext ||
+        needsQuestionContext ||
+        (hint.note ? isGenericParticleNote(hint.note) : grammarTokens.has(token))
       if (
         language.code.toLowerCase() !== 'ja' ||
         !needsParticleNote
@@ -178,16 +191,16 @@ export async function POST(request: Request) {
       let note: string | undefined
 
       if (grammarTokens.has(token) && isContrastConnector) {
-        note = 'Penyambung kontras (tetapi/namun)'
+        note = 'Penyambung kontras: tetapi/namun'
       } else if (grammarTokens.has(token) && (token === 'そして' || token === 'それから')) {
-        note = 'Penyambung urutan/lanjutan'
+        note = 'Penyambung urutan: kelanjutan'
       } else if (grammarTokens.has(token) && token === 'それで') {
-        note = 'Penyambung akibat'
+        note = 'Penyambung akibat: hasil sebelumnya'
       } else if (
         grammarTokens.has(token) &&
         (token === 'ので' || token === 'だから' || (token === 'から' && /karena/.test(meaning)))
       ) {
-        note = 'Penyambung alasan (karena)'
+        note = 'Penyambung alasan: karena'
       } else if (token === 'は' && previous) {
         note =
           asksAboutPredicate && next
@@ -196,41 +209,74 @@ export async function POST(request: Request) {
       } else if (token === 'を' && previous) {
         note = `Partikel objek: ${shorten(previous)} (dibaca o)`
       } else if (token === 'が' && previous) {
-        note = `Subjek: ${shorten(previous)}`
+        note = `Partikel subjek: ${shorten(previous)}`
       } else if (token === 'に' && previous) {
-        note = /waktu|jam|tanggal/.test(meaning)
-          ? `Waktu: ${shorten(previous)}`
+        note = /waktu|jam|tanggal/.test(meaning) || /^(?:pukul|jam|hari|tanggal|bulan|tahun)\b/i.test(previous)
+          ? `Partikel waktu: ${shorten(previous)}`
           : /ke|tujuan|arah/.test(meaning)
-            ? `Tujuan: ${shorten(previous)}`
-            : `Tempat/penerima: ${shorten(previous)}`
+            ? `Partikel tujuan: ke ${shorten(previous)}`
+            : `Partikel tempat/penerima: ${shorten(previous)}`
       } else if (token === 'で' && previous) {
-        note = /alat|dengan/.test(meaning)
-          ? `Alat/cara: ${shorten(previous)}`
-          : `Tempat aksi: ${shorten(previous)}`
+        const placeReference = /sekolah|rumah|kelas|kantor|taman|stasiun|pasar|restoran|perpustakaan|kamar|hotel/i.test(previous)
+        const toolReference = /sumpit|sendok|garpu|pisau|pensil|pulpen|komputer|mobil|sepeda|kereta/i.test(previous)
+        note = toolReference || (/alat/.test(meaning) && !/tempat/.test(meaning))
+          ? `Partikel alat: dengan ${shorten(previous)}`
+          : placeReference || (/tempat/.test(meaning) && !/alat/.test(meaning))
+            ? `Partikel tempat: di ${shorten(previous)}`
+            : `Partikel tempat/alat: ${shorten(previous)}`
       } else if (token === 'へ' && previous) {
-        note = `Tujuan: ${shorten(previous)} (dibaca e)`
+        note = `Partikel arah: ke ${shorten(previous)} (dibaca e)`
       } else if (token === 'の' && previous && next) {
-        note = `Hubungan: ${shorten(previous)} dan ${shorten(next)}`
+        note = `Partikel kepemilikan: ${shorten(next)} milik ${shorten(previous)}`
       } else if (token === 'も' && previous) {
-        note = `Juga: ${shorten(previous)}`
+        note = `Partikel tambahan: ${shorten(previous)} juga`
       } else if (token === 'と' && previous) {
-        note = /bersama/.test(meaning)
-          ? `Bersama: ${shorten(previous)}`
-          : `Penghubung: ${shorten(previous)}${next ? ` dan ${shorten(next)}` : ''}`
+        note = /bersama/.test(meaning) && !/dan/.test(meaning)
+          ? `Partikel kebersamaan: bersama ${shorten(previous)}`
+          : `Partikel penghubung: ${shorten(previous)}${next ? ` dan ${shorten(next)}` : ''}`
       } else if (token === 'や' && previous) {
-        note = `Daftar: ${shorten(previous)} dan lainnya`
+        note = next
+          ? `Partikel daftar: ${shorten(previous)} dan ${shorten(next)}`
+          : `Partikel daftar: ${shorten(previous)} dan lainnya`
       } else if (token === 'から' && previous) {
-        note = `Asal: ${shorten(previous)}`
+        note = `Partikel asal: dari ${shorten(previous)}`
       } else if (token === 'まで' && previous) {
-        note = `Batas: ${shorten(previous)}`
+        note = `Partikel batas: sampai ${shorten(previous)}`
       } else if (token === 'か') {
         note = /atau/.test(meaning) && previous && next
-          ? `Pilihan: ${shorten(previous)} atau ${shorten(next)}`
-          : 'Penanda pertanyaan akhir kalimat'
+          ? `Partikel pilihan: ${shorten(previous)} atau ${shorten(next)}`
+          : (() => {
+              let topic: string | undefined
+              let predicate: string | undefined
+              for (let cursor = index - 1; cursor >= 0; cursor -= 1) {
+                const candidate = result.hints[cursor]
+                const candidateToken = candidate.token.trim()
+                if (candidateToken === 'は' && cursor > 0) {
+                  topic = result.hints[cursor - 1].meaning.trim()
+                  break
+                }
+              }
+              for (let cursor = index - 1; cursor >= 0; cursor -= 1) {
+                const candidate = result.hints[cursor]
+                const candidateToken = candidate.token.trim()
+                if (
+                  grammarTokens.has(candidateToken) ||
+                  ['です', 'でした', 'ます', 'ました'].includes(candidateToken)
+                ) {
+                  continue
+                }
+                predicate = candidate.meaning.trim()
+                break
+              }
+              const question = [topic, predicate].filter(Boolean).join(' ')
+              return question
+                ? `Partikel tanya: apakah ${shorten(question, 40)}?`
+                : 'Partikel tanya: pertanyaan akhir kalimat'
+            })()
       } else if (token === 'ね') {
-        note = 'Akhir kalimat: minta persetujuan'
+        note = 'Partikel akhir: meminta persetujuan'
       } else if (token === 'よ') {
-        note = 'Akhir kalimat: memberi penegasan'
+        note = 'Partikel akhir: memberi penegasan'
       }
 
       const finalNote = note || `Fungsi: ${shorten(hint.meaning.trim())}`
