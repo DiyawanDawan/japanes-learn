@@ -119,9 +119,124 @@ export async function POST(request: Request) {
       referer: request.headers.get('origin') || undefined,
     })
 
+    const grammarTokens = new Set([
+      'は',
+      'を',
+      'が',
+      'に',
+      'で',
+      'へ',
+      'と',
+      'も',
+      'の',
+      'から',
+      'まで',
+      'や',
+      'ね',
+      'よ',
+      'か',
+      'けど',
+      'けれど',
+      'けれども',
+      'しかし',
+      'でも',
+      'そして',
+      'それから',
+      'それで',
+      'ので',
+      'だから',
+    ])
+    const isGenericParticleNote = (note: string | null | undefined) =>
+      !note || /^(?:partikel|penanda|penyambung|penghubung|akhir kalimat)\b/i.test(note.trim())
+    const shorten = (value: string) =>
+      value.length > 24 ? `${value.slice(0, 23).trimEnd()}…` : value
+    const hints = result.hints.map((hint, index) => {
+      const token = hint.token.trim()
+      const needsParticleNote = hint.note
+        ? isGenericParticleNote(hint.note)
+        : grammarTokens.has(token)
+      if (
+        language.code.toLowerCase() !== 'ja' ||
+        !needsParticleNote
+      ) {
+        return hint
+      }
+
+      const previousHint = result.hints[index - 1]
+      const nextHint = result.hints[index + 1]
+      const previous = previousHint?.meaning.trim().replace(/[。.!?]+$/u, '')
+      const next = nextHint?.meaning.trim().replace(/[。.!?]+$/u, '')
+      const meaning = hint.meaning.toLowerCase()
+      const isContrastConnector =
+        ['けど', 'けれど', 'けれども', 'しかし', 'でも'].includes(token) ||
+        (token === 'が' && /たが|tetapi|namun|walau/.test(meaning))
+      let note: string | undefined
+
+      if (grammarTokens.has(token) && isContrastConnector) {
+        note = 'Penyambung kontras (tetapi/namun)'
+      } else if (grammarTokens.has(token) && (token === 'そして' || token === 'それから')) {
+        note = 'Penyambung urutan/lanjutan'
+      } else if (grammarTokens.has(token) && token === 'それで') {
+        note = 'Penyambung akibat'
+      } else if (
+        grammarTokens.has(token) &&
+        (token === 'ので' || token === 'だから' || (token === 'から' && /karena/.test(meaning)))
+      ) {
+        note = 'Penyambung alasan (karena)'
+      } else if (token === 'は' && previous) {
+        note = `Partikel topik: ${shorten(previous)} (dibaca wa)`
+      } else if (token === 'を' && previous) {
+        note = `Partikel objek: ${shorten(previous)} (dibaca o)`
+      } else if (token === 'が' && previous) {
+        note = `Subjek: ${shorten(previous)}`
+      } else if (token === 'に' && previous) {
+        note = /waktu|jam|tanggal/.test(meaning)
+          ? `Waktu: ${shorten(previous)}`
+          : /ke|tujuan|arah/.test(meaning)
+            ? `Tujuan: ${shorten(previous)}`
+            : `Tempat/penerima: ${shorten(previous)}`
+      } else if (token === 'で' && previous) {
+        note = /alat|dengan/.test(meaning)
+          ? `Alat/cara: ${shorten(previous)}`
+          : `Tempat aksi: ${shorten(previous)}`
+      } else if (token === 'へ' && previous) {
+        note = `Tujuan: ${shorten(previous)} (dibaca e)`
+      } else if (token === 'の' && previous && next) {
+        note = `Hubungan: ${shorten(previous)} dan ${shorten(next)}`
+      } else if (token === 'も' && previous) {
+        note = `Juga: ${shorten(previous)}`
+      } else if (token === 'と' && previous) {
+        note = /bersama/.test(meaning)
+          ? `Bersama: ${shorten(previous)}`
+          : `Penghubung: ${shorten(previous)}${next ? ` dan ${shorten(next)}` : ''}`
+      } else if (token === 'や' && previous) {
+        note = `Daftar: ${shorten(previous)} dan lainnya`
+      } else if (token === 'から' && previous) {
+        note = `Asal: ${shorten(previous)}`
+      } else if (token === 'まで' && previous) {
+        note = `Batas: ${shorten(previous)}`
+      } else if (token === 'か') {
+        note = /atau/.test(meaning) && previous && next
+          ? `Pilihan: ${shorten(previous)} atau ${shorten(next)}`
+          : 'Penanda pertanyaan akhir kalimat'
+      } else if (token === 'ね') {
+        note = 'Akhir kalimat: minta persetujuan'
+      } else if (token === 'よ') {
+        note = 'Akhir kalimat: memberi penegasan'
+      }
+
+      const finalNote = note || `Fungsi: ${shorten(hint.meaning.trim())}`
+      return finalNote
+        ? {
+            ...hint,
+            note: finalNote.length > 50 ? `${finalNote.slice(0, 49).trimEnd()}…` : finalNote,
+          }
+        : hint
+    })
+
     return NextResponse.json({
       ok: true,
-      data: result.hints,
+      data: hints,
       spacedSentence: result.spacedSentence,
       kanjiSentence: result.kanjiSentence,
       furigana: result.furigana,

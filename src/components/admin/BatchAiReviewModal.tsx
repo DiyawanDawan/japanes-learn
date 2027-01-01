@@ -94,14 +94,19 @@ export default function BatchAiReviewModal(props: BatchAiReviewModalProps) {
   const [progressText, setProgressText] = useState('')
   const [notice, setNotice] = useState<{ msg: string; tone: 'info' | 'busy' | 'error' } | null>(null)
   const cancelRef = useRef(false)
+  const savingRef = useRef(false)
 
   useEffect(() => {
     if (!open) return
     cancelRef.current = false
     setRunning(false)
-    setSaving(false)
+    setSaving(savingRef.current)
     setProgressText('')
-    setNotice(null)
+    setNotice(
+      savingRef.current
+        ? { msg: 'Penyimpanan masih berjalan di latar belakang.', tone: 'busy' }
+        : null,
+    )
 
     if (mode === 'sentences') {
       setSentenceItems(
@@ -428,50 +433,82 @@ export default function BatchAiReviewModal(props: BatchAiReviewModalProps) {
   }
 
   const handleSaveSelected = async () => {
-    if (saving || running) return
+    if (savingRef.current || saving || running) return
+
+    const saveRequests =
+      mode === 'sentences'
+        ? sentenceItems
+            .filter((it) => it.selected && it.status === 'done')
+            .map((it) => async () => {
+              const payload: Record<string, unknown> = {
+                id: it.row.id,
+                wordHints: it.hints,
+              }
+              if (it.applySpacing && it.spacedSentence) {
+                payload.sentence = it.spacedSentence
+              }
+              if (isJapanese) {
+                payload.kanjiSentence = it.kanjiSentence?.trim() || null
+                payload.furigana = it.furigana?.trim() || null
+              }
+              return fetch('/api/admin/sentences', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+              })
+            })
+        : wordItems
+            .filter((it) => it.selected && it.status === 'done')
+            .map((it) => async () =>
+              fetch('/api/admin/hiragana-words', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  id: it.row.id,
+                  kanji: it.kanji.trim() || null,
+                  furigana: it.furigana.trim() || null,
+                }),
+              }),
+            )
+
+    if (saveRequests.length === 0) return
+
+    savingRef.current = true
     setSaving(true)
+    setNotice({
+      msg: `Menyimpan ${saveRequests.length} data di latar belakang...`,
+      tone: 'busy',
+    })
+    onNotify(`Penyimpanan ${saveRequests.length} data berjalan di latar belakang.`)
+    onClose()
+
     let savedCount = 0
     let failCount = 0
+    let nextIndex = 0
 
     try {
-      if (mode === 'sentences') {
-        const chosen = sentenceItems.filter((it) => it.selected && it.status === 'done')
-        for (const it of chosen) {
-          const payload: Record<string, unknown> = {
-            id: it.row.id,
-            wordHints: it.hints,
+      const saveWorker = async () => {
+        while (true) {
+          const index = nextIndex
+          nextIndex += 1
+          if (index >= saveRequests.length) return
+
+          try {
+            const res = await saveRequests[index]()
+            if (res.ok) savedCount += 1
+            else failCount += 1
+          } catch {
+            failCount += 1
           }
-          if (it.applySpacing && it.spacedSentence) {
-            payload.sentence = it.spacedSentence
-          }
-          if (isJapanese) {
-            payload.kanjiSentence = it.kanjiSentence?.trim() || null
-            payload.furigana = it.furigana?.trim() || null
-          }
-          const res = await fetch('/api/admin/sentences', {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-          })
-          if (res.ok) savedCount += 1
-          else failCount += 1
-        }
-      } else {
-        const chosen = wordItems.filter((it) => it.selected && it.status === 'done')
-        for (const it of chosen) {
-          const res = await fetch('/api/admin/hiragana-words', {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              id: it.row.id,
-              kanji: it.kanji.trim() || null,
-              furigana: it.furigana.trim() || null,
-            }),
-          })
-          if (res.ok) savedCount += 1
-          else failCount += 1
         }
       }
+
+      await Promise.all(
+        Array.from(
+          { length: Math.min(5, saveRequests.length) },
+          () => saveWorker(),
+        ),
+      )
 
       if (savedCount > 0) {
         onNotify(
@@ -481,11 +518,11 @@ export default function BatchAiReviewModal(props: BatchAiReviewModalProps) {
           failCount > 0,
         )
         onSaved(savedCount)
-        onClose()
       } else {
         onNotify('Tidak ada data yang berhasil disimpan.', true)
       }
     } finally {
+      savingRef.current = false
       setSaving(false)
     }
   }
@@ -803,10 +840,19 @@ export default function BatchAiReviewModal(props: BatchAiReviewModalProps) {
                             </div>
                           )}
 
-                          <div className="space-y-1.5">
+                          <div className="space-y-2">
+                            <div className="hidden sm:grid grid-cols-12 gap-1.5 px-2 text-[9px] font-bold uppercase tracking-wide text-[#9a737c]">
+                              <span className="col-span-3">Kata</span>
+                              <span className="col-span-2">Bacaan</span>
+                              <span className="col-span-3">Arti</span>
+                              <span className="col-span-4">Catatan</span>
+                            </div>
                             {it.hints.map((h, hIdx) => (
-                              <div key={hIdx} className="space-y-1">
-                                <div className="grid grid-cols-12 gap-1.5">
+                              <div
+                                key={hIdx}
+                                className="space-y-1.5 rounded-xl border border-[#f0dce0] bg-white/70 p-2"
+                              >
+                                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-12">
                                   <input
                                     value={h.token}
                                     onChange={(e) =>
@@ -824,7 +870,7 @@ export default function BatchAiReviewModal(props: BatchAiReviewModalProps) {
                                       )
                                     }
                                     placeholder="Kata"
-                                    className={`${fieldCls} col-span-3 ${isJapanese ? 'font-jp-sans' : ''}`}
+                                    className={`${fieldCls} col-span-1 sm:col-span-3 ${isJapanese ? 'font-jp-sans' : ''}`}
                                   />
                                   <input
                                     value={h.romaji ?? ''}
@@ -843,7 +889,7 @@ export default function BatchAiReviewModal(props: BatchAiReviewModalProps) {
                                       )
                                     }
                                     placeholder="Bacaan"
-                                    className={`${fieldCls} col-span-2`}
+                                    className={`${fieldCls} col-span-1 sm:col-span-2`}
                                   />
                                   <input
                                     value={h.meaning}
@@ -862,7 +908,7 @@ export default function BatchAiReviewModal(props: BatchAiReviewModalProps) {
                                       )
                                     }
                                     placeholder="Arti"
-                                    className={`${fieldCls} col-span-3`}
+                                    className={`${fieldCls} col-span-1 sm:col-span-3`}
                                   />
                                   <input
                                     value={h.note ?? ''}
@@ -881,11 +927,11 @@ export default function BatchAiReviewModal(props: BatchAiReviewModalProps) {
                                       )
                                     }
                                     placeholder="Catatan"
-                                    className={`${fieldCls} col-span-4`}
+                                    className={`${fieldCls} col-span-2 sm:col-span-4`}
                                   />
                                 </div>
                                 {isJapanese && (
-                                  <div className="grid grid-cols-12 gap-1.5 pl-2">
+                                  <div className="grid grid-cols-1 gap-1.5 border-t border-[#f0dce0] pt-1.5 sm:grid-cols-2">
                                     <input
                                       value={h.kanji ?? ''}
                                       onChange={(e) =>
@@ -905,7 +951,7 @@ export default function BatchAiReviewModal(props: BatchAiReviewModalProps) {
                                         )
                                       }
                                       placeholder="Kanji kata (opsional)"
-                                      className={`${fieldCls} col-span-6 font-jp-serif text-[11px]`}
+                                      className={`${fieldCls} font-jp-serif text-[11px]`}
                                     />
                                     <input
                                       value={h.furigana ?? ''}
@@ -926,7 +972,7 @@ export default function BatchAiReviewModal(props: BatchAiReviewModalProps) {
                                         )
                                       }
                                       placeholder="Furigana kata (opsional)"
-                                      className={`${fieldCls} col-span-6 font-jp-serif text-[11px]`}
+                                      className={`${fieldCls} font-jp-serif text-[11px]`}
                                     />
                                   </div>
                                 )}
