@@ -1,6 +1,6 @@
 'use client'
 
-import { CheckCircle2, Eye, EyeOff, KeyRound, Lock } from 'lucide-react'
+import { CheckCircle2, Eye, EyeOff, KeyRound } from 'lucide-react'
 import { useState } from 'react'
 
 export default function ChangePasswordCard({
@@ -8,10 +8,8 @@ export default function ChangePasswordCard({
 }: {
   onNotify?: (msg: string, isError?: boolean) => void
 }) {
-  const [currentPassword, setCurrentPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
-  const [showCurrent, setShowCurrent] = useState(false)
   const [showNew, setShowNew] = useState(false)
   const [showConfirm, setShowConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -19,17 +17,11 @@ export default function ChangePasswordCard({
 
   const minLenOk = newPassword.length === 0 || newPassword.length >= 6
   const matchOk = confirmPassword.length === 0 || newPassword === confirmPassword
-  const sameAsOld =
-    currentPassword.length > 0 &&
-    newPassword.length > 0 &&
-    currentPassword === newPassword
   const canSubmit =
     !busy &&
-    currentPassword.length > 0 &&
     newPassword.length >= 6 &&
     newPassword.length <= 100 &&
-    newPassword === confirmPassword &&
-    !sameAsOld
+    newPassword === confirmPassword
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -42,7 +34,6 @@ export default function ChangePasswordCard({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          currentPassword,
           newPassword,
           confirmPassword,
         }),
@@ -52,10 +43,8 @@ export default function ChangePasswordCard({
         const msg = json.message || 'Password berhasil diperbarui!'
         setFeedback({ msg, isError: false })
         onNotify?.(msg, false)
-        setCurrentPassword('')
         setNewPassword('')
         setConfirmPassword('')
-        setShowCurrent(false)
         setShowNew(false)
         setShowConfirm(false)
       } else {
@@ -84,7 +73,7 @@ export default function ChangePasswordCard({
         <div>
           <h2 className="text-base font-extrabold text-[#251818]">Ubah Password</h2>
           <p className="text-xs text-[#584141] mt-0.5">
-            Gunakan minimal 6 karakter dan pastikan berbeda dari password saat ini.
+            Masukkan password baru (minimal 6 karakter) tanpa perlu password lama.
           </p>
         </div>
       </div>
@@ -101,36 +90,6 @@ export default function ChangePasswordCard({
           <span>{feedback.msg}</span>
         </div>
       )}
-
-      <div className="space-y-1">
-        <label
-          htmlFor="current-password"
-          className="text-xs font-bold text-[#584141] flex items-center gap-1.5"
-        >
-          <Lock className="w-3.5 h-3.5 text-[#7d061d]" />
-          Password Saat Ini
-        </label>
-        <div className="relative">
-          <input
-            id="current-password"
-            type={showCurrent ? 'text' : 'password'}
-            required
-            autoComplete="current-password"
-            value={currentPassword}
-            onChange={(e) => setCurrentPassword(e.target.value)}
-            placeholder="Masukkan password saat ini"
-            className="w-full rounded-xl border border-[#dfbfbe] bg-[#fff8f7] px-3.5 py-2.5 pr-10 text-sm text-[#251818] outline-none focus:border-[#7d061d] focus:bg-white"
-          />
-          <button
-            type="button"
-            onClick={() => setShowCurrent((v) => !v)}
-            aria-label={showCurrent ? 'Sembunyikan password saat ini' : 'Lihat password saat ini'}
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#6f4e56] hover:text-[#7d061d] cursor-pointer"
-          >
-            {showCurrent ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-          </button>
-        </div>
-      </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
@@ -149,7 +108,7 @@ export default function ChangePasswordCard({
               onChange={(e) => setNewPassword(e.target.value)}
               placeholder="Minimal 6 karakter"
               className={`w-full rounded-xl border bg-[#fff8f7] px-3.5 py-2.5 pr-10 text-sm text-[#251818] outline-none focus:bg-white ${
-                !minLenOk || sameAsOld
+                !minLenOk
                   ? 'border-red-300 focus:border-red-500'
                   : 'border-[#dfbfbe] focus:border-[#7d061d]'
               }`}
@@ -166,11 +125,6 @@ export default function ChangePasswordCard({
           {!minLenOk && (
             <p className="text-[11px] font-semibold text-red-700">
               Password baru minimal 6 karakter.
-            </p>
-          )}
-          {sameAsOld && (
-            <p className="text-[11px] font-semibold text-red-700">
-              Password baru harus berbeda dari password saat ini.
             </p>
           )}
         </div>

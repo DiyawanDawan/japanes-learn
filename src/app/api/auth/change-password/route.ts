@@ -3,7 +3,6 @@ import {
   getSessionUser,
   hasValidDatabaseUrl,
   hashPassword,
-  verifyPassword,
   verifySameOrigin,
 } from '@/lib/auth'
 import prisma from '@/lib/prisma'
@@ -33,17 +32,9 @@ export async function POST(request: Request) {
 
   try {
     const body = (await request.json()) as Record<string, unknown>
-    const currentPassword = String(body.currentPassword ?? '')
     const newPassword = String(body.newPassword ?? '')
     const confirmPassword =
       body.confirmPassword === undefined ? newPassword : String(body.confirmPassword ?? '')
-
-    if (!currentPassword) {
-      return NextResponse.json(
-        { ok: false, message: 'Password saat ini wajib diisi.' },
-        { status: 400 },
-      )
-    }
 
     if (newPassword.length < 6 || newPassword.length > 100) {
       return NextResponse.json(
@@ -59,30 +50,15 @@ export async function POST(request: Request) {
       )
     }
 
-    if (newPassword === currentPassword) {
-      return NextResponse.json(
-        { ok: false, message: 'Password baru harus berbeda dari password saat ini.' },
-        { status: 400 },
-      )
-    }
-
     const dbUser = await prisma.user.findUnique({
       where: { id: session.userId },
-      select: { id: true, isVerified: true, passwordHash: true },
+      select: { id: true, isVerified: true },
     })
 
     if (!dbUser || !dbUser.isVerified) {
       return NextResponse.json(
         { ok: false, message: 'Akun tidak ditemukan atau belum aktif.' },
         { status: 403 },
-      )
-    }
-
-    const validCurrent = verifyPassword(currentPassword, dbUser.passwordHash)
-    if (!validCurrent) {
-      return NextResponse.json(
-        { ok: false, message: 'Password saat ini salah.' },
-        { status: 400 },
       )
     }
 

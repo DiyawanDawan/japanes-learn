@@ -598,7 +598,7 @@ export default function AdminTopicMaterialsPanel({
                           ? 'bg-[#005e5a]/10 text-[#005e5a] hover:bg-[#005e5a]/20'
                           : 'bg-amber-50 text-amber-800 border border-amber-200/80 hover:bg-amber-100'
                       const label =
-                        hintCount > 0 ? `Hint: ${hintCount} token` : 'Belum ada hint'
+                        hintCount > 0 ? `Arti: ${hintCount} kata` : 'Belum ada arti'
                       if (!canEdit) {
                         return (
                           <span
@@ -906,6 +906,18 @@ export default function AdminTopicMaterialsPanel({
           <WordHintsEditor
             value={form.wordHints}
             onChange={(next) => setForm({ ...form, wordHints: next })}
+            onAiKanjiSuggested={({ spacedSentence, kanjiSentence, furigana }) => {
+              setForm((prev) => ({
+                ...prev,
+                expression: spacedSentence || prev.expression,
+                kanjiForm: prev.kanjiForm.trim()
+                  ? prev.kanjiForm
+                  : kanjiSentence || prev.kanjiForm,
+                furigana: prev.furigana.trim()
+                  ? prev.furigana
+                  : furigana || prev.furigana,
+              }))
+            }}
             sourceText={form.expression}
             kanjiSourceText={form.kanjiForm}
             meaningContext={form.meaning}

@@ -8,7 +8,9 @@ import {
   CheckCircle2,
   ChevronDown,
   IdCard,
+  Languages,
   Layers,
+  Loader2,
   Lock,
   Pencil,
   PenTool,
@@ -44,6 +46,7 @@ import { RequestAccessModal } from './AdminCollaboratorsTab'
 import { useAdminConfirm } from './AdminConfirmDialog'
 import AdminModal from './AdminModal'
 import AdminPagination from './AdminPagination'
+import BatchAiReviewModal from './BatchAiReviewModal'
 import MemberIdCardModal from './MemberIdCardModal'
 import type {
   GameLevelRow,
@@ -1448,6 +1451,31 @@ export function WordsTab({
   const [categoryFilter, setCategoryFilter] = useState('')
   const [levelFilter, setLevelFilter] = useState('')
   const [scriptFilter, setScriptFilter] = useState('')
+  const [kanjiFilter, setKanjiFilter] = useState('')
+  const [selectedWordIds, setSelectedWordIds] = useState<string[]>([])
+  const [batchKanjiOpen, setBatchKanjiOpen] = useState(false)
+  const [singleKanjiLoading, setSingleKanjiLoading] = useState(false)
+  const [singleKanjiMsg, setSingleKanjiMsg] = useState<{
+    msg: string
+    tone: 'info' | 'busy' | 'error'
+  } | null>(null)
+  const [singleKanjiModel, setSingleKanjiModel] = useState('auto')
+  const [aiModelChoices, setAiModelChoices] = useState<
+    Array<{ id: string; label: string }>
+  >([
+    { id: 'auto', label: 'Otomatis (Disarankan)' },
+    { id: 'google:gemini-3.5-flash-lite', label: 'Google • Gemini 3.5 Lite' },
+    { id: 'google:gemini-3.1-flash-lite', label: 'Google • Gemini 3.1 Lite (Cepat)' },
+    { id: 'google:gemini-flash-lite-latest', label: 'Google • Gemini Lite Terbaru' },
+    {
+      id: 'openrouter:nvidia/nemotron-3-ultra-550b-a55b:free',
+      label: 'Alternatif • Nemotron 3 Ultra',
+    },
+    {
+      id: 'openrouter:google/gemma-4-26b-a4b-it:free',
+      label: 'Alternatif • Gemma 4',
+    },
+  ])
   const [langLevels, setLangLevels] = useState<LanguageLevelOption[]>([])
   const [levelsLoaded, setLevelsLoaded] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -1482,6 +1510,7 @@ export function WordsTab({
     if (categoryFilter) params.set('category', categoryFilter)
     if (levelFilter) params.set('level', levelFilter)
     if (scriptFilter) params.set('script', scriptFilter)
+    if (selectedLang === 'ja' && kanjiFilter) params.set('kanji', kanjiFilter)
     const [res, lvRes] = await Promise.all([
       fetch(`/api/admin/hiragana-words?${params.toString()}`),
       fetch(`/api/admin/language-levels?lang=${encodeURIComponent(selectedLang)}`).then((r) => r.json()).catch(() => null),
@@ -1499,11 +1528,108 @@ export function WordsTab({
       setTotalPages(json.totalPages ?? 1)
     } else onNotify(json.message || 'Gagal memuat kosakata.', true)
     setLoading(false)
-  }, [page, limit, q, categoryFilter, levelFilter, scriptFilter, onNotify, selectedLang])
+  }, [page, limit, q, categoryFilter, levelFilter, scriptFilter, kanjiFilter, onNotify, selectedLang])
 
   useEffect(() => {
     load()
   }, [load])
+
+  useEffect(() => {
+    setSelectedWordIds([])
+  }, [page, limit, q, categoryFilter, levelFilter, scriptFilter, kanjiFilter, selectedLang])
+
+  useEffect(() => {
+    if (!modalOpen || selectedLang !== 'ja') return
+    let alive = true
+    fetch('/api/admin/word-hints/ai-split')
+      .then((r) => r.json())
+      .then((json) => {
+        if (!alive) return
+        if (json?.ok && Array.isArray(json.choices) && json.choices.length > 0) {
+          setAiModelChoices(json.choices)
+          setSingleKanjiModel((prev) =>
+            json.choices.some((c: { id: string }) => c.id === prev)
+              ? prev
+              : json.choices[0].id,
+          )
+        }
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [modalOpen, selectedLang])
+
+  const handleSingleWordKanjiAi = async () => {
+    if (singleKanjiLoading) return
+    const word = form.word.trim()
+    if (!word) {
+      setSingleKanjiMsg({
+        msg: 'Isi kata Jepang terlebih dahulu sebelum memakai bantuan otomatis.',
+        tone: 'error',
+      })
+      return
+    }
+    setSingleKanjiLoading(true)
+    setSingleKanjiMsg(null)
+    try {
+      const res = await fetch('/api/admin/words/ai-kanji', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          lang: selectedLang,
+          model: singleKanjiModel,
+          items: [
+            {
+              id: editingId || 'draft',
+              word,
+              romaji: form.romaji.trim() || null,
+              meaningId: form.meaningId.trim() || null,
+            },
+          ],
+        }),
+      })
+      const json = await res.json()
+      if (!res.ok || !json.ok || !Array.isArray(json.data) || json.data.length === 0) {
+        const isBusy = Boolean(json?.busy || res.status === 429)
+        setSingleKanjiMsg({
+          msg:
+            json?.message ||
+            (isBusy
+              ? 'Layanan bantuan otomatis sedang ramai. Silakan coba lagi sebentar lagi.'
+              : 'Belum berhasil mengisi Kanji & Furigana saat ini.'),
+          tone: isBusy ? 'busy' : 'error',
+        })
+        return
+      }
+      const hit = json.data[0] as { kanji: string | null; furigana: string | null }
+      const nextKanji = hit.kanji?.trim() || ''
+      const nextFuri = hit.furigana?.trim() || ''
+      if (nextKanji || nextFuri) {
+        setForm((prev) => ({
+          ...prev,
+          kanji: nextKanji,
+          furigana: nextFuri,
+        }))
+        setSingleKanjiMsg({
+          msg: 'Kanji & Furigana sudah dilengkapi. Silakan periksa sebelum menyimpan.',
+          tone: 'info',
+        })
+      } else {
+        setSingleKanjiMsg({
+          msg: 'Kata ini umumnya ditulis tanpa Kanji (tetap menggunakan Kana).',
+          tone: 'info',
+        })
+      }
+    } catch {
+      setSingleKanjiMsg({
+        msg: 'Tidak dapat terhubung ke layanan bantuan otomatis. Silakan coba lagi.',
+        tone: 'error',
+      })
+    } finally {
+      setSingleKanjiLoading(false)
+    }
+  }
 
   const categoryOptions = Array.from(
     new Set([...categories, 'Umum'].filter((c) => c && c.trim())),
@@ -1512,6 +1638,7 @@ export function WordsTab({
   const resetForm = () => {
     setEditingId(null)
     setCustomCategoryMode(false)
+    setSingleKanjiMsg(null)
     setModalOpen(false)
     setForm({
       word: '',
@@ -1532,6 +1659,7 @@ export function WordsTab({
   const openCreateModal = () => {
     setEditingId(null)
     setCustomCategoryMode(false)
+    setSingleKanjiMsg(null)
     setForm({
       word: '',
       kanji: '',
@@ -1594,6 +1722,11 @@ export function WordsTab({
   const wordsLangName =
     languages.find((l) => l.code === selectedLang)?.name || selectedLang.toUpperCase()
   const wordsHasCurriculum = !levelsLoaded || langLevels.length > 0
+  const canEditWords = Boolean(langPermissions?.canEditLanguage)
+  const showWordBatchCheckbox = selectedLang === 'ja' && canEditWords
+  const allWordsOnPageSelected =
+    rows.length > 0 && rows.every((r) => selectedWordIds.includes(r.id))
+  const wordsColSpan = (selectedLang === 'ja' ? 9 : 8) + (showWordBatchCheckbox ? 1 : 0)
 
   return (
     <div className="space-y-4">
@@ -1654,6 +1787,20 @@ export function WordsTab({
             ))}
           </select>
         )}
+        {selectedLang === 'ja' && (
+          <select
+            value={kanjiFilter}
+            onChange={(e) => {
+              setKanjiFilter(e.target.value)
+              setPage(1)
+            }}
+            className="rounded-xl border border-[#e7cdd2] bg-white px-3 py-2 text-sm text-[#2b171b]"
+          >
+            <option value="">Semua Kanji</option>
+            <option value="filled">Sudah ada Kanji</option>
+            <option value="empty">Belum ada Kanji</option>
+          </select>
+        )}
         <select
           value={levelFilter}
           onChange={(e) => {
@@ -1709,6 +1856,31 @@ export function WordsTab({
           </button>
         )}
       </div>
+
+      {showWordBatchCheckbox && selectedWordIds.length > 0 && (
+        <div className="rounded-2xl bg-[#005e5a]/8 border border-[#005e5a]/25 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-bold text-[#004441]">
+            {selectedWordIds.length} kosakata dipilih
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setBatchKanjiOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#005e5a] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#004a47] cursor-pointer"
+            >
+              <Languages className="w-3.5 h-3.5" />
+              Lengkapi Kanji &amp; Furigana ({selectedWordIds.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedWordIds([])}
+              className="rounded-full bg-white border border-[#e7cdd2] px-3 py-1.5 text-xs font-semibold text-[#6f4e56] hover:text-[#2b171b] cursor-pointer"
+            >
+              Batal Pilih
+            </button>
+          </div>
+        </div>
+      )}
 
       {langPermissions && !langPermissions.canEditLanguage && (
         <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
@@ -1785,6 +1957,54 @@ export function WordsTab({
                   placeholder="sakura"
                   className={inputCls}
                 />
+              </div>
+              <div className="sm:col-span-2 rounded-2xl bg-[#fff4f5] border border-[#f0dce0] p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[11px] font-bold text-[#2b171b]">
+                    Bantuan Isi Kanji &amp; Furigana Otomatis
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={singleKanjiModel}
+                      disabled={singleKanjiLoading}
+                      onChange={(e) => setSingleKanjiModel(e.target.value)}
+                      aria-label="Pilih sumber bantuan Kanji"
+                      className="rounded-full border border-[#e7cdd2] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#2b171b] outline-none"
+                    >
+                      {aiModelChoices.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      disabled={singleKanjiLoading || !form.word.trim()}
+                      onClick={() => void handleSingleWordKanjiAi()}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#005e5a] px-3.5 py-1 text-[11px] font-bold text-white hover:bg-[#004a47] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                    >
+                      {singleKanjiLoading ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Languages className="w-3 h-3" />
+                      )}
+                      {singleKanjiLoading ? 'Mengisi...' : 'Bantu Isi Kanji & Furigana'}
+                    </button>
+                  </div>
+                </div>
+                {singleKanjiMsg && (
+                  <p
+                    className={`rounded-xl px-3 py-1.5 text-[11px] font-semibold ${
+                      singleKanjiMsg.tone === 'error'
+                        ? 'bg-red-50 text-red-800 border border-red-200'
+                        : singleKanjiMsg.tone === 'busy'
+                          ? 'bg-amber-50 text-amber-900 border border-amber-200'
+                          : 'bg-[#005e5a]/10 text-[#004441] border border-[#005e5a]/20'
+                    }`}
+                  >
+                    {singleKanjiMsg.msg}
+                  </p>
+                )}
               </div>
               <div>
                 <label className="text-[11px] font-semibold text-[#6f4e56]">
@@ -1936,6 +2156,22 @@ export function WordsTab({
         <table className="w-full text-left text-xs">
           <thead className="bg-[#f9eaed] text-[#6f4e56] uppercase tracking-wider">
             <tr>
+              {showWordBatchCheckbox && (
+                <th className="pl-4 pr-1 py-3 w-8">
+                  <input
+                    type="checkbox"
+                    aria-label="Pilih semua kosakata di halaman ini"
+                    checked={allWordsOnPageSelected}
+                    onChange={(e) => {
+                      if (e.target.checked) {
+                        setSelectedWordIds(rows.map((r) => r.id))
+                      } else {
+                        setSelectedWordIds([])
+                      }
+                    }}
+                  />
+                </th>
+              )}
               <th className="px-4 py-3">#</th>
               <th className="px-4 py-3">Kata</th>
               {selectedLang === 'ja' && <th className="px-4 py-3">Kanji</th>}
@@ -1950,19 +2186,19 @@ export function WordsTab({
           <tbody className="divide-y divide-[#f5e6e9]">
             {loading ? (
               <tr>
-                <td colSpan={selectedLang === 'ja' ? 9 : 8} className="px-4 py-4">
+                <td colSpan={wordsColSpan} className="px-4 py-4">
                   <JapanLoading message="Memuat daftar kosakata..." />
                 </td>
               </tr>
             ) : rows.length === 0 ? (
               <tr>
-                <td colSpan={selectedLang === 'ja' ? 9 : 8} className="px-4 py-10 text-center space-y-2">
+                <td colSpan={wordsColSpan} className="px-4 py-10 text-center space-y-2">
                   <p className="text-xs font-semibold text-[#6f4e56]">
-                    {q.trim() || categoryFilter || levelFilter || scriptFilter
+                    {q.trim() || categoryFilter || levelFilter || scriptFilter || kanjiFilter
                       ? 'Tidak ada kosakata yang cocok dengan filter.'
                       : 'Belum ada data kosakata untuk bahasa ini.'}
                   </p>
-                  {(q.trim() || categoryFilter || levelFilter || scriptFilter) && (
+                  {(q.trim() || categoryFilter || levelFilter || scriptFilter || kanjiFilter) && (
                     <button
                       type="button"
                       onClick={() => {
@@ -1970,6 +2206,7 @@ export function WordsTab({
                         setCategoryFilter('')
                         setLevelFilter('')
                         setScriptFilter('')
+                        setKanjiFilter('')
                         setPage(1)
                       }}
                       className={btnSoft}
@@ -1982,6 +2219,22 @@ export function WordsTab({
             ) : (
               rows.map((r) => (
                 <tr key={r.id} className="hover:bg-[#fdf8f9]">
+                  {showWordBatchCheckbox && (
+                    <td className="pl-4 pr-1 py-2.5 w-8">
+                      <input
+                        type="checkbox"
+                        aria-label={`Pilih ${r.word}`}
+                        checked={selectedWordIds.includes(r.id)}
+                        onChange={(e) => {
+                          setSelectedWordIds((prev) =>
+                            e.target.checked
+                              ? Array.from(new Set([...prev, r.id]))
+                              : prev.filter((id) => id !== r.id),
+                          )
+                        }}
+                      />
+                    </td>
+                  )}
                   <td className="px-4 py-2.5 tabular-nums text-[#6f4e56]">{r.order}</td>
                   <td className="px-4 py-2.5 font-jp-serif text-base font-bold text-[#9e2431]">
                     {r.word}
@@ -2028,6 +2281,7 @@ export function WordsTab({
                           onClick={() => {
                             setEditingId(r.id)
                             setCustomCategoryMode(false)
+                            setSingleKanjiMsg(null)
                             setForm({
                               word: r.word,
                               kanji: r.kanji || '',
@@ -2088,6 +2342,18 @@ export function WordsTab({
       />
         </>
       )}
+      <BatchAiReviewModal
+        open={batchKanjiOpen}
+        mode="words"
+        languageCode={selectedLang}
+        items={rows.filter((r) => selectedWordIds.includes(r.id))}
+        onClose={() => setBatchKanjiOpen(false)}
+        onSaved={() => {
+          setSelectedWordIds([])
+          load()
+        }}
+        onNotify={onNotify}
+      />
       <RequestAccessModal
         open={requestAccessOpen}
         onClose={() => setRequestAccessOpen(false)}
@@ -2759,6 +3025,8 @@ export function SentencesTab({
   const [levelFilter, setLevelFilter] = useState('')
   const [scriptFilter, setScriptFilter] = useState('')
   const [hintFilter, setHintFilter] = useState('')
+  const [selectedSentenceIds, setSelectedSentenceIds] = useState<string[]>([])
+  const [batchSentenceOpen, setBatchSentenceOpen] = useState(false)
   const [langLevels, setLangLevels] = useState<LanguageLevelOption[]>([])
   const [levelsLoaded, setLevelsLoaded] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -2812,6 +3080,10 @@ export function SentencesTab({
     load()
   }, [load])
 
+  useEffect(() => {
+    setSelectedSentenceIds([])
+  }, [page, limit, q, levelFilter, scriptFilter, hintFilter, selectedLang])
+
   const closeModal = () => {
     setModalOpen(false)
     setEditingId(null)
@@ -2852,6 +3124,10 @@ export function SentencesTab({
   const sentencesLangName =
     languages.find((l) => l.code === selectedLang)?.name || selectedLang.toUpperCase()
   const sentencesHasCurriculum = !levelsLoaded || langLevels.length > 0
+  const canEditSentences = Boolean(langPermissions?.canEditLanguage)
+  const allSentencesOnPageSelected =
+    rows.length > 0 && rows.every((r) => selectedSentenceIds.includes(r.id))
+  const sentencesColSpan = (selectedLang === 'ja' ? 8 : 6) + (canEditSentences ? 1 : 0)
 
   return (
     <div className="space-y-4">
@@ -2979,6 +3255,31 @@ export function SentencesTab({
           </button>
         )}
       </div>
+
+      {canEditSentences && selectedSentenceIds.length > 0 && (
+        <div className="rounded-2xl bg-[#005e5a]/8 border border-[#005e5a]/25 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-bold text-[#004441]">
+            {selectedSentenceIds.length} kalimat dipilih
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setBatchSentenceOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#005e5a] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#004a47] cursor-pointer"
+            >
+              <Languages className="w-3.5 h-3.5" />
+              Isi Arti Per Kata Otomatis ({selectedSentenceIds.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedSentenceIds([])}
+              className="rounded-full bg-white border border-[#e7cdd2] px-3 py-1.5 text-xs font-semibold text-[#6f4e56] hover:text-[#2b171b] cursor-pointer"
+            >
+              Batal Pilih
+            </button>
+          </div>
+        </div>
+      )}
 
       {langPermissions && !langPermissions.canEditLanguage && (
         <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
@@ -3139,6 +3440,18 @@ export function SentencesTab({
           <WordHintsEditor
             value={form.wordHints}
             onChange={(next) => setForm({ ...form, wordHints: next })}
+            onAiKanjiSuggested={({ spacedSentence, kanjiSentence, furigana }) => {
+              setForm((prev) => ({
+                ...prev,
+                sentence: spacedSentence || prev.sentence,
+                kanjiSentence: prev.kanjiSentence.trim()
+                  ? prev.kanjiSentence
+                  : kanjiSentence || prev.kanjiSentence,
+                furigana: prev.furigana.trim()
+                  ? prev.furigana
+                  : furigana || prev.furigana,
+              }))
+            }}
             sourceText={form.sentence}
             kanjiSourceText={form.kanjiSentence}
             meaningContext={form.meaningId}
@@ -3159,6 +3472,22 @@ export function SentencesTab({
         <table className="w-full text-left text-xs">
           <thead className="bg-[#f9eaed] text-[#6f4e56] uppercase tracking-wider">
             <tr>
+              {canEditSentences && (
+                <th className="pl-4 pr-1 py-3 w-8">
+                  <input
+                    type="checkbox"
+                    aria-label="Pilih semua kalimat di halaman ini"
+                    checked={allSentencesOnPageSelected}
+                    onChange={(e) => {
+                      if (e.target.checked) {
+                        setSelectedSentenceIds(rows.map((r) => r.id))
+                      } else {
+                        setSelectedSentenceIds([])
+                      }
+                    }}
+                  />
+                </th>
+              )}
               <th className="px-4 py-3">Lv</th>
               <th className="px-4 py-3">Kalimat</th>
               {selectedLang === 'ja' && <th className="px-4 py-3">Kanji</th>}
@@ -3172,13 +3501,13 @@ export function SentencesTab({
           <tbody className="divide-y divide-[#f5e6e9]">
             {loading ? (
               <tr>
-                <td colSpan={selectedLang === 'ja' ? 8 : 6} className="px-4 py-4">
+                <td colSpan={sentencesColSpan} className="px-4 py-4">
                   <JapanLoading message="Memuat kalimat baca..." />
                 </td>
               </tr>
             ) : rows.length === 0 ? (
               <tr>
-                <td colSpan={selectedLang === 'ja' ? 8 : 6} className="px-4 py-10 text-center space-y-2">
+                <td colSpan={sentencesColSpan} className="px-4 py-10 text-center space-y-2">
                   <p className="text-xs font-semibold text-[#6f4e56]">
                     {q.trim() || levelFilter || scriptFilter || hintFilter
                       ? 'Tidak ada kalimat yang cocok dengan filter.'
@@ -3204,6 +3533,22 @@ export function SentencesTab({
             ) : (
               rows.map((r) => (
                 <tr key={r.id} className="hover:bg-[#fdf8f9]">
+                  {canEditSentences && (
+                    <td className="pl-4 pr-1 py-2.5 w-8">
+                      <input
+                        type="checkbox"
+                        aria-label={`Pilih kalimat ${r.sentence}`}
+                        checked={selectedSentenceIds.includes(r.id)}
+                        onChange={(e) => {
+                          setSelectedSentenceIds((prev) =>
+                            e.target.checked
+                              ? Array.from(new Set([...prev, r.id]))
+                              : prev.filter((id) => id !== r.id),
+                          )
+                        }}
+                      />
+                    </td>
+                  )}
                   <td className="px-4 py-2.5 font-bold tabular-nums text-[#9e2431]">
                     {formatProficiencyLevel(r.level, selectedLang, langLevels)}
                   </td>
@@ -3256,7 +3601,7 @@ export function SentencesTab({
                           <span
                             className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums ${badgeCls}`}
                           >
-                            {hintCount > 0 ? `${hintCount} token` : 'Belum'}
+                            {hintCount > 0 ? `${hintCount} kata` : 'Belum'}
                           </span>
                         )
                       }
@@ -3266,12 +3611,12 @@ export function SentencesTab({
                           onClick={openRowEdit}
                           title={
                             hintCount > 0
-                              ? 'Klik untuk mengedit petunjuk arti per kata'
-                              : 'Klik untuk menambahkan petunjuk arti per kata'
+                              ? 'Klik untuk mengedit arti per kata'
+                              : 'Klik untuk menambahkan arti per kata'
                           }
                           className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums transition cursor-pointer ${badgeCls}`}
                         >
-                          {hintCount > 0 ? `${hintCount} token` : 'Belum'}
+                          {hintCount > 0 ? `${hintCount} kata` : 'Belum'}
                         </button>
                       )
                     })()}
@@ -3319,6 +3664,18 @@ export function SentencesTab({
       />
         </>
       )}
+      <BatchAiReviewModal
+        open={batchSentenceOpen}
+        mode="sentences"
+        languageCode={selectedLang}
+        items={rows.filter((r) => selectedSentenceIds.includes(r.id))}
+        onClose={() => setBatchSentenceOpen(false)}
+        onSaved={() => {
+          setSelectedSentenceIds([])
+          load()
+        }}
+        onNotify={onNotify}
+      />
       <RequestAccessModal
         open={requestAccessOpen}
         onClose={() => setRequestAccessOpen(false)}

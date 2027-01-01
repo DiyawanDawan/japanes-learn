@@ -36,6 +36,9 @@ export interface DbWordCandidate {
 
 export interface AiSplitResult {
   hints: WordHintEntry[]
+  spacedSentence: string | null
+  kanjiSentence: string | null
+  furigana: string | null
   modelUsed: string
   dbMatched: number
   aiGenerated: number
@@ -62,7 +65,7 @@ function resolveModelOrder(requestedModel?: string): string[] {
   return order
 }
 
-function extractJsonObject(raw: string): Record<string, unknown> | null {
+export function extractJsonObject(raw: string): Record<string, unknown> | null {
   const trimmed = raw.trim()
   if (!trimmed) return null
 
@@ -108,7 +111,56 @@ function extractJsonObject(raw: string): Record<string, unknown> | null {
   return null
 }
 
-function cleanMeaningText(raw: string): string {
+const KANA_CHAR_RE = /^[\u3040-\u309F\u30A0-\u30FFー]$/
+const KANJI_CHAR_RE = /[\u4E00-\u9FFF々]/
+
+export function containsKanji(raw: string): boolean {
+  return KANJI_CHAR_RE.test(raw)
+}
+
+/**
+ * Pure algorithmic normalizer that moves shared trailing okurigana outside
+ * bracket ruby annotations (zero hardcoded word dictionary).
+ * Examples:
+ * - "良い[いい]"     -> "良[い]い"
+ * - "食べます[たべます]" -> "食[た]べます"
+ * - "新しい[あたらしい]" -> "新[あたら]しい"
+ * - "学生[がくせい]" -> "学生[がくせい]" (unchanged)
+ */
+export function normalizeFuriganaOkurigana(raw: string): string {
+  return raw.replace(/([^\s[\]]+)\[([^[\]]+)\]/g, (full, rawBase: string, rawRuby: string) => {
+    const baseChars = Array.from(rawBase)
+    const rubyChars = Array.from(rawRuby.trim())
+    if (baseChars.length === 0 || rubyChars.length === 0) return full
+
+    let tailLen = 0
+    while (
+      tailLen < baseChars.length - 1 &&
+      tailLen < rubyChars.length - 1
+    ) {
+      const bCh = baseChars[baseChars.length - 1 - tailLen]
+      const rCh = rubyChars[rubyChars.length - 1 - tailLen]
+      if (bCh === rCh && KANA_CHAR_RE.test(bCh)) {
+        tailLen += 1
+      } else {
+        break
+      }
+    }
+
+    if (tailLen === 0) return `${rawBase}[${rubyChars.join('')}]`
+
+    const headBase = baseChars.slice(0, baseChars.length - tailLen).join('')
+    const headRuby = rubyChars.slice(0, rubyChars.length - tailLen).join('')
+    const tailKana = baseChars.slice(baseChars.length - tailLen).join('')
+    return `${headBase}[${headRuby}]${tailKana}`
+  })
+}
+
+export function stripRubyBrackets(raw: string): string {
+  return raw.replace(/\[[^[\]]+\]/g, '').replace(/\s+/g, ' ').trim()
+}
+
+export function cleanMeaningText(raw: string): string {
   const parts = raw
     .split(/[;|]+/)
     .map((p) => p.trim())
@@ -124,7 +176,7 @@ function cleanMeaningText(raw: string): string {
   return unique.join(' / ')
 }
 
-function buildSystemPrompt(isJapanese: boolean, languageName: string): string {
+export function buildSystemPrompt(isJapanese: boolean, languageName: string): string {
   if (isJapanese) {
     return [
       'Kamu adalah ahli bahasa & pengajar Bahasa Jepang (JLPT N5–N1) untuk aplikasi belajar berbahasa Indonesia.',
@@ -141,22 +193,29 @@ function buildSystemPrompt(isJapanese: boolean, languageName: string): string {
       '5. Isi `kanji` hanya jika bentuk kanji memang lazim dipakai (boleh null untuk partikel atau kata kana murni). Isi `furigana` dengan bacaan kana kanji (opsional, null jika tidak perlu).',
       '6. Isi `romaji` memakai Hepburn standar (mis. "wa" untuk partikel は, "o" untuk を, "e" untuk へ, "shi/chi/tsu/fu").',
       '7. Isi `meaning` dalam Bahasa Indonesia yang ringkas & mudah dipahami pemula (maks 3–6 kata), sesuai konteks kalimat (`meaningContext`). DILARANG membuat `meaning` dan `note` berisi teks yang sama persis.',
-      '8. Isi `note` dengan jenis kata & penjelasan fungsi praktis yang JELAS bagi pemula:',
-      '   - Untuk kata biasa (benda/kerja/sifat): jenis kata singkat & nuansa jika perlu (contoh: "Kata benda", "Kata kerja sopan bentuk -masu", "Kata sifat-i").',
-      '   - WAJIB untuk PARTIKEL & tata bahasa Jepang: jelaskan fungsi & aturan bacanya secara spesifik (1 kalimat pendek maks 140 karakter), contoh:',
-      '     * は → meaning: "adapun / mengenai", note: "Partikel topik: menandai pokok bahasan utama kalimat (ditulis は, dibaca wa)."',
-      '     * を → meaning: "penanda objek", note: "Partikel objek: menandai benda/hal yang dikenai tindakan kata kerja (dibaca o)."',
-      '     * が → meaning: "penanda subjek", note: "Partikel subjek: menekankan siapa/apa yang melakukan aksi atau menjadi fokus baru."',
-      '     * に → meaning: "ke / di / pada", note: "Partikel penunjuk tujuan arah, waktu spesifik, atau tempat keberadaan."',
-      '     * で → meaning: "di / dengan", note: "Partikel penunjuk tempat berlangsungnya aksi atau alat/cara melakukan sesuatu."',
-      '     * へ → meaning: "ke arah", note: "Partikel penunjuk arah tujuan perpindahan (ditulis へ, dibaca e)."',
-      '     * の → meaning: "milik / dari", note: "Partikel penghubung kepemilikan atau keterangan antar kata benda."',
-      '     * も → meaning: "juga", note: "Partikel penanda kesamaan, menggantikan は/が/を saat bermakna \'juga\'."',
-      '     * と → meaning: "dan / bersama", note: "Partikel penghubung dua kata benda atau penanda teman melakukan aksi."',
-      '     * か → meaning: "apakah?", note: "Partikel tanya di akhir kalimat; mengubah pernyataan menjadi pertanyaan."',
-      '     * です → meaning: "adalah (sopan)", note: "Kopula sopan di akhir kalimat kata benda/sifat; membuat ucapan formal & halus."',
-      '9. Kembalikan HANYA JSON valid tanpa teks tambahan, dengan format:',
-      '{"hints":[{"token":"...","kanji":"..."|null,"furigana":"..."|null,"romaji":"...","meaning":"...","note":"..."}]}',
+      '8. Isi `note` secara SINGKAT, sederhana, & jelas untuk pemula (maks 3–7 kata / ±50 karakter). JANGAN bertele-tele, hindari kalimat panjang atau penjelasan teknis rumit dalam kurung:',
+      '   - Kata biasa: cukup jenis kata singkat (contoh: "Kata benda", "Kata kerja sopan", "Kata sifat-i", "Kata bantu sopan").',
+      '   - Partikel & tata bahasa (singkat & langsung ke fungsi + cara baca bila perlu):',
+      '     * は → meaning: "adapun / mengenai", note: "Partikel topik (dibaca wa)"',
+      '     * を → meaning: "penanda objek", note: "Partikel objek (dibaca o)"',
+      '     * が → meaning: "penanda subjek", note: "Partikel subjek"',
+      '     * に → meaning: "ke / di / pada", note: "Partikel arah, waktu, atau tempat"',
+      '     * で → meaning: "di / dengan", note: "Partikel tempat aksi atau alat"',
+      '     * へ → meaning: "ke arah", note: "Partikel arah tujuan (dibaca e)"',
+      '     * の → meaning: "milik / dari", note: "Partikel kepemilikan"',
+      '     * も → meaning: "juga", note: "Partikel bermakna \'juga\'"',
+      '     * と → meaning: "dan / bersama", note: "Partikel \'dan\' atau \'bersama\'"',
+      '     * か → meaning: "apakah?", note: "Partikel tanya akhir kalimat"',
+      '     * です → meaning: "adalah (sopan)", note: "Akhiran sopan"',
+      '     * ございます → meaning: "penanda sopan / hormat", note: "Kata bantu sopan"',
+      '   - Untuk salam/ungkapan baku (seperti おはよう ございます, ありがとう ございます): sesuaikan `meaning` tiap kata agar nyambung dengan `meaningContext`, dan jaga `note` tetap pendek (contoh: bukan "Kata kerja bantu sopan (bentuk -masu dari gozaru) yang ditambahkan untuk memperhalus ungkapan.", melainkan cukup "Kata bantu sopan").',
+      '9. Untuk Bahasa Jepang, isi juga versi kalimat yang sudah rapi spasinya, versi Kanji, dan Furigana:',
+      '   - `spacedSentence`: versi kana dari `sourceText` dengan spasi tepat di antara tiap token (contoh: jika `sourceText` = "きょう は いいてんき です", kembalikan "きょう は いい てんき です" agar cocok dengan daftar `hints`).',
+      '   - `kanjiSentence`: versi kanji alami dari kalimat dengan spasi sejajar tiap token (contoh: "私 は 学生 です" atau "今日 は 良い 天気 です"). Jika kalimat TIDAK memiliki kanji yang lazim (contoh salam kana murni "おはよう ございます"), WAJIB isi null.',
+      '   - `furigana`: format bracket ruby HANYA pada bagian Kanji; JANGAN masukkan okurigana (hiragana ekor) ke dalam bracket! Contoh BENAR: "良[い]い", "食[た]べます", "新[あたら]しい", "今日[きょう] は 良[い]い 天気[てんき] です". Contoh SALAH: "良い[いい]", "食べます[たべます]". Jika `kanjiSentence` null, WAJIB isi null.',
+      '   - Pastikan penjelasan kata sifat seperti いい akurat: akhiran -い tetap ada, bentuk konjugasinya berubah ke batang よ- (contoh: よくない).',
+      '10. Kembalikan HANYA JSON valid tanpa teks tambahan, dengan format:',
+      '{"spacedSentence":"...","kanjiSentence":"..."|null,"furigana":"..."|null,"hints":[{"token":"...","kanji":"..."|null,"furigana":"..."|null,"romaji":"...","meaning":"...","note":"..."}]}',
     ].join('\n')
   }
 
@@ -164,6 +223,7 @@ function buildSystemPrompt(isJapanese: boolean, languageName: string): string {
     `Kamu adalah pengajar bahasa ${languageName} untuk aplikasi belajar berbahasa Indonesia.`,
     `Pecah kalimat/frasa berikut menjadi token kata per kata sesuai urutan asli kalimat (JANGAN membalik urutan ke terjemahan Indonesia).`,
     'Prioritaskan data dari daftar kosakata DB (`dbWords`) bila tersedia.',
+    'Isi `note` secara singkat, sederhana, dan jelas (maks 3–7 kata, mis. "Kata benda", "Kata kerja").',
     'Kembalikan HANYA JSON valid tanpa teks tambahan, dengan format:',
     '{"hints":[{"token":"...","romaji":"...","meaning":"...","note":"..."}]}',
   ].join('\n')
@@ -289,15 +349,46 @@ export async function generateWordHintsWithOpenRouter(params: {
         }
         if (isJapanese) {
           const kanjiVal = hit.kanji?.trim() || item.kanji?.trim() || ''
-          const furiVal = hit.furigana?.trim() || item.furigana?.trim() || ''
+          const rawFuriVal = hit.furigana?.trim() || item.furigana?.trim() || ''
+          const furiVal = rawFuriVal ? normalizeFuriganaOkurigana(rawFuriVal) : ''
           if (kanjiVal) next.kanji = kanjiVal
           if (furiVal) next.furigana = furiVal
         }
         return next
       })
 
+      const spacedSentence =
+        typeof parsedObj?.spacedSentence === 'string' &&
+        parsedObj.spacedSentence.trim()
+          ? parsedObj.spacedSentence.trim().slice(0, 300)
+          : merged.length >= 2
+            ? merged.map((h) => h.token.trim()).join(' ')
+            : null
+      const rawKanjiSentence =
+        isJapanese &&
+        typeof parsedObj?.kanjiSentence === 'string' &&
+        parsedObj.kanjiSentence.trim()
+          ? stripRubyBrackets(parsedObj.kanjiSentence.trim()).slice(0, 300)
+          : ''
+      const kanjiSentence =
+        rawKanjiSentence && containsKanji(rawKanjiSentence)
+          ? rawKanjiSentence
+          : null
+      const rawFurigana =
+        isJapanese &&
+        kanjiSentence &&
+        typeof parsedObj?.furigana === 'string' &&
+        parsedObj.furigana.trim()
+          ? normalizeFuriganaOkurigana(parsedObj.furigana.trim()).slice(0, 500)
+          : ''
+      const furigana =
+        rawFurigana && containsKanji(rawFurigana) ? rawFurigana : null
+
       return {
         hints: merged,
+        spacedSentence,
+        kanjiSentence,
+        furigana,
         modelUsed: model,
         dbMatched,
         aiGenerated: Math.max(0, merged.length - dbMatched),

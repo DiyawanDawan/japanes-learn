@@ -35,6 +35,7 @@ export async function GET(request: Request) {
           .filter(Boolean)
       : []
     const script = searchParams.get('script')?.trim().toLowerCase() || ''
+    const kanjiFilter = searchParams.get('kanji')?.trim().toLowerCase() || ''
     const levelParam = searchParams.get('level')?.trim() || ''
     const levelsParam = searchParams.get('levels')?.trim() || ''
     const maxLevelParam = searchParams.get('maxLevel')?.trim() || ''
@@ -74,6 +75,11 @@ export async function GET(request: Request) {
           ? { category }
           : {}),
       ...(isJapaneseScript(script) ? { script } : {}),
+      ...(kanjiFilter === 'filled'
+        ? { kanji: { not: null } }
+        : kanjiFilter === 'empty'
+          ? { kanji: null }
+          : {}),
       ...levelFilter,
       ...(q
         ? {

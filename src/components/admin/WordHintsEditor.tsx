@@ -12,16 +12,22 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { WordHintEntry } from '@/types/curriculum'
+import TappableHintText from '../learning/TappableHintText'
 import type { HiraganaWordRow } from './types'
 
-const FREE_AI_MODELS = [
-  { id: '', label: 'AI: Otomatis (Gratis)' },
-  { id: 'nvidia/nemotron-3-ultra-550b-a55b:free', label: 'Nemotron 3 Ultra 550B' },
-  { id: 'google/gemma-4-26b-a4b-it:free', label: 'Gemma 4 26B A4B' },
-  { id: 'nvidia/nemotron-3.5-super-vl:free', label: 'Nemotron 3.5 Super VL' },
-  { id: 'z-ai/glm-5.3:free', label: 'GLM 5.3' },
-  { id: 'particle-ai/particle-1:free', label: 'Particle-1' },
-  { id: 'nvidia/nemotron-3.5-lightning:free', label: 'Nemotron 3.5 Lightning' },
+const FALLBACK_MODEL_OPTIONS = [
+  { id: 'auto', label: 'Otomatis (Disarankan)' },
+  { id: 'google:gemini-3.5-flash-lite', label: 'Google • Gemini 3.5 Lite' },
+  { id: 'google:gemini-3.1-flash-lite', label: 'Google • Gemini 3.1 Lite (Cepat)' },
+  { id: 'google:gemini-flash-lite-latest', label: 'Google • Gemini Lite Terbaru' },
+  {
+    id: 'openrouter:nvidia/nemotron-3-ultra-550b-a55b:free',
+    label: 'Alternatif • Nemotron 3 Ultra',
+  },
+  {
+    id: 'openrouter:google/gemma-4-26b-a4b-it:free',
+    label: 'Alternatif • Gemma 4',
+  },
 ]
 
 const fieldCls =
@@ -93,6 +99,7 @@ function splitTokensWithDb(
 export default function WordHintsEditor({
   value,
   onChange,
+  onAiKanjiSuggested,
   sourceText,
   languageCode,
   kanjiSourceText,
@@ -100,6 +107,11 @@ export default function WordHintsEditor({
 }: {
   value: WordHintEntry[]
   onChange: (next: WordHintEntry[]) => void
+  onAiKanjiSuggested?: (suggested: {
+    spacedSentence?: string | null
+    kanjiSentence?: string | null
+    furigana?: string | null
+  }) => void
   sourceText: string
   languageCode?: string
   kanjiSourceText?: string
@@ -109,11 +121,33 @@ export default function WordHintsEditor({
   const [open, setOpen] = useState(value.length > 0)
   const [loading, setLoading] = useState(false)
   const [aiLoading, setAiLoading] = useState(false)
-  const [selectedModel, setSelectedModel] = useState('')
+  const [selectedModel, setSelectedModel] = useState('auto')
+  const [modelOptions, setModelOptions] = useState(FALLBACK_MODEL_OPTIONS)
   const [statusMsg, setStatusMsg] = useState<string | null>(null)
-  const [statusIsError, setStatusIsError] = useState(false)
-  const [previewIdx, setPreviewIdx] = useState<number | null>(null)
+  const [statusTone, setStatusTone] = useState<'info' | 'busy' | 'error'>('info')
+  const [suggestedSpacing, setSuggestedSpacing] = useState<string | null>(null)
   const wordCacheRef = useRef<Map<string, HiraganaWordRow[]>>(new Map())
+
+  useEffect(() => {
+    let alive = true
+    fetch('/api/admin/word-hints/ai-split')
+      .then((r) => r.json())
+      .then((json) => {
+        if (!alive) return
+        if (json?.ok && Array.isArray(json.choices) && json.choices.length > 0) {
+          setModelOptions(json.choices)
+          setSelectedModel((prev) =>
+            json.choices.some((c: { id: string }) => c.id === prev)
+              ? prev
+              : json.choices[0].id,
+          )
+        }
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [])
 
   useEffect(() => {
     if (value.length > 0 && !open) {
@@ -128,7 +162,6 @@ export default function WordHintsEditor({
   }
 
   const removeRow = (idx: number) => {
-    if (previewIdx === idx) setPreviewIdx(null)
     onChange(value.filter((_, i) => i !== idx))
   }
 
@@ -149,6 +182,7 @@ export default function WordHintsEditor({
   const handleAutoFillFromDb = async () => {
     const text = sourceText.trim()
     if (!text) {
+      setStatusTone('error')
       setStatusMsg('Isi kalimat atau ungkapan utama terlebih dahulu.')
       return
     }
@@ -237,14 +271,13 @@ export default function WordHintsEditor({
 
       setOpen(true)
       onChange(nextRows)
-      setPreviewIdx(null)
-      setStatusIsError(false)
+      setStatusTone('info')
       setStatusMsg(
-        `${nextRows.length} token terdeteksi (${matchedCount} terisi otomatis dari DB). Lengkapi arti yang masih kosong.`,
+        `${nextRows.length} kata ditemukan (${matchedCount} sudah terisi otomatis). Lengkapi arti yang masih kosong.`,
       )
     } catch {
-      setStatusIsError(true)
-      setStatusMsg('Gagal mengambil kamus kosakata DB.')
+      setStatusTone('error')
+      setStatusMsg('Gagal memuat daftar kosakata. Silakan coba lagi.')
     } finally {
       setLoading(false)
     }
@@ -253,14 +286,19 @@ export default function WordHintsEditor({
   const handleAiSplit = async () => {
     const text = sourceText.trim()
     if (!text) {
-      setStatusIsError(true)
+      setStatusTone('error')
       setStatusMsg('Isi kalimat atau ungkapan utama terlebih dahulu.')
       return
     }
     const langKey = (languageCode || 'ja').toLowerCase()
     setAiLoading(true)
-    setStatusIsError(false)
-    setStatusMsg('Meminta bantuan OpenRouter AI sambil mencocokkan tabel kosakata DB...')
+    setStatusTone('info')
+    setSuggestedSpacing(null)
+    setStatusMsg(
+      isJapanese
+        ? 'Sedang menyiapkan arti per kata, Kanji, dan Furigana...'
+        : 'Sedang menyiapkan arti per kata...',
+    )
     try {
       const res = await fetch('/api/admin/word-hints/ai-split', {
         method: 'POST',
@@ -270,34 +308,74 @@ export default function WordHintsEditor({
           sourceText: text,
           kanjiSourceText: kanjiSourceText?.trim() || undefined,
           meaningContext: meaningContext?.trim() || undefined,
-          model: selectedModel || undefined,
+          model: selectedModel,
         }),
       })
       const json = await res.json()
       if (!res.ok || !json.ok || !Array.isArray(json.data)) {
-        setStatusIsError(true)
-        setStatusMsg(json.message || 'Gagal memecah hint dengan AI.')
+        const isBusy = Boolean(json?.busy || res.status === 429)
+        setStatusTone(isBusy ? 'busy' : 'error')
+        setStatusMsg(
+          isBusy
+            ? 'Layanan bantuan otomatis sedang ramai atau batas pemakaian sementara telah tercapai. Silakan tunggu sebentar, coba pilihan lain di samping tombol, atau gunakan "Isi dari Kamus Kosakata".'
+            : json?.message ||
+                'Bantuan otomatis belum berhasil memproses kalimat ini. Silakan coba lagi sebentar lagi.',
+        )
         return
       }
       setOpen(true)
       onChange(json.data)
-      setPreviewIdx(null)
-      const modelShort = String(json.modelUsed || '').split('/').pop() || json.modelUsed
-      const stats = json.stats as { total?: number; dbMatched?: number; aiGenerated?: number } | undefined
-      setStatusIsError(false)
+
+      const suggestedSpaced =
+        typeof json.spacedSentence === 'string' && json.spacedSentence.trim()
+          ? json.spacedSentence.trim()
+          : null
+      const suggestedKanji =
+        typeof json.kanjiSentence === 'string' && json.kanjiSentence.trim()
+          ? json.kanjiSentence.trim()
+          : null
+      const suggestedFurigana =
+        typeof json.furigana === 'string' && json.furigana.trim()
+          ? json.furigana.trim()
+          : null
+      if (isJapanese && onAiKanjiSuggested && (suggestedKanji || suggestedFurigana)) {
+        onAiKanjiSuggested({
+          kanjiSentence: suggestedKanji,
+          furigana: suggestedFurigana,
+        })
+      }
+      if (
+        suggestedSpaced &&
+        suggestedSpaced.replace(/\s+/g, '') === text.replace(/\s+/g, '') &&
+        suggestedSpaced !== text &&
+        onAiKanjiSuggested
+      ) {
+        setSuggestedSpacing(suggestedSpaced)
+      }
+
+      const filledExtras: string[] = []
+      if (isJapanese && suggestedKanji) filledExtras.push('Kanji')
+      if (isJapanese && suggestedFurigana) filledExtras.push('Furigana')
+      const extraNote =
+        filledExtras.length > 0 ? ` beserta ${filledExtras.join(' dan ')}` : ''
+      const fallbackNote = json.usedFallback
+        ? ' Pilihan utama sedang ramai, jadi kami alihkan otomatis.'
+        : ''
+
+      setStatusTone('info')
       setStatusMsg(
-        `${stats?.total ?? json.data.length} token selesai (${stats?.dbMatched ?? 0} cocok DB, ${stats?.aiGenerated ?? 0} dilengkapi AI • ${modelShort}). Silakan tinjau sebelum menyimpan.`,
+        `Berhasil! ${json.data.length} kata sudah dilengkapi${extraNote}.${fallbackNote} Silakan tinjau sebelum menyimpan.`,
       )
     } catch {
-      setStatusIsError(true)
-      setStatusMsg('Gagal terhubung ke endpoint AI OpenRouter.')
+      setStatusTone('error')
+      setStatusMsg('Koneksi bermasalah. Silakan coba lagi beberapa saat.')
     } finally {
       setAiLoading(false)
     }
   }
 
   return (
-    <div className="sm:col-span-2 rounded-2xl border border-[#f0dce0] bg-[#fffafb] overflow-hidden">
+    <div className="sm:col-span-2 rounded-2xl border border-[#f0dce0] bg-[#fffafb]">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -306,10 +384,10 @@ export default function WordHintsEditor({
         <div className="flex items-center gap-2 min-w-0">
           <BookOpenText className="w-3.5 h-3.5 text-[#7d061d] shrink-0" />
           <span className="text-xs font-bold text-[#2b171b] truncate">
-            Petunjuk Arti Per Kata (Opsional — Gaya Duolingo)
+            Arti &amp; Penjelasan Per Kata (Opsional)
           </span>
           <span className="rounded-full bg-[#f9eaed] px-2 py-0.5 text-[10px] font-bold text-[#7d061d] tabular-nums shrink-0">
-            {filledCount} token
+            {filledCount} kata
           </span>
         </div>
         {open ? (
@@ -323,7 +401,7 @@ export default function WordHintsEditor({
         <div className="px-3.5 pb-3.5 pt-1 space-y-3 border-t border-[#f5e6e9]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-[11px] text-[#6f4e56]">
-              Saat siswa mengetuk kata di soal, popover akan menampilkan bacaan, tulisan, dan artinya.
+              Saat siswa mengetuk kata di soal, akan muncul bacaan, tulisan, dan artinya.
             </p>
             <div className="flex flex-wrap items-center gap-1.5">
               <button
@@ -333,17 +411,17 @@ export default function WordHintsEditor({
                 className="inline-flex items-center gap-1.5 rounded-full bg-[#7d061d] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#9e2431] disabled:opacity-50 cursor-pointer whitespace-nowrap"
               >
                 <Database className="w-3 h-3" />
-                {loading ? 'Mencocokkan...' : 'Pecah & Isi Otomatis dari Kosakata DB'}
+                {loading ? 'Mencocokkan...' : 'Isi dari Kamus Kosakata'}
               </button>
               <select
                 value={selectedModel}
                 disabled={aiLoading}
                 onChange={(e) => setSelectedModel(e.target.value)}
-                aria-label="Pilih model OpenRouter gratis"
+                aria-label="Pilih sumber bantuan otomatis"
                 className="rounded-full border border-[#e7cdd2] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#2b171b] outline-none focus:ring-2 focus:ring-[#7d061d]/15"
               >
-                {FREE_AI_MODELS.map((m) => (
-                  <option key={m.id || 'auto'} value={m.id}>
+                {modelOptions.map((m) => (
+                  <option key={m.id} value={m.id}>
                     {m.label}
                   </option>
                 ))}
@@ -359,7 +437,7 @@ export default function WordHintsEditor({
                 ) : (
                   <Languages className="w-3 h-3" />
                 )}
-                {aiLoading ? 'Memproses AI...' : 'Bantu Pecah (AI)'}
+                {aiLoading ? 'Memproses...' : 'Bantu Isi Otomatis (AI)'}
               </button>
               <button
                 type="button"
@@ -367,26 +445,50 @@ export default function WordHintsEditor({
                 className="inline-flex items-center gap-1 rounded-full bg-[#fff0ef] px-3 py-1.5 text-[11px] font-semibold text-[#251818] hover:bg-[#ffe4e2] cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-3 h-3" />
-                Tambah Token
+                Tambah Kata
               </button>
             </div>
           </div>
 
           {statusMsg && (
             <p
-              className={`rounded-xl px-3 py-1.5 text-[11px] font-semibold ${
-                statusIsError
+              className={`rounded-xl px-3 py-2 text-[11px] font-semibold ${
+                statusTone === 'error'
                   ? 'bg-red-50 text-red-800 border border-red-200/80'
-                  : 'bg-[#f9eaed] text-[#7d061d]'
+                  : statusTone === 'busy'
+                    ? 'bg-amber-50 text-amber-900 border border-amber-200/90'
+                    : 'bg-[#f9eaed] text-[#7d061d]'
               }`}
             >
               {statusMsg}
             </p>
           )}
 
+          {suggestedSpacing && onAiKanjiSuggested && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50/90 border border-amber-200/90 px-3 py-2 text-[11px] text-amber-900">
+              <span>
+                Spasi kalimat belum sejajar dengan pecahan kata. Saran:{' '}
+                <strong className={isJapanese ? 'font-jp-sans' : ''}>
+                  {suggestedSpacing}
+                </strong>
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  onAiKanjiSuggested({ spacedSentence: suggestedSpacing })
+                  setSuggestedSpacing(null)
+                  setStatusMsg('Spasi kalimat berhasil diselaraskan dengan daftar kata.')
+                }}
+                className="rounded-full bg-amber-800 px-3 py-1 text-[10px] font-bold text-white hover:bg-amber-900 cursor-pointer whitespace-nowrap"
+              >
+                Rapikan Spasi
+              </button>
+            </div>
+          )}
+
           {value.length === 0 ? (
             <p className="rounded-xl bg-[#faf3f4] px-3 py-3 text-center text-[11px] text-[#6f4e56]">
-              Belum ada petunjuk manual. Jika dikosongkan, aplikasi tetap mencoba mencocokkan kata otomatis dari Kosakata DB.
+              Belum ada arti per kata. Jika dikosongkan, aplikasi tetap mencoba mencari artinya otomatis dari daftar kosakata.
             </p>
           ) : (
             <div className="space-y-2 max-h-64 overflow-y-auto pr-0.5">
@@ -403,7 +505,7 @@ export default function WordHintsEditor({
                 >
                   <div className={isJapanese ? 'col-span-4 sm:col-span-2' : 'col-span-5 sm:col-span-3'}>
                     <label className="block text-[9px] font-bold uppercase tracking-wider text-[#9a737c] mb-0.5">
-                      Token *
+                      Kata *
                     </label>
                     <input
                       value={row.token}
@@ -466,7 +568,7 @@ export default function WordHintsEditor({
                     <button
                       type="button"
                       onClick={() => removeRow(idx)}
-                      title="Hapus token"
+                      title="Hapus kata"
                       className="rounded-lg bg-red-50 p-1.5 text-red-700 hover:bg-red-100 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -481,69 +583,25 @@ export default function WordHintsEditor({
           {filledCount > 0 && (
             <div className="rounded-xl bg-[#fff4f5] border border-[#f0dce0] px-3 py-2.5 space-y-2">
               <p className="text-[10px] font-bold uppercase tracking-wider text-[#6f4e56]">
-                Pratinjau Popover (klik kata untuk melihat arti):
+                Pratinjau (ketuk kata untuk melihat arti):
               </p>
-              <div className="flex flex-wrap items-end gap-2">
-                {value.map((item, idx) => {
-                  if (!item.token.trim()) return null
-                  const hasMeaning = Boolean(item.meaning.trim())
-                  const isActive = previewIdx === idx
-                  return (
-                    <div key={idx} className="relative inline-flex flex-col items-center">
-                      {item.romaji?.trim() && (
-                        <span className="text-[9px] font-semibold text-[#6f4e56] leading-none mb-0.5">
-                          {item.romaji.trim()}
-                        </span>
-                      )}
-                      <button
-                        type="button"
-                        disabled={!hasMeaning}
-                        onClick={() => setPreviewIdx(isActive ? null : idx)}
-                        className={`px-1 py-0.5 text-sm font-bold leading-tight transition ${
-                          isJapanese ? 'font-jp-sans' : ''
-                        } ${
-                          hasMeaning
-                            ? `border-b-2 border-dashed cursor-pointer ${
-                                isActive
-                                  ? 'border-[#7d061d] text-[#7d061d] bg-[#7d061d]/10 rounded-t'
-                                  : 'border-[#9a737c] text-[#2b171b] hover:border-[#7d061d] hover:text-[#7d061d]'
-                              }`
-                            : 'text-[#6f4e56] cursor-default'
-                        }`}
-                      >
-                        {item.token}
-                      </button>
-                      {isActive && hasMeaning && (
-                        <div className="absolute left-1/2 top-full z-20 mt-2 w-56 max-w-[80vw] -translate-x-1/2 rounded-xl border border-[#e7cdd2] bg-white p-2.5 text-center shadow-lg">
-                          <div className="absolute -top-1.5 left-1/2 h-3 w-3 -translate-x-1/2 rotate-45 border-l border-t border-[#e7cdd2] bg-white" />
-                          {item.romaji?.trim() && (
-                            <p className="text-[10px] font-semibold text-[#6f4e56]">
-                              {item.romaji.trim()}
-                            </p>
-                          )}
-                          <p className={`text-base font-extrabold text-[#2b171b] ${isJapanese ? 'font-jp-sans' : ''}`}>
-                            {item.token}
-                            {isJapanese && item.kanji?.trim() && item.kanji.trim() !== item.token.trim() && (
-                              <span className="ml-1 text-xs font-semibold text-[#7d061d]">
-                                ({item.kanji.trim()})
-                              </span>
-                            )}
-                          </p>
-                          <div className="my-1.5 h-px bg-[#f0dce0]" />
-                          <p className="text-xs font-bold text-[#005e5a]">
-                            {item.meaning.trim()}
-                          </p>
-                          {item.note?.trim() && (
-                            <p className="mt-0.5 text-[10px] text-[#6f4e56]">
-                              {item.note.trim()}
-                            </p>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
+              <TappableHintText
+                text={value
+                  .map((item) => item.token.trim())
+                  .filter(Boolean)
+                  .join(' ')}
+                promptSide="target"
+                explicitHints={value.filter(
+                  (item) => item.token.trim() && item.meaning.trim(),
+                )}
+                words={[]}
+                chars={[]}
+                materials={[]}
+                isJapanese={isJapanese}
+                showReadingAbove={isJapanese}
+                speakOnTap={false}
+                size="sm"
+              />
             </div>
           )}
         </div>

@@ -28,6 +28,7 @@ const {
   OPENROUTER_FREE_MODELS,
   generateWordHintsWithOpenRouter,
   getOpenRouterApiKey,
+  normalizeFuriganaOkurigana,
 } = await loadTsModule('src/lib/openRouterWordHints.ts', [
   ["from './wordHintsSchema'", `from '${schemaUrl}'`],
 ])
@@ -82,6 +83,17 @@ const SAMPLE_DB_WORDS = [
     category: 'Aktivitas',
   },
 ]
+
+test('normalizeFuriganaOkurigana strips trailing okurigana outside ruby brackets', () => {
+  assert.equal(normalizeFuriganaOkurigana('良い[いい]'), '良[い]い')
+  assert.equal(normalizeFuriganaOkurigana('食べます[たべます]'), '食[た]べます')
+  assert.equal(normalizeFuriganaOkurigana('新しい[あたらしい]'), '新[あたら]しい')
+  assert.equal(
+    normalizeFuriganaOkurigana('今日[きょう] は 良い[いい] 天気[てんき] です'),
+    '今日[きょう] は 良[い]い 天気[てんき] です',
+  )
+  assert.equal(normalizeFuriganaOkurigana('学生[がくせい]'), '学生[がくせい]')
+})
 
 test('sanitizeWordHints validates entries, strips JP fields for non-JA, and caps at 60', () => {
   assert.equal(sanitizeWordHints(null), null)
@@ -169,6 +181,8 @@ test('generateWordHintsWithOpenRouter preserves order, parses fenced JSON, and g
               content:
                 'Analisis singkat selesai.\n```json\n' +
                 JSON.stringify({
+                  kanjiSentence: '朝 ごはん を 食べます',
+                  furigana: '朝[あさ] ごはん を 食[た]べます',
                   hints: [
                     { token: 'あさ', kanji: null, romaji: '', meaning: 'Pagi', note: '' },
                     { token: 'ごはん', kanji: 'ご飯', romaji: 'gohan', meaning: 'nasi / makanan', note: 'Kata benda' },
@@ -197,6 +211,8 @@ test('generateWordHintsWithOpenRouter preserves order, parses fenced JSON, and g
 
     assert.equal(calledModels.length, 1)
     assert.equal(res.modelUsed, 'google/gemma-4-26b-a4b-it:free')
+    assert.equal(res.kanjiSentence, '朝 ごはん を 食べます')
+    assert.equal(res.furigana, '朝[あさ] ごはん を 食[た]べます')
     assert.equal(res.dbMatched, 3)
     assert.equal(res.aiGenerated, 1)
     assert.deepEqual(

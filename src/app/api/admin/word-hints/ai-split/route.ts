@@ -1,11 +1,13 @@
 import { NextResponse } from 'next/server'
 import { requirePortalAccess, verifySameOrigin } from '@/lib/auth'
-import { extractLanguageParam, resolveLanguage } from '@/lib/language'
 import {
-  generateWordHintsWithOpenRouter,
-  getOpenRouterApiKey,
-  OPENROUTER_FREE_MODELS,
-} from '@/lib/openRouterWordHints'
+  AI_MODEL_CHOICES,
+  AiFriendlyError,
+  generateWordHintsAuto,
+  getGoogleApiKey,
+} from '@/lib/geminiWordHints'
+import { extractLanguageParam, resolveLanguage } from '@/lib/language'
+import { getOpenRouterApiKey } from '@/lib/openRouterWordHints'
 import { canEditLanguage, forbiddenResponse } from '@/lib/rbac'
 import prisma from '@/lib/prisma'
 
@@ -13,10 +15,19 @@ export async function GET() {
   const auth = await requirePortalAccess()
   if (!auth.ok) return auth.response
 
+  const hasGoogle = Boolean(getGoogleApiKey())
+  const hasOpenRouter = Boolean(getOpenRouterApiKey())
+
+  const availableChoices = AI_MODEL_CHOICES.filter((c) => {
+    if (c.provider === 'auto') return hasGoogle || hasOpenRouter
+    if (c.provider === 'google') return hasGoogle
+    return hasOpenRouter
+  }).map(({ id, label }) => ({ id, label }))
+
   return NextResponse.json({
     ok: true,
-    configured: Boolean(getOpenRouterApiKey()),
-    models: OPENROUTER_FREE_MODELS,
+    configured: hasGoogle || hasOpenRouter,
+    choices: availableChoices,
   })
 }
 
@@ -39,7 +50,7 @@ export async function POST(request: Request) {
 
     if (!(await canEditLanguage(auth.user, language.id))) {
       return forbiddenResponse(
-        'Anda belum memiliki izin untuk menggunakan AI pemecah hint pada bahasa ini.',
+        'Anda belum memiliki izin untuk menggunakan bantuan otomatis pada bahasa ini.',
       )
     }
 
@@ -52,30 +63,16 @@ export async function POST(request: Request) {
       typeof body.meaningContext === 'string'
         ? body.meaningContext.trim().slice(0, 400)
         : undefined
-    const requestedModel =
-      typeof body.model === 'string' ? body.model.trim() : undefined
+    const selectedChoiceId =
+      typeof body.model === 'string' ? body.model.trim() : 'auto'
 
     if (!sourceText) {
       return NextResponse.json(
-        { ok: false, message: 'Kalimat atau ungkapan utama wajib diisi terlebih dahulu.' },
+        { ok: false, message: 'Isi kalimat atau ungkapan utama terlebih dahulu.' },
         { status: 400 },
       )
     }
 
-    if (!getOpenRouterApiKey()) {
-      return NextResponse.json(
-        {
-          ok: false,
-          message:
-            process.env.NODE_ENV === 'production'
-              ? 'API key OpenRouter (OPENROUTER_API_KEY) belum aktif di environment server/Vercel. Pastikan nilainya terisi untuk Production, lalu lakukan Redeploy.'
-              : 'API key OpenRouter belum tersedia di environment server. Pastikan OPENROUTER_API_KEY sudah diisi di .env.local lalu restart server.',
-        },
-        { status: 503 },
-      )
-    }
-
-    // Fetch existing DB vocabulary for this language and rank entries relevant to sourceText
     const allWords = await prisma.hiraganaWord.findMany({
       where: { languageId: language.id },
       select: {
@@ -111,31 +108,43 @@ export async function POST(request: Request) {
       return false
     })
 
-    const result = await generateWordHintsWithOpenRouter({
+    const result = await generateWordHintsAuto({
       sourceText,
       kanjiSourceText,
       meaningContext,
       languageCode: language.code,
       languageName: language.name,
       dbWords: matchedWords,
-      requestedModel,
+      selectedChoiceId,
       referer: request.headers.get('origin') || undefined,
     })
 
     return NextResponse.json({
       ok: true,
-      modelUsed: result.modelUsed,
       data: result.hints,
-      stats: {
-        total: result.hints.length,
-        dbMatched: result.dbMatched,
-        aiGenerated: result.aiGenerated,
-        dbCandidatesSent: matchedWords.length,
-      },
+      spacedSentence: result.spacedSentence,
+      kanjiSentence: result.kanjiSentence,
+      furigana: result.furigana,
+      usedFallback: result.usedFallback,
     })
   } catch (error: unknown) {
-    const message =
-      error instanceof Error ? error.message : 'Gagal memecah hint dengan OpenRouter AI.'
-    return NextResponse.json({ ok: false, message }, { status: 500 })
+    if (error instanceof AiFriendlyError) {
+      return NextResponse.json(
+        {
+          ok: false,
+          busy: error.rateLimited,
+          message: error.message,
+        },
+        { status: error.statusCode },
+      )
+    }
+    return NextResponse.json(
+      {
+        ok: false,
+        message:
+          'Layanan bantuan otomatis sedang tidak tersedia saat ini. Silakan coba lagi sebentar lagi atau gunakan "Isi dari Kamus Kosakata".',
+      },
+      { status: 500 },
+    )
   }
 }
