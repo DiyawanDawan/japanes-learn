@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import AdminShell from '@/components/admin/AdminShell'
+import ChangePasswordCard from '@/components/admin/ChangePasswordCard'
 import CorporateWaveIdBack from '@/components/admin/CorporateWaveIdBack'
 import CorporateWaveIdFront from '@/components/admin/CorporateWaveIdFront'
 import JapanLoading from '@/components/admin/JapanLoading'
@@ -881,6 +882,9 @@ export default function AdminProfileIdCardPage() {
                   </button>
                 </div>
               </form>
+
+              {/* Change Password Card */}
+              <ChangePasswordCard onNotify={notify} />
             </div>
           </div>
         </div>

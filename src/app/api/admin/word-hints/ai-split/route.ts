@@ -67,7 +67,9 @@ export async function POST(request: Request) {
         {
           ok: false,
           message:
-            'API key OpenRouter belum tersedia di environment server. Pastikan OPENROUTER_API_KEY sudah diisi di .env.local lalu restart server.',
+            process.env.NODE_ENV === 'production'
+              ? 'API key OpenRouter (OPENROUTER_API_KEY) belum aktif di environment server/Vercel. Pastikan nilainya terisi untuk Production, lalu lakukan Redeploy.'
+              : 'API key OpenRouter belum tersedia di environment server. Pastikan OPENROUTER_API_KEY sudah diisi di .env.local lalu restart server.',
         },
         { status: 503 },
       )

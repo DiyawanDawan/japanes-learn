@@ -182,7 +182,9 @@ export async function generateWordHintsWithOpenRouter(params: {
   const apiKey = getOpenRouterApiKey()
   if (!apiKey) {
     throw new Error(
-      'API key OpenRouter belum terpasang. Isi OPENROUTER_API_KEY di .env.local lalu restart server.',
+      process.env.NODE_ENV === 'production'
+        ? 'API key OpenRouter (OPENROUTER_API_KEY) belum aktif di environment server/Vercel. Pastikan nilainya terisi untuk Production, lalu lakukan Redeploy.'
+        : 'API key OpenRouter belum terpasang. Isi OPENROUTER_API_KEY di .env.local lalu restart server.',
     )
   }
 
