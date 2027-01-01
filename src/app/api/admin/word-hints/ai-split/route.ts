@@ -148,8 +148,13 @@ export async function POST(request: Request) {
     ])
     const isGenericParticleNote = (note: string | null | undefined) =>
       !note || /^(?:partikel|penanda|penyambung|penghubung|akhir kalimat)\b/i.test(note.trim())
-    const shorten = (value: string) =>
-      value.length > 24 ? `${value.slice(0, 23).trimEnd()}…` : value
+    const shorten = (value: string, maxLength = 24) =>
+      value.length > maxLength ? `${value.slice(0, maxLength - 1).trimEnd()}…` : value
+    const asksAboutPredicate = result.hints.some(
+      (hint) =>
+        hint.token.trim() === 'か' &&
+        /apakah|pertanyaan|tanya/i.test(`${hint.meaning} ${hint.note ?? ''}`),
+    )
     const hints = result.hints.map((hint, index) => {
       const token = hint.token.trim()
       const needsParticleNote = hint.note
@@ -184,7 +189,10 @@ export async function POST(request: Request) {
       ) {
         note = 'Penyambung alasan (karena)'
       } else if (token === 'は' && previous) {
-        note = `Partikel topik: ${shorten(previous)} (dibaca wa)`
+        note =
+          asksAboutPredicate && next
+            ? `Partikel topik: ${shorten(previous, 8)}; ditanya soal ${shorten(next, 8)} (dibaca wa)`
+            : `Partikel topik: ${shorten(previous)} (dibaca wa)`
       } else if (token === 'を' && previous) {
         note = `Partikel objek: ${shorten(previous)} (dibaca o)`
       } else if (token === 'が' && previous) {
@@ -229,7 +237,7 @@ export async function POST(request: Request) {
       return finalNote
         ? {
             ...hint,
-            note: finalNote.length > 50 ? `${finalNote.slice(0, 49).trimEnd()}…` : finalNote,
+            note: finalNote.length > 60 ? `${finalNote.slice(0, 59).trimEnd()}…` : finalNote,
           }
         : hint
     })
