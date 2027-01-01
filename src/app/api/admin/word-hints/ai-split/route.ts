@@ -163,15 +163,24 @@ export async function POST(request: Request) {
     )
     const hints = result.hints.map((hint, index) => {
       const token = hint.token.trim()
+      const nextHint = result.hints[index + 1]
+      const nextToken = nextHint?.token.trim()
+      const hasNextAction =
+        nextToken !== undefined &&
+        !grammarTokens.has(nextToken) &&
+        !['です', 'でした', 'ます', 'ました'].includes(nextToken)
       const needsTopicQuestionContext =
         token === 'は' &&
         asksAboutPredicate &&
         !/ditanya soal/i.test(hint.note ?? '')
       const needsQuestionContext =
         token === 'か' && asksAboutPredicate && !/[?？]/u.test(hint.note ?? '')
+      const needsObjectActionContext =
+        token === 'を' && hasNextAction && !/;\s*aksi:/i.test(hint.note ?? '')
       const needsParticleNote =
         needsTopicQuestionContext ||
         needsQuestionContext ||
+        needsObjectActionContext ||
         (hint.note ? isGenericParticleNote(hint.note) : grammarTokens.has(token))
       if (
         language.code.toLowerCase() !== 'ja' ||
@@ -181,7 +190,6 @@ export async function POST(request: Request) {
       }
 
       const previousHint = result.hints[index - 1]
-      const nextHint = result.hints[index + 1]
       const previous = previousHint?.meaning.trim().replace(/[。.!?]+$/u, '')
       const next = nextHint?.meaning.trim().replace(/[。.!?]+$/u, '')
       const meaning = hint.meaning.toLowerCase()
@@ -207,7 +215,9 @@ export async function POST(request: Request) {
             ? `Partikel topik: ${shorten(previous, 8)}; ditanya soal ${shorten(next, 8)} (dibaca wa)`
             : `Partikel topik: ${shorten(previous)} (dibaca wa)`
       } else if (token === 'を' && previous) {
-        note = `Partikel objek: ${shorten(previous)} (dibaca o)`
+        note = hasNextAction && next
+          ? `Partikel objek: ${shorten(previous, 8)}; aksi: ${shorten(next, 8)} (dibaca o)`
+          : `Partikel objek: ${shorten(previous)} (dibaca o)`
       } else if (token === 'が' && previous) {
         note = `Partikel subjek: ${shorten(previous)}`
       } else if (token === 'に' && previous) {
