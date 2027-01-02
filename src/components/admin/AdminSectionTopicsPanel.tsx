@@ -678,6 +678,8 @@ export default function AdminSectionTopicsPanel({
                       <AdminTopicMaterialsPanel
                         topicId={topic.id}
                         topicTitle={topic.title}
+                        sectionTitle={sectionTitle}
+                        existingExerciseTypes={exList}
                         languageCode={languageCode}
                         availableTopics={availableTopics}
                         canEdit={canEdit}

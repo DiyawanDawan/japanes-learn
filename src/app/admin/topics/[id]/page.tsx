@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Languages,
   ListChecks,
   Lock,
   MessageSquarePlus,
@@ -28,6 +29,7 @@ import { CommentQuickModal } from '@/components/admin/AdminCommentsPanel'
 import { useAdminConfirm } from '@/components/admin/AdminConfirmDialog'
 import AdminShell from '@/components/admin/AdminShell'
 import JapanLoading from '@/components/admin/JapanLoading'
+import SegmentAiEditorModal from '@/components/admin/segment-ai/SegmentAiEditorModal'
 import type { LanguageRow, TopicMaterialRow } from '@/components/admin/types'
 import {
   buildCustomExerciseToken,
@@ -269,6 +271,7 @@ export default function AdminTopicMaterialsBuilderPage() {
   const [savingManual, setSavingManual] = useState(false)
   const [topic, setTopic] = useState<TopicDetailRow | null>(null)
   const [canEditTopic, setCanEditTopic] = useState(false)
+  const [aiEditorOpen, setAiEditorOpen] = useState(false)
   const [commentOpen, setCommentOpen] = useState(false)
   const [requestAccessOpen, setRequestAccessOpen] = useState(false)
   const [languages, setLanguages] = useState<LanguageRow[]>([])
@@ -1426,6 +1429,16 @@ export default function AdminTopicMaterialsBuilderPage() {
             <ArrowLeft className="w-3.5 h-3.5" />
             Kembali ke Detail Materi
           </Link>
+          {canEditTopic && topic && (
+            <button
+              type="button"
+              onClick={() => setAiEditorOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#005e5a] px-4 py-2 text-xs font-semibold text-white hover:bg-[#004a47] cursor-pointer"
+            >
+              <Languages className="w-3.5 h-3.5" />
+              Bantu Edit dengan AI
+            </button>
+          )}
           {canEditTopic && candidateItems.length > 0 && (
             <button
               type="button"
@@ -3173,6 +3186,24 @@ export default function AdminTopicMaterialsBuilderPage() {
             )}
           </aside>
         </div>
+      )}
+
+      {canEditTopic && topic && (
+        <SegmentAiEditorModal
+          open={aiEditorOpen}
+          topicId={topic.id}
+          topicTitle={topic.title}
+          unitTitle={topic.section?.unit?.title}
+          sectionTitle={topic.section?.title}
+          languageCode={langCode}
+          existingMaterials={topic.materials}
+          existingExerciseTypes={topic.exerciseTypes}
+          onClose={() => setAiEditorOpen(false)}
+          onApplied={() => {
+            void refreshTopicOnly()
+          }}
+          onNotify={notify}
+        />
       )}
     </AdminShell>
   )

@@ -258,6 +258,14 @@ export function MatchPairsBoard({
 
             const isLeftJp = mode === 'jp_to_meaning'
             const isLeftAudio = mode === 'audio_to_jp'
+            const isCharLike =
+              item.contentType === 'character' ||
+              (item.contentType === 'auto' &&
+                Array.from(item.expression.trim()).length <= 2 &&
+                /^[\u3040-\u30FF\u30FC]+$/.test(item.expression.trim()))
+            const revealedAudioLabel = isCharLike
+              ? item.reading?.trim() || item.meaning.trim() || item.expression
+              : item.meaning.trim() || item.reading?.trim() || item.expression
 
             return (
               <button
@@ -266,7 +274,9 @@ export function MatchPairsBoard({
                 disabled={matched}
                 aria-label={
                   isLeftAudio
-                    ? 'Putar audio untuk dicocokkan'
+                    ? matched
+                      ? `Cocok: ${revealedAudioLabel}`
+                      : 'Putar audio untuk dicocokkan'
                     : isLeftJp
                       ? item.expression
                       : item.meaning
@@ -283,19 +293,23 @@ export function MatchPairsBoard({
               >
                 {matched && <Check className="h-3.5 w-3.5 shrink-0" />}
                 {isLeftAudio ? (
-                  <span
-                    className={`inline-flex items-center justify-center gap-1.5 ${
-                      isPlaying ? 'is-playing' : ''
-                    }`}
-                  >
-                    <Volume2 className="h-4 w-4 shrink-0" />
-                    <span className="flex items-center gap-[3px] h-4" aria-hidden="true">
-                      <span className="sound-wave-bar w-[3px] h-2 rounded-full bg-current" />
-                      <span className="sound-wave-bar w-[3px] h-4 rounded-full bg-current" />
-                      <span className="sound-wave-bar w-[3px] h-2.5 rounded-full bg-current" />
-                      <span className="sound-wave-bar w-[3px] h-3.5 rounded-full bg-current" />
+                  matched ? (
+                    <span className="leading-snug line-clamp-2">{revealedAudioLabel}</span>
+                  ) : (
+                    <span
+                      className={`inline-flex items-center justify-center gap-1.5 ${
+                        isPlaying ? 'is-playing' : ''
+                      }`}
+                    >
+                      <Volume2 className="h-4 w-4 shrink-0" />
+                      <span className="flex items-center gap-[3px] h-4" aria-hidden="true">
+                        <span className="sound-wave-bar w-[3px] h-2 rounded-full bg-current" />
+                        <span className="sound-wave-bar w-[3px] h-4 rounded-full bg-current" />
+                        <span className="sound-wave-bar w-[3px] h-2.5 rounded-full bg-current" />
+                        <span className="sound-wave-bar w-[3px] h-3.5 rounded-full bg-current" />
+                      </span>
                     </span>
-                  </span>
+                  )
                 ) : (
                   <>
                     <span className="break-words">

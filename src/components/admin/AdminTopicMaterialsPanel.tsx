@@ -9,6 +9,7 @@ import {
   CheckSquare,
   Eye,
   EyeOff,
+  Languages,
   Pencil,
   Plus,
   Square,
@@ -21,6 +22,7 @@ import { useAdminConfirm } from './AdminConfirmDialog'
 import AdminModal from './AdminModal'
 import FuriganaText from '../FuriganaText'
 import JapanLoading from './JapanLoading'
+import SegmentAiEditorModal from './segment-ai/SegmentAiEditorModal'
 import WordHintsEditor from './WordHintsEditor'
 import type { WordHintEntry } from '@/types/curriculum'
 import type { TopicMaterialRow } from './types'
@@ -41,6 +43,8 @@ export interface TopicOption {
 export default function AdminTopicMaterialsPanel({
   topicId,
   topicTitle,
+  sectionTitle,
+  existingExerciseTypes = [],
   languageCode,
   availableTopics = [],
   canEdit = true,
@@ -49,6 +53,8 @@ export default function AdminTopicMaterialsPanel({
 }: {
   topicId: string
   topicTitle?: string
+  sectionTitle?: string
+  existingExerciseTypes?: string[]
   languageCode?: string
   availableTopics?: TopicOption[]
   canEdit?: boolean
@@ -65,6 +71,7 @@ export default function AdminTopicMaterialsPanel({
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [bulkBusy, setBulkBusy] = useState(false)
   const [modalOpen, setModalOpen] = useState(false)
+  const [aiModalOpen, setAiModalOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState({
     topicId,
@@ -394,6 +401,14 @@ export default function AdminTopicMaterialsPanel({
               </button>
             </>
           )}
+          <button
+            type="button"
+            onClick={() => setAiModalOpen(true)}
+            className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#005e5a] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#004a47] cursor-pointer whitespace-nowrap"
+          >
+            <Languages className="w-3 h-3" />
+            Bantu Edit dengan AI
+          </button>
           <Link href={`/admin/topics/${encodeURIComponent(topicId)}`} className={btnSoft}>
             <Plus className="w-3 h-3" />
             Tambah Materi
@@ -935,6 +950,23 @@ export default function AdminTopicMaterialsPanel({
           </div>
         </form>
       </AdminModal>
+
+      {canEdit && (
+        <SegmentAiEditorModal
+          open={aiModalOpen}
+          topicId={topicId}
+          topicTitle={topicTitle || 'Segmen Pembahasan'}
+          sectionTitle={sectionTitle}
+          languageCode={languageCode}
+          existingMaterials={materials}
+          existingExerciseTypes={existingExerciseTypes}
+          onClose={() => setAiModalOpen(false)}
+          onApplied={() => {
+            void loadMaterials(true)
+          }}
+          onNotify={onNotify}
+        />
+      )}
     </div>
   )
 }
